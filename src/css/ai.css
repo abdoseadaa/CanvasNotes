@@ -42,7 +42,7 @@
 .ai-select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
 .ai-select option { background: var(--popover); color: var(--text); }
 
-.ai-btn { height: 34px; padding: 0 14px; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 500; }
+.ai-btn { height: 34px; padding: 0 14px; border-radius: 8px; background: var(--accent); color: var(--on-accent); font-weight: 500; }
 .ai-btn:disabled { opacity: 0.6; }
 .ai-key .ai-hint { margin-top: 7px; }
 .ai-key-set { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--text-2); }
