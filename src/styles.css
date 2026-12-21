@@ -424,6 +424,8 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; user-select: none;
 .rec-time { font-variant-numeric: tabular-nums; color: var(--text-2); min-width: 34px; }
 .rec-meter { display: flex; align-items: center; gap: 2px; height: 28px; width: 120px; }
 .rec-meter span { flex: 1; height: 3px; border-radius: 2px; background: var(--danger); opacity: 0.8; }
+.rec-mic { display: inline-flex; align-items: center; gap: 6px; max-width: 210px; color: var(--text-2); }
+.rec-mic-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 .toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 120; display: flex; flex-direction: column; gap: 8px; align-items: center; pointer-events: none; }
 .toast { background: var(--text); color: var(--bg); padding: 9px 14px; border-radius: 9px; font-size: 13px; max-width: 480px; box-shadow: var(--shadow-lg); line-height: 1.45; }

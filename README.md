@@ -27,7 +27,7 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Select several blocks in Tidy by dragging across them, `Shift`+clicking, or pressing `Ctrl+A` twice for the whole page. Then copy, cut, delete or run an AI action on them together. Copied blocks paste back in as blocks.
 
 **Collect**
-- Paste or drop images, voice notes, videos and PDFs. Record voice notes in the app.
+- Paste or drop images, voice notes, videos and PDFs. Record voice notes in the app, and pick the microphone from the recording bar (it remembers your choice).
 - YouTube and Vimeo links play inline. Other links become cards with the page's title, description and picture.
 - Image viewer with zoom, plus crop, rotate and captions that never change the original file.
 - `Ctrl+Alt+S` snips part of the screen from any app and adds it to the open board.

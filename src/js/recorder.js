@@ -2,9 +2,59 @@ import { h, fmtTime } from './dom.js';
 import { icon } from './icons.js';
 import { newItem } from './model.js';
 import { analyzeAudio } from './media.js';
-import { toast } from './ui.js';
+import { toast, openMenu } from './ui.js';
 
 let busy = false;
+
+// ---------- choosing the microphone ----------
+// The choice is kept in this PC's local storage, not in the library: device
+// ids belong to one PC, and the library may sync to others.
+
+const MIC_KEY = 'cn.mic'; // { id, label }
+const CLEAN = { echoCancellation: true, noiseSuppression: true };
+
+function savedMic() {
+  try { const v = JSON.parse(localStorage.getItem(MIC_KEY)); return v && typeof v.id === 'string' ? v : null; } catch { return null; }
+}
+function saveMic(dev) {
+  if (!dev || dev.deviceId === 'default') localStorage.removeItem(MIC_KEY);
+  else localStorage.setItem(MIC_KEY, JSON.stringify({ id: dev.deviceId, label: dev.label || '' }));
+}
+
+const getMic = (id) => navigator.mediaDevices.getUserMedia({ audio: id ? { ...CLEAN, deviceId: { exact: id } } : CLEAN });
+
+/** The saved microphone if it's still there (by id, then by name), else the Windows default. */
+async function openSavedMic() {
+  const pref = savedMic();
+  if (pref) {
+    try { return await getMic(pref.id); } catch (err) { if (err && err.name === 'NotAllowedError') throw err; }
+    if (pref.label) {
+      const devs = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+      const same = devs.find((d) => d.kind === 'audioinput' && d.label === pref.label);
+      if (same) { try { return await getMic(same.deviceId); } catch { /* use the default */ } }
+    }
+  }
+  return getMic(null);
+}
+
+/** Microphones, with the Windows default first. Chromium lists the default
+ *  device twice (as "Default - …" and under its own id) plus a
+ *  "Communications" entry; those extras are folded away. */
+async function listMics() {
+  const devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput' && d.deviceId !== 'communications');
+  const def = devs.find((d) => d.deviceId === 'default');
+  const rest = devs.filter((d) => d.deviceId !== 'default');
+  const defName = def ? def.label.replace(/^Default\s*-\s*/i, '') : '';
+  return [
+    { deviceId: 'default', label: defName ? `Windows default: ${defName}` : 'Windows default' },
+    ...rest.map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Microphone ${i + 1}` })),
+  ];
+}
+
+const micName = (track) => {
+  const l = (track && track.label) || 'Microphone';
+  return l.replace(/^Default\s*-\s*/i, '');
+};
 
 /**
  * Shows the recording bar and records from the microphone.
@@ -15,7 +65,7 @@ export async function recordVoice() {
   busy = true;
   let stream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    stream = await openSavedMic();
   } catch (err) {
     busy = false;
     toast(err && err.name === 'NotFoundError'
@@ -24,16 +74,66 @@ export async function recordVoice() {
     return null;
   }
 
+  // The microphone feeds the recorder through an audio graph, so switching
+  // microphones mid-recording just swaps the source: no gap, one file.
+  const ac = new AudioContext();
+  if (ac.state === 'suspended') await ac.resume().catch(() => {});
+  const analyser = ac.createAnalyser();
+  analyser.fftSize = 512;
+  const dest = ac.createMediaStreamDestination();
+  let source = null;
+  const attach = (s) => {
+    if (source) source.disconnect();
+    source = ac.createMediaStreamSource(s);
+    source.connect(analyser);
+    source.connect(dest);
+  };
+  attach(stream);
+  const sample = new Uint8Array(analyser.fftSize);
+
   const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
-  const rec = new MediaRecorder(stream, { mimeType });
+  const rec = new MediaRecorder(dest.stream, { mimeType });
   const chunks = [];
   rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
 
-  const ac = new AudioContext();
-  const analyser = ac.createAnalyser();
-  analyser.fftSize = 512;
-  ac.createMediaStreamSource(stream).connect(analyser);
-  const sample = new Uint8Array(analyser.fftSize);
+  const micLabel = h('span', { class: 'rec-mic-name' }, micName(stream.getAudioTracks()[0]));
+  let switching = false;
+  async function switchMic(dev) {
+    if (switching) return;
+    switching = true;
+    try {
+      const s = await getMic(dev.deviceId === 'default' ? null : dev.deviceId);
+      const old = stream;
+      stream = s;
+      attach(s);
+      old.getTracks().forEach((t) => t.stop());
+      saveMic(dev);
+      micLabel.textContent = micName(s.getAudioTracks()[0]);
+    } catch (err) {
+      console.error(err);
+      toast("Couldn't use that microphone.");
+    } finally {
+      switching = false;
+    }
+  }
+  async function micMenu(btn) {
+    let mics;
+    try { mics = await listMics(); } catch { mics = []; }
+    if (!mics.length) { toast('No microphones found.'); return; }
+    const cur = stream.getAudioTracks()[0];
+    const curId = cur && cur.getSettings ? cur.getSettings().deviceId : '';
+    const pref = savedMic();
+    const r = btn.getBoundingClientRect();
+    openMenu({ x: r.left, y: r.bottom + 4, flipY: r.top }, [
+      { heading: 'Microphone' },
+      ...mics.map((m) => ({
+        label: m.label,
+        icon: 'mic',
+        active: m.deviceId === 'default' ? !pref : m.deviceId === curId,
+        onClick: () => switchMic(m),
+      })),
+    ]);
+  }
 
   const BARS = 26;
   const bars = Array.from({ length: BARS }, () => h('span'));
@@ -94,6 +194,7 @@ export async function recordVoice() {
     };
 
     const onKey = (e) => {
+      if (document.querySelector('.menu')) return; // the microphone menu handles its own keys
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancel(); }
       else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); stop(); }
     };
@@ -103,6 +204,10 @@ export async function recordVoice() {
       h('span', { class: 'rec-label' }, 'Recording'),
       timeEl,
       h('div', { class: 'rec-meter', 'aria-hidden': 'true' }, bars),
+      h('button', {
+        class: 'btn rec-mic', title: 'Choose the microphone',
+        onclick: (e) => micMenu(e.currentTarget),
+      }, icon('mic', 14), micLabel, icon('chevron-down', 13)),
       h('button', { class: 'btn', onclick: cancel, title: 'Discard (Esc)' }, 'Cancel'),
       h('button', { class: 'btn primary', onclick: stop, title: 'Stop and save (Enter)' }, icon('square', 13), 'Stop'));
 
