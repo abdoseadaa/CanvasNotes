@@ -17,6 +17,7 @@ import { linkWidget } from './features/links.js';
 import { pdfWidget } from './features/pdf.js';
 import { codeWidget } from './features/code.js';
 import { mathWidget } from './features/math.js';
+import { soundPinWidget } from './features/sound-pins.js';
 import { objectWidget } from './objects.js';
 import { applyTint } from './tints.js';
 import { dueSlot, tick } from './due.js';
@@ -51,6 +52,7 @@ function widgetFor(it, c) {
     case 'link': return linkWidget(it, c);
     case 'pdf': return pdfWidget(it, c);
     case 'audio': return audioWidget(it, c);
+    case 'soundpin': return soundPinWidget(it, c);
     case 'drawing': return drawingWidget(it, c);
     case 'table': return tableWidget(it, c);
     case 'cards': return cardsWidget(it, c);

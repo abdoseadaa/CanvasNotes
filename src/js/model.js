@@ -19,7 +19,7 @@ export const penVar = (c) => `var(--pen-${PEN_COLORS.includes(c) ? c : 'ink'})`;
 
 export const DEFAULT_W = {
   text: 300, sticky: 220, checklist: 260, image: 360, video: 400, audio: 320, drawing: 640, divider: 320, link: 360, pdf: 400,
-  shape: 160, frame: 480, arrow: 120,
+  shape: 160, frame: 480, arrow: 120, soundpin: 44,
 };
 DEFAULT_W.table = 480;
 DEFAULT_W.cards = 420;
@@ -42,6 +42,8 @@ export function newItem(type, props = {}) {
     // Code: lang is a highlight.js name, or '' to detect it. Optional: nums (line numbers), full (long code opened).
     case 'code': Object.assign(base, { text: '', lang: '', wrap: false, name: '' }); break;
     case 'math': Object.assign(base, { tex: '' }); break; // LaTeX
+    // A sound on the canvas (features/sound-pins.js). play: 'zoom' | 'hover' | 'click'.
+    case 'soundpin': Object.assign(base, { file: '', duration: 0, label: '', play: 'zoom', color: 'blue' }); break;
     default: break;
   }
   return Object.assign(base, props);
@@ -72,6 +74,7 @@ export function estimateH(it) {
     case 'pdf': return 46 + it.w * (it.ar || 1.414);
     case 'video': return (it.w * 9) / 16 + 44;
     case 'audio': return 84;
+    case 'soundpin': return it.label ? 66 : 44;
     case 'drawing': return (it.w * it.vh) / it.vw;
     case 'shape': case 'frame': return it.height || 100;
     case 'table': return tableHeight(it);
@@ -152,6 +155,8 @@ export function itemText(it) {
       return [it.title || '', it.url || ''].filter(Boolean).join('\n');
     case 'audio':
       return String(it.name || 'Voice note');
+    case 'soundpin':
+      return String(it.label || 'Sound pin');
     case 'image':
       return String(it.caption || '');
     case 'link':

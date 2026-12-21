@@ -204,10 +204,11 @@ function itemBlock(it) {
         return h(head ? 'th' : 'td', { class: !head && c.kind === 'number' ? 'num' : null, dir: 'auto' }, read(r, c));
       })))), foot);
     }
+    case 'soundpin':
     case 'audio': {
       const d = fmtDuration(it.duration);
-      return h('div', { class: 'xp-card xp-audio' }, icon('mic', 15),
-        h('span', { class: 'xp-strong' }, it.name || 'Voice note'), d ? h('span', { class: 'xp-muted' }, d) : null);
+      return h('div', { class: 'xp-card xp-audio' }, icon(it.type === 'soundpin' ? 'map-pin' : 'mic', 15),
+        h('span', { class: 'xp-strong' }, itemText(it)), d ? h('span', { class: 'xp-muted' }, d) : null);
     }
     case 'drawing': {
       if (!Array.isArray(it.strokes) || !it.strokes.length) return null;

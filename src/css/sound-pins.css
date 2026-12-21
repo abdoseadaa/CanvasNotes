@@ -1,1 +1,49 @@
-/* sound-pins */
+/* Sound pins (js/features/sound-pins.js) */
+
+.soundpin { --pin: var(--tint-d, var(--accent)); }
+
+.spin-btn {
+  position: relative; display: block; width: 44px; height: 44px; border-radius: 50%; cursor: pointer; user-select: none;
+  background: var(--tint, var(--card)); color: var(--text);
+}
+.spin-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.spin-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.spin-track, .spin-bar { fill: none; stroke: var(--pin); stroke-width: 3; }
+.spin-track { opacity: 0.35; }
+.spin-btn:hover .spin-track { opacity: 0.6; }
+.spin-face { position: absolute; inset: 0; display: grid; place-items: center; }
+.spin-btn.missing { color: var(--text-3); }
+.spin-btn.missing .spin-track { stroke: var(--text-3); stroke-dasharray: 3 3; }
+
+/* Wider than the pin, centered under it */
+.spin-label {
+  position: relative; left: 50%; transform: translateX(-50%); width: max-content; max-width: 160px; margin-top: 4px;
+  font-size: 12px; line-height: 18px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.spin-label[hidden] { display: none; }
+
+.sitem.t-soundpin { cursor: grab; }
+.sitem.t-soundpin > .s-resize, .sitem.t-soundpin > .s-grip { display: none; }
+/* The hover and selection outline goes around the pin, not its label. */
+.sitem.t-soundpin::before { inset: -5px -5px auto; height: 54px; box-sizing: border-box; border-radius: 50%; }
+
+/* Tidy: a compact row */
+.spin-row { display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 10px; }
+.b-soundpin .spin-row { max-width: 480px; }
+.spin-btn.small { width: 32px; height: 32px; flex-shrink: 0; }
+.spin-btn.small .spin-ring circle { stroke-width: 3.5; }
+.spin-btn.small .ic { width: 14px; height: 14px; }
+.spin-name { flex: 1; min-width: 0; border: 0; outline: none; background: none; padding: 4px 2px; font-size: 14px; }
+.spin-name::placeholder { color: var(--text-3); }
+
+/* Autoplay switch on the canvas, mute in the top bar */
+.spin-auto {
+  position: absolute; right: 14px; top: 14px; z-index: 5; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px;
+  background: var(--card); border: 1px solid var(--border-2); border-radius: 15px; color: var(--text-2); font-size: 12.5px;
+}
+.spin-auto:hover { color: var(--text); border-color: var(--border-strong); }
+.spin-auto.on { color: var(--accent); }
+.spin-mute[hidden] { display: none; }
+.spin-mute.on { color: var(--danger); }
+.xp-view .spin-auto { display: none; }
+.spin-pop { width: 300px; padding: 10px; }

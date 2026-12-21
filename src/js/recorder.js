@@ -24,7 +24,7 @@ function saveMic(dev) {
 const getMic = (id) => navigator.mediaDevices.getUserMedia({ audio: id ? { ...CLEAN, deviceId: { exact: id } } : CLEAN });
 
 /** The saved microphone if it's still there (by id, then by name), else the Windows default. */
-async function openSavedMic() {
+export async function openSavedMic() {
   const pref = savedMic();
   if (pref) {
     try { return await getMic(pref.id); } catch (err) { if (err && err.name === 'NotAllowedError') throw err; }

@@ -90,11 +90,12 @@ export function boardToMarkdown(board) {
         }
         break;
       }
+      case 'soundpin':
       case 'audio': {
         if (!it.file) break;
         const link = asset('audio', extOf(it.file, 'webm'), { media: it.file });
         const d = fmtDuration(it.duration);
-        push(`[${escLabel(it.name || 'Voice note')}${d ? ` (${d})` : ''}](${link})`);
+        push(`[${escLabel(it.type === 'soundpin' ? itemText(it) : it.name || 'Voice note')}${d ? ` (${d})` : ''}](${link})`);
         break;
       }
       case 'drawing': {
