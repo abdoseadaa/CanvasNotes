@@ -1,7 +1,8 @@
 // Web page embeds: a live page in a card.
 //
-// An embed item: { type: 'embed', url, title, height, auto }. Nothing loads
-// until the card's button is pressed, unless `auto` is set on it. The page runs
+// An embed item: { type: 'embed', url, title, height, autoload }. Nothing loads
+// until the card's button is pressed, unless `autoload` is set on it. (Not `auto`:
+// that means Space may place the card.) The page runs
 // in a sandboxed frame: it can't move the app window, start downloads or reach
 // the app (main/features/embed.js and main.js have the other half of this).
 // Export shows a link card in its place.
@@ -45,7 +46,7 @@ export function embedWidget(it, c) {
   const more = iconBtn('ellipsis', 'Page options', () => {
     const r = more.getBoundingClientRect();
     openMenu({ x: r.left, y: r.bottom + 4, flipY: r.top }, [
-      { label: 'Load automatically', icon: it.auto ? 'square-check' : 'square', onClick: toggleAuto },
+      { label: 'Load automatically', icon: it.autoload ? 'square-check' : 'square', onClick: toggleAuto },
       { label: 'Rename', icon: 'pencil', onClick: rename },
       { label: 'Copy link', icon: 'copy', onClick: () => navigator.clipboard.writeText(it.url).then(() => toast('Link copied', 1600), () => toast('Couldn\'t copy the link.')) },
       { label: 'Turn into a link card', icon: 'link', onClick: toLink },
@@ -57,9 +58,9 @@ export function embedWidget(it, c) {
   const box = h('div', { class: 'card embed' }, head, stage);
 
   function toggleAuto() {
-    if (it.auto) delete it.auto; else it.auto = true;
+    if (it.autoload) delete it.autoload; else it.autoload = true;
     c.change();
-    if (it.auto && !stage.querySelector('iframe')) load();
+    if (it.autoload && !stage.querySelector('iframe')) load();
   }
 
   function rename() {
@@ -86,7 +87,7 @@ export function embedWidget(it, c) {
     if (!api.board() || !api.board().items.includes(it)) return;
     loaded.delete(it.id);
     it.type = 'link';
-    for (const k of ['height', 'auto', 'h']) delete it[k];
+    for (const k of ['height', 'autoload', 'h']) delete it[k];
     c.change();
     api.rerender();
   }
@@ -138,7 +139,7 @@ export function embedWidget(it, c) {
   box.cnLayout();
   if (c.mode === 'tidy') box.append(heightGrip(it, c, { min: MIN_H, onSize: box.cnLayout }));
   idle();
-  if (it.auto || loaded.has(it.id)) queueMicrotask(() => { if (box.isConnected) load(); });
+  if (it.autoload || loaded.has(it.id)) queueMicrotask(() => { if (box.isConnected) load(); });
   box.cnDestroy = () => { turn++; stage.replaceChildren(); };
   return box;
 }
