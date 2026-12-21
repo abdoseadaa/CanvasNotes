@@ -46,6 +46,11 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Usage and estimated cost are tracked per month on the AI page, with a monthly limit you set. AI actions stop when the limit is reached.
 - Keys are stored encrypted on your PC, and requests go straight from your PC to the provider. Nothing goes through a CanvasNotes server.
 
+| | |
+|---|---|
+| ![Part of a note selected, with the AI menu open on the formatting bar](docs/ai-menu-dark.png) | ![The selected text turned into a checklist, with the line above it unchanged](docs/ai-checklist-dark.png) |
+| Select the messy part of a note and pick **Turn into checklist**. | Only the selection becomes a checklist. The line above stays as it was. |
+
 **Find and organize**
 - `Ctrl+K` searches every board at once, including tables and tags, and runs commands.
 - Folders, pinned boards, emoji or icon per board, and cover banners.
