@@ -8,7 +8,7 @@
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, emit, settings, registerCommand, getSettingsRows } from '../api.js';
+import { api, emit, settings, registerCommand, getSettingsRows, getCommands } from '../api.js';
 import { openMenu, closeMenu, toast } from '../ui.js';
 import { boardIconEl, pickIcon } from './boardlook.js';
 
@@ -549,6 +549,19 @@ export function setKeepInTray(v) {
   return window.cn.invoke('x:tray:setKeep', !!v).catch((err) => console.error(err));
 }
 
+/** The app version, so it's easy to tell which build is installed. */
+function versionFooter() {
+  const ver = h('span', { class: 'set-version' }, 'CanvasNotes');
+  window.cn.invoke('x:update:state').then((s) => {
+    if (s && s.current) ver.textContent = `CanvasNotes ${s.current}${s.enabled ? '' : ' (from source)'}`;
+  }).catch(() => {});
+  const check = h('button', {
+    class: 'set-link',
+    onclick: () => { const c = getCommands().find((x) => x.id === 'app.update'); closeSettings(); if (c) c.run(); },
+  }, 'Check for updates');
+  return h('div', { class: 'set-foot' }, ver, check);
+}
+
 function openSettings(anchor) {
   closeMenu();
   if (settingsPanel) { closeSettings(); return; }
@@ -557,7 +570,8 @@ function openSettings(anchor) {
     toggleRow('Keep running in the tray when the window is closed',
       'Ctrl+Alt+N quick notes keep working. Quit from the tray icon.',
       settings().keepInTray === true, (v) => setKeepInTray(v)),
-    ...getSettingsRows().map((fn) => fn(closeSettings)));
+    ...getSettingsRows().map((fn) => fn(closeSettings)),
+    versionFooter());
   document.body.append(el);
   const r = anchor.getBoundingClientRect();
   const pr = el.getBoundingClientRect();

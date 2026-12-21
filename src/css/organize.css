@@ -148,6 +148,10 @@
 /* ---------- settings ---------- */
 
 .settings-panel { width: 340px; }
+.set-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; padding: 10px 2px 0; border-top: 1px solid var(--border); }
+.set-version { font-size: 12px; color: var(--text-3); }
+.set-link { font-size: 12px; color: var(--accent); padding: 2px 4px; border-radius: 5px; }
+.set-link:hover { background: var(--hover); }
 .set-row { display: flex; align-items: center; gap: 14px; padding: 6px 2px; cursor: pointer; position: relative; }
 .set-text { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
 .set-label { font-size: 13.5px; line-height: 1.35; }
