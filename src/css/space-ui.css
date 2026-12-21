@@ -30,15 +30,16 @@
 
 /* ---------- selection toolbar ---------- */
 
+/* The color row opens above the buttons, so the buttons stay put. */
 .selbar {
-  position: absolute; left: 0; top: 0; z-index: 6; display: none; flex-direction: column; padding: 2px;
+  position: absolute; left: 0; top: 0; z-index: 6; display: none; flex-direction: column-reverse; padding: 2px;
   background: var(--popover); border: 1px solid var(--border-2); border-radius: 9px; box-shadow: var(--shadow);
 }
 .selbar.show { display: flex; }
 .selbar-row { display: flex; gap: 1px; justify-content: flex-end; }
 .selbar .ibtn.on { color: var(--accent); background: var(--accent-bg); }
 .selbar .ibtn.dim { opacity: 0.35; }
-.selbar-colors { display: none; gap: 7px; padding: 7px 7px 5px; margin-top: 2px; border-top: 1px solid var(--border); }
+.selbar-colors { display: none; gap: 7px; padding: 5px 7px 7px; margin-bottom: 2px; border-bottom: 1px solid var(--border); }
 .selbar.colors-open .selbar-colors { display: flex; }
 .selbar.colors-open .sel-color { color: var(--accent); background: var(--accent-bg); }
 .sw { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid rgba(0, 0, 0, 0.1); flex-shrink: 0; position: relative; }

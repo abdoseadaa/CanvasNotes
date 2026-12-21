@@ -457,12 +457,14 @@ export function renderSpace(container, board, ctx) {
       root.removeEventListener('pointermove', move);
       root.removeEventListener('pointerup', up);
       root.removeEventListener('pointercancel', up);
+      root.removeEventListener('lostpointercapture', up);
       live.remove();
       if (st.pts.length) commitStroke(st);
     };
     root.addEventListener('pointermove', move);
     root.addEventListener('pointerup', up);
     root.addEventListener('pointercancel', up);
+    root.addEventListener('lostpointercapture', up);
   }
 
   /** Strokes drawn close together in one go become one drawing item. */
@@ -818,11 +820,13 @@ export function renderSpace(container, board, ctx) {
       root.removeEventListener('pointermove', move);
       root.removeEventListener('pointerup', up);
       root.removeEventListener('pointercancel', up);
+      root.removeEventListener('lostpointercapture', up);
       box.remove();
     };
     root.addEventListener('pointermove', move);
     root.addEventListener('pointerup', up);
     root.addEventListener('pointercancel', up);
+    root.addEventListener('lostpointercapture', up);
   }
 
   function deleteSelection() {
@@ -949,12 +953,14 @@ export function renderSpace(container, board, ctx) {
       root.removeEventListener('pointermove', move);
       root.removeEventListener('pointerup', up);
       root.removeEventListener('pointercancel', up);
+      root.removeEventListener('lostpointercapture', up);
       for (const it of touched) if (!it.strokes.length) removeItem(it);
       if (touched.size) ctx.change();
     };
     root.addEventListener('pointermove', move);
     root.addEventListener('pointerup', up);
     root.addEventListener('pointercancel', up);
+    root.addEventListener('lostpointercapture', up);
   }
 
   // ---------- first paint ----------

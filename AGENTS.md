@@ -16,6 +16,7 @@ CanvasNotes is a Windows Electron app for boards of notes. The README covers wha
 - `src/js/tidy.js`: the Tidy view (rows, `/` menu, Markdown shortcuts, reordering).
 - `src/js/space.js`: the Space view (canvas, pan and zoom, toolbar, drag and resize, drawing).
 - `src/js/history.js`: undo/redo. It snapshots `{title, items, extra}` after each `ctx.change()` once edits settle. **Anything you store on a board must live in `board.items` or `board.extra`**, or undo won't cover it. Never keep DOM nodes in board data.
+- Space interaction modules: `space-snap.js` (snapping and rect helpers), `space-minimap.js`, `tints.js` (card colors: `it.color` and `applyTint`, shared with Tidy) and `strokes.js` (stroke rendering for pen, highlighter and pressure widths, the eraser hit test and the pen tool picker). Space selection is a set of ids; cards can carry `it.locked`.
 - Other modules: `dom.js` (the `h()` element builder, `autosize`, `focusTA`, `iconBtn`), `icons.js` (`icon(name, size)` with Lucide names), `ui.js` (`toast`, `openMenu`, `promptLink`, `pickFiles`), `media.js`, `recorder.js` and `slash.js`.
 
 Both views show **the same `board.items` array**. Tidy uses array order. Space uses `x, y, w` (plus `z`, and `h` as measured). An item added in one view must make sense in the other: give new item types a reasonable look in both.
