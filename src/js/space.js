@@ -2,7 +2,7 @@
 
 import { h, svgEl, autosizeIn, iconBtn, clamp, round1 } from './dom.js';
 import { icon } from './icons.js';
-import { newItem, parseVideo, estimateH, strokePath, pen, penVar, PEN_SIZES, uid } from './model.js';
+import { newItem, parseVideo, estimateH, itemText, strokePath, pen, penVar, PEN_SIZES, uid } from './model.js';
 import { renderWidget, penPicker } from './widgets.js';
 import { pickFiles, promptLink, toast, isMenuOpen, openMenu } from './ui.js';
 import { getInserts, getItemActions } from './api.js';
@@ -30,6 +30,8 @@ const TOOLS = [
 
 const MIN_W = { text: 60, sticky: 120, checklist: 160, image: 60, video: 220, audio: 220, drawing: 40, divider: 60, link: 200, pdf: 200 };
 MIN_W.table = 140;
+MIN_W.code = 200;
+MIN_W.math = 100;
 const ZMIN = 0.2;
 const ZMAX = 3;
 const SNAP_PX = 6; // snap distance on screen
@@ -592,7 +594,7 @@ export function renderSpace(container, board, ctx) {
       it.x = Math.round(base.x - it.w / 2 + i * 28);
       it.y = Math.round(base.y - 40 + i * 28);
       const last = i === items.length - 1;
-      addItem(it, last && ['text', 'sticky', 'checklist'].includes(it.type) ? 'end' : null);
+      addItem(it, last && (['text', 'sticky', 'checklist'].includes(it.type) || (['code', 'math'].includes(it.type) && !itemText(it))) ? 'end' : null);
     });
   }
 

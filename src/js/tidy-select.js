@@ -10,6 +10,7 @@ import { icon } from './icons.js';
 import { itemText, uid } from './model.js';
 import { sanitizeHTML } from './rich.js';
 import { getItemActions } from './api.js';
+import { codeFence, mathFence, codeHtml, mathHtml } from './code-text.js';
 import { openMenu, toast } from './ui.js';
 
 const MIME = 'application/x-canvasnotes-blocks+json';
@@ -248,7 +249,8 @@ export function setupBlockSelect(opts) {
   function copy(cut) {
     const items = selected();
     if (!items.length) return;
-    const text = items.map(plainBlock).filter((s) => s !== null).join('\n');
+    // One code or math block copies as it is; among other blocks it is fenced.
+    const text = items.length === 1 && ['code', 'math'].includes(items[0].type) ? items[0].text || items[0].tex || '' : items.map(plainBlock).filter((s) => s !== null).join('\n');
     const html = items.map(htmlBlock).join('');
     const json = JSON.stringify(items.filter((it) => it.type !== 'arrow'));
     const onCopy = (ev) => {
@@ -271,7 +273,7 @@ export function setupBlockSelect(opts) {
     if (!dt || ![...dt.types].includes(MIME)) return;
     const ae = document.activeElement;
     if (ae && ae.closest && ae.closest('.popover, .modal, .palette, .ai-page, #board-title')) return;
-    if (ae && ae.closest && ae.closest('.b-table')) return;
+    if (ae && ae.closest && ae.closest('.b-table, .b-code, .b-math')) return;
     let list;
     try { list = JSON.parse(dt.getData(MIME)); } catch { return; }
     if (!Array.isArray(list)) return;
@@ -325,6 +327,8 @@ function plainBlock(it) {
     return [it.title || '', ...(it.rows || []).map((r) => `- [${r.done ? 'x' : ' '}] ${r.text || ''}`)].filter(Boolean).join('\n');
   }
   if (it.type === 'divider') return '---';
+  if (it.type === 'code') return codeFence(it);
+  if (it.type === 'math') return mathFence(it);
   const t = itemText(it);
   return t || null;
 }
@@ -355,6 +359,10 @@ function htmlBlock(it) {
     node.append(ul);
   } else if (it.type === 'divider') {
     node = el('hr');
+  } else if (it.type === 'code') {
+    node = codeHtml(it);
+  } else if (it.type === 'math') {
+    node = mathHtml(it);
   } else if (it.type === 'table') {
     node = el('table');
     for (const line of itemText(it).split('\n')) {

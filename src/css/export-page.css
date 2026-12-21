@@ -81,3 +81,28 @@ blockquote.xp-text { border-left: 3px solid #1f1f1e; padding-left: 12px; margin:
 .xp-vmeta a, .xp-link a { font-size: 9pt; }
 .xp-audio { max-width: 420px; }
 .xp-drawing svg { display: block; height: auto; }
+
+/* Code (colors are the light set of css/code.css) and equations. */
+.xp-code { margin: 10px 0; }
+.xp-cap { font-size: 9pt; color: #65645f; margin-bottom: 3px; break-after: avoid; }
+.xp-pre {
+  margin: 0; padding: 9px 12px; border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 8px; background: #f8f8f7; box-decoration-break: clone;
+  font-family: "Cascadia Mono", Consolas, monospace; font-size: 9pt; line-height: 1.5; font-variant-ligatures: none; tab-size: 4;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.xp-pre .cb-l { min-height: 1.5em; }
+.xp-code.nums .xp-pre { padding-left: calc(var(--cb-digits, 1) * 1ch + 30px); counter-reset: line; }
+.xp-code.nums .cb-l { position: relative; counter-increment: line; }
+.xp-code.nums .cb-l::before { content: counter(line); position: absolute; right: 100%; margin-right: 12px; white-space: pre; color: #9b9a96; }
+.xp-pre .c-k { color: #6a51b5; }
+.xp-pre .c-s { color: #2b713b; }
+.xp-pre .c-n { color: #99600f; }
+.xp-pre .c-c { color: #74736e; }
+.xp-pre .c-f { color: #2a5cb3; }
+.xp-pre .c-t { color: #2f6f6b; }
+.xp-pre .c-a, .xp-pre .c-v { color: #a83434; }
+.xp-pre .c-m { color: #97466a; }
+.xp-pre .c-add { color: #2b713b; background: #e3f1e6; }
+.xp-pre .c-del { color: #a83434; background: #f9e5e5; }
+.xp-math { margin: 12px 0; text-align: center; break-inside: avoid; }
+.xp-math code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 9pt; white-space: pre-wrap; }

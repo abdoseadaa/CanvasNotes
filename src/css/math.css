@@ -1,1 +1,37 @@
-/* math */
+/* Math blocks (src/js/features/math.js). KaTeX's own styles are vendor/katex.css. */
+
+.mb { min-width: 0; }
+.mb-view { position: relative; padding: 10px 12px; border-radius: 10px; cursor: pointer; color: var(--text); }
+.tidy .mb-view:hover, .mb.editing .mb-view { background: var(--hover); }
+.mb.card .mb-view { cursor: grab; }
+.sitem.selected .mb.card .mb-view { cursor: pointer; }
+.mb-out { min-height: 34px; display: flex; align-items: center; overflow-x: auto; overflow-y: hidden; font-size: 16px; }
+.mb-out > * { margin: auto; }
+.mb-out > .katex-display { margin: auto; }
+.mb-out > .katex-display { padding: 4px 2px; }
+.mb-empty { color: var(--text-3); font-size: 14px; }
+.mb-raw { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); }
+.mb-msg { font-size: 12.5px; color: var(--danger); text-align: center; margin-top: 4px; overflow-wrap: anywhere; }
+.mb-msg:empty { display: none; }
+.mb.editing.bad .mb-out { opacity: 0.45; }
+
+.mb-edit { padding: 8px 0 2px; cursor: default; }
+.mb.card .mb-edit { padding: 8px 10px 8px; }
+.mb-ta {
+  display: block; width: 100%; min-height: 36px; padding: 7px 10px; margin: 0; resize: none; overflow: hidden; outline: none; border-radius: 8px;
+  border: 1px solid var(--border-2); background: var(--bg); color: var(--text);
+  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 13px; line-height: 20px; direction: ltr;
+}
+.mb-ta:focus { border-color: var(--accent); }
+.mb-ta::placeholder { color: var(--text-3); }
+.mb-tabs { display: flex; gap: 2px; margin: 8px 0 4px; }
+.mb-tab { padding: 3px 9px; border-radius: 6px; font-size: 12.5px; color: var(--text-2); }
+.mb-tab:hover { background: var(--hover); }
+.mb-tab.on { background: var(--active); color: var(--text); }
+.mb-grid { display: flex; flex-wrap: wrap; gap: 3px; }
+.mb-sym {
+  min-width: 34px; height: 34px; padding: 0 7px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;
+  overflow: hidden; color: var(--text); font-size: 11.5px;
+}
+.mb-sym:hover { background: var(--hover); }
+.mb-hint { margin-top: 6px; font-size: 12px; color: var(--text-3); }

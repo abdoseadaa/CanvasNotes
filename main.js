@@ -21,6 +21,11 @@ const VENDOR = {
   // PDF cards (src/js/features/pdf.js) render pages with pdf.js.
   'pdf.mjs': path.join(__dirname, 'node_modules', 'pdfjs-dist', 'build', 'pdf.min.mjs'),
   'pdf.worker.mjs': path.join(__dirname, 'node_modules', 'pdfjs-dist', 'build', 'pdf.worker.min.mjs'),
+  // Math blocks (src/js/math-render.js).
+  'katex.mjs': path.join(__dirname, 'node_modules', 'katex', 'dist', 'katex.mjs'),
+  'katex.css': path.join(__dirname, 'node_modules', 'katex', 'dist', 'katex.min.css'),
+  // Code blocks (src/js/code-worker.js).
+  'hljs-core.js': path.join(__dirname, 'node_modules', 'highlight.js', 'lib', 'core.js'),
 };
 // Vendor folders served as /vendor/<folder>/<file> (pdf.js fonts, character maps and decoders).
 const VENDOR_DIRS = {
@@ -28,7 +33,10 @@ const VENDOR_DIRS = {
   'pdfjs-cmaps': path.join(__dirname, 'node_modules', 'pdfjs-dist', 'cmaps'),
   'pdfjs-wasm': path.join(__dirname, 'node_modules', 'pdfjs-dist', 'wasm'),
   'pdfjs-iccs': path.join(__dirname, 'node_modules', 'pdfjs-dist', 'iccs'),
+  fonts: path.join(__dirname, 'node_modules', 'katex', 'dist', 'fonts'), // katex.css asks for fonts/<file>
+  'hljs-languages': path.join(__dirname, 'node_modules', 'highlight.js', 'lib', 'languages'),
 };
+const HLJS = path.join(__dirname, 'node_modules', 'highlight.js');
 
 let LIB, BOARDS, MEDIA;
 let win = null;
@@ -39,6 +47,7 @@ const MIME = {
   json: 'application/json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
   gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', avif: 'image/avif', ico: 'image/x-icon',
   webm: 'video/webm', mp4: 'video/mp4', mov: 'video/quicktime', m4v: 'video/mp4', ogv: 'video/ogg',
+  woff2: 'font/woff2', woff: 'font/woff', ttf: 'font/ttf',
   mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac',
 };
 
@@ -85,6 +94,13 @@ async function serveFile(file, request) {
   return new Response(Readable.toWeb(fs.createReadStream(file)), { headers: { ...base, 'Content-Length': String(stat.size) } });
 }
 
+/** highlight.js only ships CommonJS files with no imports of their own, so serve each one wrapped as an ES module. */
+async function serveCommonJs(file) {
+  const src = await fsp.readFile(file, 'utf8');
+  return new Response(`const module = { exports: {} };\n(function (module, exports) {\n${src}\n})(module, module.exports);\nexport default module.exports;\n`,
+    { headers: { 'Content-Type': MIME.js, 'Cache-Control': 'no-cache' } });
+}
+
 function registerAppProtocol() {
   protocol.handle('app', async (request) => {
     try {
@@ -108,6 +124,7 @@ function registerAppProtocol() {
         if (isInside(SRC, candidate)) file = candidate;
       }
       if (!file || !fs.existsSync(file)) return new Response('Not found', { status: 404 });
+      if (isInside(HLJS, file)) return await serveCommonJs(file);
       return await serveFile(file, request);
     } catch (err) {
       console.error(err);

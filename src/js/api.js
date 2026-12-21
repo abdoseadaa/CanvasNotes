@@ -60,6 +60,7 @@ export function onCommandsChanged(fn) {
 // view places them.
 //   registerInsert({ id: 'link', label: 'Web link', icon: 'link', kw: 'url website',
 //                    slash: true, toolbar: true, run: async ({ rect, mode }) => [item] })
+// focus: true puts the caret in the new item in Tidy.
 const inserts = [];
 
 export function registerInsert(ins) {
@@ -94,6 +95,25 @@ export function on(event, fn) {
 export function emit(event, data) {
   const set = bus.get(event);
   if (set) set.forEach((fn) => { try { fn(data); } catch (err) { console.error(err); } });
+}
+
+// ---------- typed shortcuts in Tidy ----------
+
+const lineShortcuts = [];
+
+/**
+ * Turns a plain line into other blocks as you type, e.g. ``` into a code block.
+ * fn(text, how) => new items, or null. how: 'input' after typing, 'enter' when
+ * Enter is pressed at the end of the line.
+ */
+export function registerLineShortcut(fn) { lineShortcuts.push(fn); }
+
+export function lineShortcut(text, how) {
+  for (const fn of lineShortcuts) {
+    const items = fn(text, how);
+    if (items && items.length) return items;
+  }
+  return null;
 }
 
 // ---------- item actions and settings rows ----------

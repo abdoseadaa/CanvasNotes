@@ -12,6 +12,7 @@ import { flush } from '../store.js';
 import { itemText } from '../model.js';
 import { drawingSvg, itemMarkdownText, fmtDuration } from './export-common.js';
 import { cellStr } from '../table-model.js';
+import { codeFence, mathFence } from '../code-text.js';
 
 // ---------- markdown ----------
 
@@ -113,6 +114,8 @@ export function boardToMarkdown(board) {
         push([row(head), row(cols.map(() => '---')), ...rows.map(row)].join('\n'));
         break;
       }
+      case 'code': push(codeFence(it)); break;
+      case 'math': push(mathFence(it)); break;
       default: {
         // Item types added later still export their text.
         const t = itemText(it);

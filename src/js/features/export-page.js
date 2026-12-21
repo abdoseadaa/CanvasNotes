@@ -9,6 +9,8 @@ import { itemText, mediaUrl, hostOf } from '../model.js';
 import { renderSpace } from '../space.js';
 import { drawingSvg, sanitizedNodes, fmtDuration, videoThumb } from './export-common.js';
 import { cellStr } from '../table-model.js';
+import { codeForPrint } from './code.js';
+import { mathForPrint, fitMath } from './math.js';
 
 const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -35,6 +37,8 @@ async function mediaSettled(root, ms = 8000) {
   if (root.querySelector('.pdf-msg')) {
     waits.push(waitFor(() => [...root.querySelectorAll('.pdf-msg')].every((m) => m.hidden || m.classList.contains('err')), ms));
   }
+  // Code colors and equations arrive a moment after their blocks.
+  if (root.querySelector('[data-pending]')) waits.push(waitFor(() => !root.querySelector('[data-pending]'), ms));
   await Promise.race([Promise.all(waits), sleep(ms)]);
   if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, sleep(2000)]);
 }
@@ -206,6 +210,8 @@ function itemBlock(it) {
       return h('div', { class: 'xp-drawing', style: { maxWidth: `${Math.max(80, Math.round(+it.w || it.vw || 640))}px` } }, svg);
     }
     case 'divider': return h('hr', { class: 'xp-hr' });
+    case 'code': return codeForPrint(it);
+    case 'math': return mathForPrint(it);
     default: {
       const t = itemText(it);
       return t.trim() ? h('p', { class: 'xp-text s-p' }, t) : null;
@@ -245,6 +251,7 @@ async function renderPdf(job) {
   }
   document.body.append(doc);
   await mediaSettled(doc, 10000);
+  fitMath(doc);
   await frames(2);
   await window.cn.invoke('x:export:ready', {});
 }

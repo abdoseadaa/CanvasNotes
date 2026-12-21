@@ -53,6 +53,10 @@ function fallbackItemText(it) {
     case 'table':
       return (Array.isArray(it.rows) ? it.rows : []).map((r) => Object.values((r && r.cells) || {})
         .map((v) => (v === true ? '✓' : typeof v === 'string' ? v : '')).join('\t')).join('\n');
+    case 'code':
+      return [it.name || '', it.text || ''].filter(Boolean).join('\n');
+    case 'math':
+      return plain(it.tex);
     default:
       return plain(it.text || it.title || (it.html ? fromHtml(it.html) : ''));
   }
@@ -131,7 +135,7 @@ function indexBoard(b, stat) {
     const { n, map } = norm(text);
     entries.push({
       id: it.id, type: it.type, style: it.style || null, kind: it.kind || null, order: i,
-      text, n, map, tags: tagsIn(text),
+      text, n, map, tags: it.type === 'code' || it.type === 'math' ? [] : tagsIn(text), // #include isn't a tag
     });
   }
   const title = String(b.title || 'Untitled');

@@ -11,7 +11,7 @@ import { newItem } from '../model.js';
 import { addBarButton } from '../rich.js';
 import {
   aiState, setAiState, refreshAi, aiBusy, aiCall, ensureAi, aiFeatureOn, aiEntries, registerAiAction, setAiSettingsPage,
-  isTextual, expandList, sourceText, buildItems, place, imageData, runOnItems, holdItems, undoToast,
+  isTextual, hasVerbatim, expandList, sourceText, buildItems, place, imageData, runOnItems, holdItems, undoToast,
 } from '../ai-core.js';
 
 /** Name of a task in the usage list: its feature's label, or the task's own name. */
@@ -60,7 +60,7 @@ function registerCoreActions() {
     key, label, icon, order, when: textual(test),
     run: (items, info) => { if (info.part) lastSel = null; return runOnItems(key, items, { part: info.part, done: info.part ? doneSel : done }); },
   });
-  turn('format', 'Format', 'wand-sparkles', 10, (l) => l.some((it) => it.type === 'text' || it.type === 'sticky'), 'Formatted', 'Formatted the selection');
+  turn('format', 'Format', 'wand-sparkles', 10, (l) => l.some((it) => it.type === 'text' || it.type === 'sticky') && !hasVerbatim(l), 'Formatted', 'Formatted the selection');
   turn('todo', 'Turn into checklist', 'list-checks', 11, (l, only) => !only('checklist'), 'Turned into a checklist', 'Turned the selection into a checklist');
   turn('points', 'Turn into bullet points', 'list', 12, (l) => !l.every((it) => it.type === 'text' && it.style === 'bullet'), 'Turned into bullet points', 'Turned the selection into bullet points');
   turn('table', 'Turn into table', 'table', 13, (l, only) => !only('table'), 'Turned into a table', 'Turned the selection into a table');
