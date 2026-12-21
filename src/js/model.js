@@ -23,7 +23,7 @@ export const DEFAULT_W = {
 DEFAULT_W.table = 480;
 
 export function newItem(type, props = {}) {
-  const base = { id: uid(), type, x: 0, y: 0, w: DEFAULT_W[type] || 300 };
+  const base = { id: uid(), type, x: 0, y: 0, w: DEFAULT_W[type] || 300, createdAt: Date.now() };
   switch (type) {
     case 'text': Object.assign(base, { text: '', style: 'p' }); break;
     case 'sticky': Object.assign(base, { text: '', color: 'yellow' }); break;

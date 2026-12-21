@@ -162,7 +162,8 @@ function carryOver(board, left) {
   if (api.board() !== board) return;
   const list = newItem('checklist', {
     title: `From ${fmt(left.day, { weekday: 'long', day: 'numeric', month: 'long' })}`,
-    rows: left.rows.map((r) => ({ ...structuredClone(r), id: uid(), done: false })),
+    // `from`: the row this one replaces, so its due date doesn't count twice.
+    rows: left.rows.map((r) => ({ ...structuredClone(r), id: uid(), done: false, from: r.id })),
   });
   // On top of the page; in Space below everything, where it covers nothing.
   const blank = board.items.every((it) => it.type === 'text' && !String(it.text || '').trim());
