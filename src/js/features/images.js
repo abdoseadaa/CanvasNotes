@@ -113,13 +113,14 @@ export function imageWidget(it, c) {
 
   function drawTools() {
     const edited = isEdited(it);
-    tools.replaceChildren(
+    // replaceChildren() would show a null as the text "null".
+    tools.replaceChildren(...[
       iconBtn('maximize-2', 'View full screen', () => openLightbox(it)),
       iconBtn('crop', 'Crop', () => openLightbox(it, { crop: true })),
       iconBtn('rotate-cw', 'Rotate', () => { rotateItem(it); paint(); c.change(); }),
       iconBtn('captions', it.caption ? 'Edit caption' : 'Add a caption', () => addCaption(true)),
       edited ? iconBtn('undo-2', 'Reset crop and rotation', () => { resetItem(it); paint(); c.change(); }) : null,
-    );
+    ].filter(Boolean));
   }
 
   function addCaption(focus) {
