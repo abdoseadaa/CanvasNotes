@@ -3,6 +3,7 @@
 #
 #   npm run release                 # publish the version in package.json
 #   npm run release -- -Bump patch  # 1.0.0 -> 1.0.1 first (patch | minor | major)
+#   npm run release -- -NoBuild     # publish the installer already in dist\ (after testing it)
 #
 # Needs a GitHub token that can write to the repository's contents. It comes
 # from the GH_TOKEN environment variable, else the GitHub sign-in Git
@@ -11,7 +12,7 @@
 #
 # The release is created as a draft, gets all three files, and is published
 # only at the end, so nobody downloads a half-uploaded release.
-param([ValidateSet('', 'patch', 'minor', 'major')][string]$Bump = '')
+param([ValidateSet('', 'patch', 'minor', 'major')][string]$Bump = '', [switch]$NoBuild)
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
@@ -45,9 +46,13 @@ try { $existing = Invoke-RestMethod -Headers $headers "$api/releases/tags/$tag" 
 if ($existing -and -not $existing.draft) { throw "Release $tag is already published. Bump the version first." }
 
 # ---- build ----
-Write-Host "Building CanvasNotes $version..."
-npx electron-builder --win --publish never
-if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
+if ($NoBuild) {
+  Write-Host "Publishing the CanvasNotes $version installer already in dist\..."
+} else {
+  Write-Host "Building CanvasNotes $version..."
+  npx electron-builder --win --publish never
+  if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
+}
 
 $exe = "dist\CanvasNotes Setup $version.exe"
 $files = @(
