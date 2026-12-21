@@ -10,6 +10,7 @@ import { createHistory } from './history.js';
 import { api, emit, registerCommand } from './api.js';
 import { loadFeatures } from './features/index.js';
 import { renderSidebar, sidebarOrder } from './features/sidebar.js';
+import { tableFromPaste } from './table.js';
 
 const S = { lib: null, board: null, view: null, history: null };
 const $ = (sel) => document.querySelector(sel);
@@ -279,6 +280,9 @@ function setupPasteAndDrop() {
     if (ae === titleInput || (ae && ae.closest && ae.closest('.popover, .modal, .palette'))) return;
     const dt = e.clipboardData;
     if (!dt) return;
+    // Spreadsheet cells pasted on an empty line or the canvas become a table.
+    const table = tableFromPaste(dt, S.board.mode, ae);
+    if (table) { e.preventDefault(); S.view.insertItems([table]); return; }
     const files = [...dt.files].filter((f) => /^(image|audio|video)\//.test(f.type));
     if (files.length) { e.preventDefault(); insertFiles(files); return; }
 

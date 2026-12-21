@@ -20,6 +20,7 @@ const TOOLS = [
   { tool: 'text', icon: 'type', label: 'Text', key: 't' },
   { tool: 'sticky', icon: 'sticky-note', label: 'Sticky note', key: 'n' },
   { tool: 'checklist', icon: 'list-checks', label: 'Checklist', key: 'c' },
+  { tool: 'table', icon: 'table', label: 'Table', key: 'b' },
   { tool: 'image', icon: 'image', label: 'Image', key: 'i' },
   { tool: 'video', icon: 'clapperboard', label: 'Video link', key: 'l' },
   { tool: 'audio', icon: 'mic', label: 'Voice note', key: 'r' },
@@ -28,6 +29,7 @@ const TOOLS = [
 ];
 
 const MIN_W = { text: 60, sticky: 120, checklist: 160, image: 60, video: 220, audio: 220, drawing: 40, divider: 60, link: 200, pdf: 200 };
+MIN_W.table = 140;
 const ZMIN = 0.2;
 const ZMAX = 3;
 const SNAP_PX = 6; // snap distance on screen
@@ -286,6 +288,7 @@ export function renderSpace(container, board, ctx) {
     const inGroup = selected.has(it.id) && selected.size > 1;
     const onGrip = !!t.closest('.s-grip');
     if (!onGrip && t.closest('button, input, a, iframe, video, .wave, .pad-tools')) { select(it); return; }
+    if (!onGrip && t.closest('.nodrag')) return; // e.g. table cells: drag a table by its frame
     if (!inGroup) select(it);
     const ta = t.closest('textarea, [contenteditable="true"]');
     if (!onGrip && ta && document.activeElement === ta) return; // selecting text
