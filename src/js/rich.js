@@ -331,6 +331,24 @@ export function sanitizeHTML(html) { return serialize(parseHTML(html, 'paste'));
 export function htmlToText(html) { return segsText(parseHTML(html, 'store')); }
 
 /** Content of a followed by b, e.g. when merging two lines. */
+/** Segments without line breaks or spaces at either end. */
+function trimEnds(segs) {
+  const s = tidy(segs);
+  for (;;) {
+    const f = s[0];
+    if (f && f.t === 'br') { s.shift(); continue; }
+    if (f && f.t === 'text') { const t = f.text.replace(/^\s+/, ''); if (!t) { s.shift(); continue; } f.text = t; }
+    break;
+  }
+  for (;;) {
+    const l = s[s.length - 1];
+    if (l && l.t === 'br') { s.pop(); continue; }
+    if (l && l.t === 'text') { const t = l.text.replace(/\s+$/, ''); if (!t) { s.pop(); continue; } l.text = t; }
+    break;
+  }
+  return s;
+}
+
 export function joinContent(a, b) {
   return toStored(tidy([...contentSegs(a.html, a.text), ...contentSegs(b.html, b.text)]));
 }
@@ -900,6 +918,22 @@ export function createEditor(opts = {}) {
     getText: () => segsText(readSegs()),
     length: () => segsLen(readSegs()),
     caret: () => getSel(root),
+    /**
+     * The selection and the text around it, each as { html, text } with
+     * spaces and line breaks trimmed at the ends; `all` is the whole content.
+     */
+    selectionParts() {
+      const sel = getSel(root);
+      if (!sel || sel.start === sel.end) return null;
+      const segs = readSegs();
+      const part = (x) => toStored(trimEnds(x));
+      return {
+        before: part(slice(segs, 0, sel.start)),
+        mid: part(slice(segs, sel.start, sel.end)),
+        after: part(slice(segs, sel.end)),
+        all: toStored(segs),
+      };
+    },
     /** Puts the caret at 'start', 'end' or a character offset. */
     focus(where = 'end') {
       root.focus({ preventScroll: true });
@@ -1049,6 +1083,21 @@ function linkPopover(rect, current, existing, done) {
 let bar = null;
 const barBtns = {};
 let colorRow = null;
+const barExtras = []; // [{ spec, el }]
+
+/**
+ * Adds a button at the start of the formatting bar.
+ * spec: { icon, label, text, visible(ed), run(ed, buttonEl) }
+ */
+export function addBarButton(spec) {
+  const el = h('button', {
+    class: 'rt-btn rt-btn-extra', title: spec.label, 'aria-label': spec.label,
+    onpointerdown: (e) => e.preventDefault(),
+    onclick: () => { if (active) spec.run(active, el); },
+  }, icon(spec.icon, 15), spec.text ? h('span', {}, spec.text) : null);
+  barExtras.push({ spec, el });
+  if (bar) bar.querySelector('.rt-bar-main').prepend(el);
+}
 
 function makeBar() {
   const b = (key, ic, label, run) => {
@@ -1084,6 +1133,7 @@ function makeBar() {
       b('href', 'link', 'Link (Ctrl+K)', (e) => e.editLink()),
       b('clear', 'remove-formatting', 'Clear formatting (Ctrl+\\)', (e) => e.clearFormat())),
     colorRow);
+  if (barExtras.length) bar.querySelector('.rt-bar-main').prepend(...barExtras.map((x) => x.el), h('div', { class: 'rt-sep rt-sep-extra' }));
   document.body.append(bar);
 }
 
@@ -1100,6 +1150,14 @@ function refreshBar() {
   const m = ed.marks();
   for (const k of ['b', 'i', 'u', 's', 'code', 'mark', 'href', 'color']) barBtns[k].classList.toggle('on', !!m[k]);
   barBtns.color.style.color = m.color ? `var(--rt-${m.color})` : '';
+  let extras = 0;
+  for (const x of barExtras) {
+    const on = !x.spec.visible || !!x.spec.visible(ed);
+    x.el.hidden = !on;
+    if (on) extras++;
+  }
+  const sep = bar.querySelector('.rt-sep-extra');
+  if (sep) sep.hidden = !extras;
   bar.classList.add('show');
   const r = sel.getRangeAt(0).getBoundingClientRect();
   const bw = bar.offsetWidth;

@@ -1,16 +1,17 @@
 // AI actions on board items, and the AI settings page.
 //
 // Text actions (format, checklist, bullet points, table) replace the items
-// they were run on; Read image and Transcribe add text below the item. Each
+// they were run on, or just the selected text when started from the
+// formatting bar; Read image and Transcribe add text below the item. Each
 // result is one change, so Ctrl+Z undoes it. The provider calls, API keys and
 // usage tracking live in main/features/ai.js (x:ai:* channels).
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
 import { api, on, registerItemActions, registerSettingsRow, registerCommand } from '../api.js';
-import { toast } from '../ui.js';
+import { toast, openMenu } from '../ui.js';
 import { newItem, estimateH, itemText, uid } from '../model.js';
-import { sanitizeHTML, htmlToText } from '../rich.js';
+import { sanitizeHTML, htmlToText, joinContent, addBarButton } from '../rich.js';
 import { tableFromGrid, cellStr } from '../table-model.js';
 
 const TEXTUAL = ['text', 'sticky', 'checklist', 'table'];
@@ -129,7 +130,11 @@ function fail(r) {
     setup ? { label: 'AI settings', onClick: openDialog } : null);
 }
 
-async function run(task, items) {
+/**
+ * Runs a task on items. With `part` (from an editor's selectionParts) it
+ * works on the selected text of items[0] only.
+ */
+async function run(task, items, part = null) {
   const board = api.board();
   if (!board) return;
   if (!ready()) { await refresh(); if (!ready()) { openDialog(); return; } }
@@ -144,7 +149,8 @@ async function run(task, items) {
       const image = await imageData(items[0]);
       r = await window.cn.invoke('x:ai:run', { task, image, text: items[0].caption ? `Caption: ${items[0].caption}` : '' });
     } else {
-      r = await window.cn.invoke('x:ai:run', { task, text: sourceText(items) });
+      const text = part ? (items[0].type === 'text' ? STYLE_MARK[items[0].style] || '' : '') + part.mid.text : sourceText(items);
+      r = await window.cn.invoke('x:ai:run', { task, text });
     }
   } catch (err) {
     r = { ok: false, error: String(err && err.message || err) };
@@ -161,6 +167,16 @@ async function run(task, items) {
   const live = ids.map((id) => cur.items.find((it) => it.id === id)).filter(Boolean);
   if (!live.length) { toast('Those items are gone, so the result was not added.'); return; }
 
+  if (part) {
+    if ((live[0].text || '') !== part.all.text) { toast('The text changed while AI was working, so the result was not added.'); return; }
+    applyToPart(cur, task, r.result, live[0], part);
+    api.change();
+    api.rerender();
+    const msg = { format: 'Formatted the selection', points: 'Turned the selection into bullet points', todo: 'Turned the selection into a checklist', table: 'Turned the selection into a table' }[task];
+    toast(msg, 6000, { label: 'Undo', onClick: () => api.undo() });
+    return;
+  }
+
   let made;
   if (task === 'transcribe') {
     made = r.text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => newItem('text', { text: p }));
@@ -176,6 +192,49 @@ async function run(task, items) {
   api.rerender();
   const msg = { format: 'Formatted', points: 'Turned into bullet points', todo: 'Turned into a checklist', table: 'Turned into a table', image: 'Added the text from the image', transcribe: 'Added the transcript' }[task];
   toast(msg, 6000, { label: 'Undo', onClick: () => api.undo() });
+}
+
+/** An item like `it` holding `content` ({ html, text }). */
+function withContent(it, content, id = uid()) {
+  const out = { ...structuredClone(it), id, text: content.text };
+  if (content.html) out.html = content.html; else delete out.html;
+  return out;
+}
+
+const LINE = { text: '\n', html: null };
+const joinAll = (parts) => parts.filter((p) => p && p.text.trim()).reduce((a, b) => (a ? joinContent(joinContent(a, LINE), b) : b), null);
+
+/**
+ * Puts a result in place of the selected text. A text block is split around
+ * it (the part before keeps the block's id); a sticky keeps Format and bullet
+ * results inside, and gets a checklist or table below it.
+ */
+function applyToPart(board, task, result, it, part) {
+  const { before, after } = part;
+  if (it.type === 'sticky') {
+    if (task === 'format' || task === 'points') {
+      const inline = textFromBlock({ html: result.blocks.map((b) => (b.style === 'bullet' ? `• ${b.html}` : b.html)).join('<br>') });
+      Object.assign(it, withContent(it, joinAll([before, { text: inline.text, html: inline.html || null }, after]), it.id));
+      if (!it.html) delete it.html;
+      return;
+    }
+    const made = buildItems(task, result, [{ type: 'text' }]);
+    const rest = joinAll([before, after]);
+    if (rest) {
+      it.text = rest.text;
+      if (rest.html) it.html = rest.html; else delete it.html;
+      place(board, made, { after: it });
+    } else {
+      place(board, made, { replace: [it] });
+    }
+    return;
+  }
+  const made = buildItems(task, result, [{ type: 'text' }]);
+  const pieces = [];
+  if (before.text.trim()) pieces.push(withContent(it, before, it.id));
+  pieces.push(...made);
+  if (after.text.trim()) pieces.push(withContent(it, after));
+  place(board, pieces, { replace: [it] });
 }
 
 /** The image as JPEG, at most 1568 px on the long side (what vision models use). */
@@ -198,6 +257,8 @@ async function imageData(it) {
 
 function actionsFor(items, info) {
   if (!state || !items.length) return [];
+  const part = items.length === 1 ? rememberedPart(items[0]) : null;
+  if (part) return partEntries(items[0], part);
   const f = state.config.features;
   const entries = [];
   const add = (key, label, ic, list) => entries.push({ label, icon: ic, onClick: () => run(key, list) });
@@ -215,6 +276,87 @@ function actionsFor(items, info) {
   if (!entries.length) return [];
   if (!ready()) return [{ heading: 'AI' }, { label: 'Set up AI…', icon: 'sparkles', onClick: openDialog }];
   return [{ heading: 'AI' }, ...entries];
+}
+
+// ---------- selected text ----------
+
+/** The board item an editor belongs to. */
+function itemForEditor(ed) {
+  const board = api.board();
+  if (!board) return null;
+  for (let el = ed.root.closest('[data-id]'); el; el = el.parentElement && el.parentElement.closest('[data-id]')) {
+    const it = board.items.find((i) => i.id === el.dataset.id);
+    if (it) return it;
+  }
+  return null;
+}
+
+function selectionMenu(ed, btn) {
+  const it = itemForEditor(ed);
+  const part = ed.selectionParts();
+  if (!it || !part || !part.mid.text.trim()) return;
+  const board = api.board();
+  const mode = ed.root.closest('.sitem') ? 'space' : 'tidy';
+  const rect = btn.getBoundingClientRect();
+  const at = { x: rect.left, y: rect.bottom + 4 };
+  // The whole block selected: same as the block's own menu.
+  if (!part.before.text.trim() && !part.after.text.trim()) {
+    const entries = actionsFor([it], { mode, board });
+    if (entries.length) openMenu(at, entries);
+    return;
+  }
+  const entries = partEntries(it, part);
+  if (entries.length) openMenu(at, entries);
+}
+
+/** Menu entries that work on the selected part of one item. */
+function partEntries(it, part) {
+  if (!ready()) return [{ heading: 'AI' }, { label: 'Set up AI…', icon: 'sparkles', onClick: openDialog }];
+  const f = state.config.features;
+  const entries = [{ heading: 'AI on selected text' }];
+  const add = (key, label, ic) => entries.push({ label, icon: ic, onClick: () => { lastSel = null; run(key, [it], part); } });
+  if (f.format) add('format', 'Format', 'wand-sparkles');
+  if (f.todo) add('todo', 'Turn into checklist', 'list-checks');
+  if (f.points) add('points', 'Turn into bullet points', 'list');
+  if (f.table) add('table', 'Turn into table', 'table');
+  return entries.length > 1 ? entries : [];
+}
+
+// The last text selected inside a block, so the block's menu (which takes
+// focus away from the text) still knows what was selected. Cleared when the
+// selection collapses in an editor, or on a click anywhere but a menu,
+// the block handle or the selection toolbar.
+let lastSel = null; // { id, part }
+
+function trackSelection() {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return;
+  const node = sel.anchorNode;
+  const el = node && (node.nodeType === 1 ? node : node.parentElement);
+  const root = el && el.closest('.rt');
+  if (!root || !root.cnEditor || !root.contains(sel.focusNode)) return;
+  if (sel.isCollapsed) { lastSel = null; return; }
+  const it = itemForEditor(root.cnEditor);
+  const part = root.cnEditor.selectionParts();
+  if (!it || !part || !part.mid.text.trim() || (it.type !== 'text' && it.type !== 'sticky')) { lastSel = null; return; }
+  lastSel = { id: it.id, part };
+}
+
+/** The remembered selection for this item, if it's still a real part of it. */
+function rememberedPart(it) {
+  if (!lastSel || lastSel.id !== it.id) return null;
+  const { part } = lastSel;
+  if ((it.text || '') !== part.all.text) { lastSel = null; return null; }
+  if (!part.before.text.trim() && !part.after.text.trim()) return null; // the whole block
+  return part;
+}
+
+function barVisible(ed) {
+  if (!state || busy > 2) return false;
+  const f = state.config.features;
+  if (!(f.format || f.todo || f.points || f.table)) return false;
+  const it = itemForEditor(ed);
+  return !!it && (it.type === 'text' || it.type === 'sticky');
 }
 
 // ---------- settings page ----------
@@ -490,4 +632,11 @@ export function setup() {
     return b;
   });
   registerCommand({ id: 'ai.settings', label: 'AI settings', icon: 'sparkles', run: openDialog });
+  document.addEventListener('selectionchange', trackSelection);
+  document.addEventListener('pointerdown', (e) => {
+    const t = e.target;
+    if (t.closest && t.closest('.rt, .menu, .grip, .sel-ai, .rt-bar, .selbar')) return;
+    lastSel = null;
+  }, true);
+  addBarButton({ icon: 'sparkles', text: 'AI', label: 'AI actions on the selected text', visible: barVisible, run: selectionMenu });
 }
