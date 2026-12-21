@@ -4,13 +4,18 @@
 #   npm run release                 # publish the version in package.json
 #   npm run release -- -Bump patch  # 1.0.0 -> 1.0.1 first (patch | minor | major)
 #
-# Needs a GitHub token that can write to the repository's contents, in the
-# GH_TOKEN environment variable. If it isn't set, you're asked for it; it's
-# used for this run only and never saved.
+# Needs a GitHub token that can write to the repository's contents. It comes
+# from the GH_TOKEN environment variable, else the GitHub sign-in Git
+# Credential Manager saved on this PC, else you're asked for it. It's used for
+# this run only and never saved or printed.
+#
+# The release is created as a draft, gets all three files, and is published
+# only at the end, so nobody downloads a half-uploaded release.
 param([ValidateSet('', 'patch', 'minor', 'major')][string]$Bump = '')
 
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
+$repo = 'abdoseadaa/CanvasNotes'
 
 if ($Bump) {
   npm version $Bump --no-git-tag-version | Out-Null
@@ -19,16 +24,62 @@ if ($Bump) {
   git commit -m "Release $v" | Out-Null
 }
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+$tag = "v$version"
 
-if (-not $env:GH_TOKEN) {
-  $secure = Read-Host -AsSecureString 'GitHub token (input hidden)'
-  $env:GH_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+# ---- token ----
+$token = $env:GH_TOKEN
+if (-not $token) {
+  $out = "protocol=https`nhost=github.com`n`n" | git -c credential.interactive=false credential fill 2>$null
+  if ($out) { $token = (($out | Select-String '^password=').Line) -replace '^password=', '' }
+  Remove-Variable out -ErrorAction SilentlyContinue
 }
+if (-not $token) {
+  $secure = Read-Host -AsSecureString 'GitHub token (input hidden)'
+  $token = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
+}
+$headers = @{ Authorization = "Bearer $token"; 'User-Agent' = 'canvasnotes-release'; Accept = 'application/vnd.github+json' }
+$api = "https://api.github.com/repos/$repo"
 
-Write-Host "Building and publishing CanvasNotes $version..."
-npx electron-builder --win --publish always
-if ($LASTEXITCODE -ne 0) { throw 'Build or upload failed.' }
+$existing = $null
+try { $existing = Invoke-RestMethod -Headers $headers "$api/releases/tags/$tag" } catch { }
+if ($existing -and -not $existing.draft) { throw "Release $tag is already published. Bump the version first." }
 
-git tag "v$version" 2>$null
-git push origin main --tags
-Write-Host "Published v${version}: https://github.com/abdoseadaa/CanvasNotes/releases"
+# ---- build ----
+Write-Host "Building CanvasNotes $version..."
+npx electron-builder --win --publish never
+if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
+
+$exe = "dist\CanvasNotes Setup $version.exe"
+$files = @(
+  @{ path = $exe; name = "CanvasNotes-Setup-$version.exe"; type = 'application/octet-stream' },
+  @{ path = "$exe.blockmap"; name = "CanvasNotes-Setup-$version.exe.blockmap"; type = 'application/octet-stream' },
+  @{ path = 'dist\latest.yml'; name = 'latest.yml'; type = 'text/yaml' }
+)
+foreach ($f in $files) { if (-not (Test-Path $f.path)) { throw "Missing $($f.path)" } }
+if ((Get-Content 'dist\latest.yml' -Raw) -notmatch "version: $([regex]::Escape($version))") { throw 'dist\latest.yml is for another version.' }
+
+# ---- tag ----
+git push origin main
+if ($LASTEXITCODE -ne 0) { throw 'git push failed.' }
+git tag -f $tag | Out-Null
+git push -f origin $tag
+if ($LASTEXITCODE -ne 0) { throw 'Pushing the tag failed.' }
+
+# ---- draft release, files, publish ----
+if ($existing) {
+  $release = $existing
+  foreach ($a in $release.assets) { Invoke-RestMethod -Method Delete -Headers $headers "$api/releases/assets/$($a.id)" | Out-Null }
+} else {
+  $body = @{ tag_name = $tag; name = "CanvasNotes $version"; draft = $true } | ConvertTo-Json
+  $release = Invoke-RestMethod -Method Post -Headers $headers -ContentType 'application/json' -Body $body "$api/releases"
+}
+foreach ($f in $files) {
+  Write-Host "Uploading $($f.name)..."
+  $uri = "https://uploads.github.com/repos/$repo/releases/$($release.id)/assets?name=$($f.name)"
+  Invoke-RestMethod -Method Post -Headers $headers -ContentType $f.type -InFile $f.path -TimeoutSec 3600 -Uri $uri | Out-Null
+}
+$body = @{ draft = $false; make_latest = 'true' } | ConvertTo-Json
+Invoke-RestMethod -Method Patch -Headers $headers -ContentType 'application/json' -Body $body "$api/releases/$($release.id)" | Out-Null
+Remove-Variable token, headers
+
+Write-Host "Published ${tag}: https://github.com/$repo/releases/tag/$tag"
