@@ -37,12 +37,14 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Pen, highlighter and eraser, with pressure on pen tablets.
 
 **AI (optional, your own API key)**
-- Select notes and turn them into a checklist, bullet points or a table, or clean up their formatting. Each result is one change that `Ctrl+Z` undoes.
+- Turn notes into a checklist, bullet points or a table, or clean up their formatting. Each result is one change that `Ctrl+Z` undoes.
+- Works on exactly what you pick: select part of a block's text and only that part changes, while the text around it stays as it was. With nothing selected, the action takes the whole block (in Tidy, a whole bullet list).
+- Three ways in: the **AI** button at the start of the toolbar that appears over selected text, the AI section of a block's menu in Tidy, and the sparkles button on selected cards in Space, which also works on several cards at once.
 - Read image copies the text out of a photo, screenshot or whiteboard, or describes the picture.
 - Transcribe voice notes into text.
-- Works with Anthropic (Claude) or OpenAI. Choose the model, effort and thinking in Settings → AI, and turn each action on or off. Transcription always uses OpenAI, because Claude's API doesn't take audio.
-- Usage and estimated cost are tracked per month, with a monthly limit you set. AI actions stop when the limit is reached.
-- Keys are stored encrypted on your PC, and requests go straight from your PC to the provider.
+- Works with Anthropic (Claude) or OpenAI. Set it up on the AI page (Settings → AI): paste your API key, then choose the model, effort and thinking, and turn each action on or off. Transcription always uses OpenAI, because Claude's API doesn't take audio, so it needs an OpenAI key even when Claude does the rest.
+- Usage and estimated cost are tracked per month on the AI page, with a monthly limit you set. AI actions stop when the limit is reached.
+- Keys are stored encrypted on your PC, and requests go straight from your PC to the provider. Nothing goes through a CanvasNotes server.
 
 **Find and organize**
 - `Ctrl+K` searches every board at once, including tables and tags, and runs commands.
@@ -53,6 +55,7 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Export a board as Markdown, PDF or PNG.
 - Quick note from anywhere with `Ctrl+Alt+N`, and an optional tray icon.
 - Light and dark themes.
+- Settings shows which version you're running, with a **Check for updates** link.
 
 ![Searching every board for "tables"](docs/search-dark.png)
 
@@ -88,7 +91,9 @@ AI settings, your encrypted API keys and the usage log are kept apart from your 
 npm install
 npm start          # run from source
 npm run dist       # build the installer into dist\
-npm run release    # build and publish a GitHub release (needs GH_TOKEN)
+npm run release    # build and publish a GitHub release
 ```
+
+`npm run release` builds the installer, pushes the version tag, uploads the installer, its blockmap and `latest.yml` to a draft release, and publishes it last. It needs write access to the repository: a token in `GH_TOKEN`, or the GitHub sign-in Git already saved on the PC.
 
 The code is plain HTML, CSS and JavaScript modules in `src\`, with no build step. `main.js` is the Electron main process, and `main\features\` holds its feature modules. [AGENTS.md](AGENTS.md) explains how the code fits together.
