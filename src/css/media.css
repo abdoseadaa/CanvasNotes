@@ -157,8 +157,7 @@
 
 .pdfc { overflow: hidden; }
 .pdf-head { display: flex; align-items: center; gap: 4px; padding: 5px 6px 5px 12px; min-height: 42px; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text-2); }
-.pdf-ic { color: #d1453b; display: flex; flex-shrink: 0; margin-right: 4px; }
-:root[data-theme="dark"] .pdf-ic { color: #ef6b62; }
+.pdf-ic { color: var(--danger); display: flex; flex-shrink: 0; margin-right: 4px; }
 .pdf-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 500; }
 .pdf-pages { font-variant-numeric: tabular-nums; color: var(--text-3); padding: 0 4px; white-space: nowrap; font-size: 12.5px; }
 .pdf-head .ibtn:disabled { opacity: 0.35; pointer-events: none; }

@@ -10,6 +10,7 @@ import { createHistory } from './history.js';
 import { api, emit, registerCommand } from './api.js';
 import { loadFeatures } from './features/index.js';
 import { renderSidebar, sidebarOrder } from './features/sidebar.js';
+import { startThemes } from './features/themes.js';
 import { tableFromPaste } from './table.js';
 
 const S = { lib: null, board: null, view: null, history: null };
@@ -21,33 +22,8 @@ const viewEl = $('#view');
 const titleInput = $('#board-title');
 const statusEl = $('#save-status');
 const modeBtns = [...document.querySelectorAll('.seg button')];
-const themeBtn = $('#theme-btn');
-const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 let undoBtn = null;
 let redoBtn = null;
-
-// ---------- theme ----------
-
-const THEMES = {
-  system: { icon: 'monitor', label: 'Theme: System' },
-  light: { icon: 'sun', label: 'Theme: Light' },
-  dark: { icon: 'moon', label: 'Theme: Dark' },
-};
-
-function applyTheme() {
-  const t = THEMES[S.lib.theme] ? S.lib.theme : 'system';
-  const eff = t === 'system' ? (darkQuery.matches ? 'dark' : 'light') : t;
-  document.documentElement.dataset.theme = eff;
-  themeBtn.replaceChildren(icon(THEMES[t].icon, 16), h('span', {}, THEMES[t].label));
-  window.cn.setTheme(t);
-}
-
-function cycleTheme() {
-  const order = ['system', 'light', 'dark'];
-  S.lib.theme = order[(order.indexOf(S.lib.theme) + 1) % order.length];
-  applyTheme();
-  saveLibrary();
-}
 
 // ---------- chrome ----------
 
@@ -78,7 +54,6 @@ function setupChrome() {
   $('#expand-btn').addEventListener('click', () => setCollapsed(false));
   $('#new-board').addEventListener('click', () => createBoard());
   $('#folder-btn').addEventListener('click', () => window.cn.revealLibrary());
-  themeBtn.addEventListener('click', cycleTheme);
   modeBtns.forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 
   titleInput.addEventListener('input', () => {
@@ -103,7 +78,6 @@ function setupChrome() {
   });
 
   appEl.classList.toggle('collapsed', !!S.lib.sidebarCollapsed);
-  darkQuery.addEventListener('change', applyTheme);
 }
 
 function updateHistoryButtons() {
@@ -405,7 +379,6 @@ function setupApi() {
   registerCommand({ id: 'view.space', label: 'Switch to Space view', icon: 'layout-grid', keys: 'Ctrl+2', run: () => setMode('space') });
   registerCommand({ id: 'edit.undo', label: 'Undo', icon: 'undo-2', keys: 'Ctrl+Z', run: undo });
   registerCommand({ id: 'edit.redo', label: 'Redo', icon: 'redo-2', keys: 'Ctrl+Y', run: redo });
-  registerCommand({ id: 'app.theme', label: 'Change theme', icon: 'sun-moon', run: cycleTheme });
   registerCommand({ id: 'app.sidebar', label: 'Show or hide sidebar', icon: 'panel-left', keys: 'Ctrl+\\', run: () => setCollapsed(!S.lib.sidebarCollapsed) });
   registerCommand({ id: 'app.library', label: 'Open library folder', icon: 'folder-open', run: () => window.cn.revealLibrary() });
 }
@@ -417,7 +390,7 @@ async function init() {
   initStore(S.lib, setStatus);
   setupApi();
   setupChrome();
-  applyTheme();
+  startThemes();
   setupPasteAndDrop();
   setupKeys();
   window.cn.onFlushRequest(() => flush());

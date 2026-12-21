@@ -257,6 +257,7 @@ const featureCtx = {
   onWindowCreated: [], // fns(win)
   onBeforeQuit: [], // fns()
   closeToTray: null, // fn(win) => true to hide the window instead of closing it
+  themeColor: () => (nativeTheme.shouldUseDarkColors ? '#191919' : '#ffffff'), // themes.js gives the theme's own color
 };
 
 function loadMainFeatures() {
@@ -282,7 +283,7 @@ function createWindow() {
     minHeight: 560,
     title: 'CanvasNotes',
     icon: path.join(__dirname, 'src', 'icon.png'),
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#191919' : '#ffffff',
+    backgroundColor: featureCtx.themeColor('--bg'),
     autoHideMenuBar: true,
     show: false,
     webPreferences: {

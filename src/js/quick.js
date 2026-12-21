@@ -6,12 +6,7 @@ const ta = document.getElementById('q-text');
 const sel = document.getElementById('q-board');
 const msg = document.getElementById('q-msg');
 const saveBtn = document.getElementById('q-save');
-const dark = window.matchMedia('(prefers-color-scheme: dark)');
 let busy = false;
-
-function applyTheme() { document.documentElement.dataset.theme = dark.matches ? 'dark' : 'light'; }
-applyTheme();
-dark.addEventListener('change', applyTheme);
 
 function option(value, label) {
   const o = document.createElement('option');

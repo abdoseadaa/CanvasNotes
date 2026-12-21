@@ -1,6 +1,6 @@
 /* ---------- themes ---------- */
 
-:root, :root[data-theme="light"] {
+:root, :root[data-theme="light"], .tp-mini[data-theme="light"] {
   color-scheme: light;
   --bg: #ffffff;
   --bg-side: #f7f7f5;
@@ -17,7 +17,9 @@
   --active: rgba(0, 0, 0, 0.075);
   --accent: #2f6fde;
   --accent-bg: rgba(47, 111, 222, 0.12);
+  --on-accent: #ffffff;
   --danger: #d1453b;
+  --on-danger: #ffffff;
   --dot: rgba(0, 0, 0, 0.13);
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 4px 14px rgba(0, 0, 0, 0.06);
   --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(0, 0, 0, 0.12);
@@ -35,7 +37,7 @@
   --pen-orange: #e8890c;
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"], .tp-mini[data-theme="dark"] {
   color-scheme: dark;
   --bg: #191919;
   --bg-side: #202020;
@@ -52,7 +54,9 @@
   --active: rgba(255, 255, 255, 0.1);
   --accent: #5b93f0;
   --accent-bg: rgba(91, 147, 240, 0.18);
+  --on-accent: #ffffff;
   --danger: #ef6b62;
+  --on-danger: #ffffff;
   --dot: rgba(255, 255, 255, 0.11);
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 14px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.5);
@@ -102,7 +106,7 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; user-select: none;
 #history-btns { margin-right: 6px; }
 .update-pill {
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; margin-right: 6px;
-  border-radius: 14px; background: var(--accent); color: #fff; font-size: 12.5px; font-weight: 500; white-space: nowrap;
+  border-radius: 14px; background: var(--accent); color: var(--on-accent); font-size: 12.5px; font-weight: 500; white-space: nowrap;
 }
 .update-pill:hover { filter: brightness(1.08); }
 .reveal-flash { animation: reveal-flash 1.6s ease-out; }
@@ -181,7 +185,7 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; user-select: none;
   border-radius: 14px; pointer-events: none; z-index: 50; background: var(--accent-bg);
 }
 
-.fatal { position: fixed; inset: auto 20px 20px 20px; padding: 14px; background: var(--danger); color: #fff; border-radius: 10px; }
+.fatal { position: fixed; inset: auto 20px 20px 20px; padding: 14px; background: var(--danger); color: var(--on-danger); border-radius: 10px; }
 
 /* ---------- shared content ---------- */
 
@@ -208,7 +212,7 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; user-select: none;
   display: flex; align-items: center; justify-content: center; color: transparent; flex-shrink: 0;
 }
 .cl-check:hover { border-color: var(--accent); }
-.cl-check.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.cl-check.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .cl-tx { font-size: 14.5px; padding: 3px 0; }
 .cl-row.done .cl-tx { color: var(--text-3); text-decoration: line-through; }
 .cl-add { display: flex; align-items: center; gap: 6px; color: var(--text-3); font-size: 13px; padding: 5px 0 4px; }
@@ -263,7 +267,7 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; user-select: none;
   width: 34px; height: 34px; border-radius: 50%; background: var(--accent-bg); color: var(--accent);
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
 }
-.a-play:hover { background: var(--accent); color: #fff; }
+.a-play:hover { background: var(--accent); color: var(--on-accent); }
 .wave { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 2px; height: 30px; cursor: pointer; }
 .wave span { flex: 1; min-width: 2px; max-width: 4px; border-radius: 2px; background: var(--border-strong); }
 .wave span.on { background: var(--accent); }

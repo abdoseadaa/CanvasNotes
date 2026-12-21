@@ -9,7 +9,7 @@
 
 const path = require('path');
 const crypto = require('crypto');
-const { app, BrowserWindow, Tray, Menu, nativeImage, globalShortcut, ipcMain, screen, nativeTheme } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, globalShortcut, ipcMain, screen } = require('electron');
 
 const HOTKEY = 'Control+Alt+N';
 
@@ -103,7 +103,7 @@ function register(ctx) {
         alwaysOnTop: true,
         title: 'Quick note',
         icon: path.join(SRC, 'icon.png'),
-        backgroundColor: nativeTheme.shouldUseDarkColors ? '#232323' : '#ffffff',
+        backgroundColor: ctx.themeColor('--card'),
         webPreferences: {
           preload: path.join(ROOT, 'preload.js'),
           contextIsolation: true,
