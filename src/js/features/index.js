@@ -3,7 +3,7 @@
 // Add one import and one entry per feature; keep the list in this order.
 
 const features = [
-  // e.g. import('./search.js'),
+  import('./updater.js'),
 ];
 
 export async function loadFeatures() {

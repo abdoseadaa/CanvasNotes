@@ -7,7 +7,8 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win"
+    "dist": "electron-builder --win",
+    "release": "powershell -NoProfile -File tools/release.ps1"
   },
   "build": {
     "appId": "com.canvasnotes.app",
@@ -25,9 +26,16 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "abdoseadaa",
+      "repo": "CanvasNotes",
+      "releaseType": "release"
     }
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "lucide": "^1.94.0"
   },
   "devDependencies": {
