@@ -1,7 +1,8 @@
 'use strict';
 
-// AI actions: format text, turn notes into a checklist, bullet points or a
-// table, read images and transcribe voice notes.
+// AI actions. This file talks to the providers and keeps keys, settings and
+// usage; what each action asks for (prompt, schema, cleaning) is a task in
+// main/ai-tasks/*.js, loaded at startup.
 //
 // Everything that touches a provider runs here in the main process, so API
 // keys never reach the page. Keys are encrypted with Electron's safeStorage
@@ -15,6 +16,10 @@
 //
 // Channels: x:ai:get, x:ai:setConfig, x:ai:setKey, x:ai:models, x:ai:run,
 // x:ai:transcribe, x:ai:resetUsage.
+//
+// Other main-process features can use ctx.ai.run(task, { text, options, image }),
+// ctx.ai.transcribe({ file, duration }) and ctx.ai.featureOn(key). They throw an
+// Error with a message for the user (and err.code: 'setup', 'auth', 'limit').
 
 const { app, ipcMain, safeStorage } = require('electron');
 const path = require('path');
@@ -22,8 +27,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 
 const PROVIDERS = ['anthropic', 'openai'];
-const TASKS = ['format', 'points', 'todo', 'table', 'image'];
-const FEATURES = ['format', 'todo', 'points', 'table', 'image', 'transcribe'];
+const { AiError } = require('../ai-tasks/_shared');
 const EFFORTS = { anthropic: ['low', 'medium', 'high', 'xhigh', 'max'], openai: ['minimal', 'low', 'medium', 'high'] };
 const MAX_TEXT = 60000;
 const MAX_IMAGE_B64 = 5 * 1024 * 1024;
@@ -51,91 +55,37 @@ const DEFAULTS = {
   model: { anthropic: 'claude-opus-5-5', openai: '' },
   effort: { anthropic: 'low', openai: 'low' },
   thinking: 'adaptive', // 'adaptive' | 'off' (Anthropic)
-  features: Object.fromEntries(FEATURES.map((f) => [f, true])),
+  features: {}, // { key: false } for switched-off actions; the rest are on
   limit: 5, // USD per calendar month
   transcribeModel: 'gpt-4o-mini-transcribe',
   prices: {}, // { modelId: [in, out] } overrides
 };
 
-// ---------- prompts ----------
+// ---------- tasks ----------
 
-const COMMON = 'You transform notes inside a note-taking app. Answer only with JSON that matches the schema. '
-  + 'Keep the language of the note. Never invent facts, names, dates or numbers that are not in the note.';
+const TASKS = {}; // name -> task
+const FEATURES = {}; // key -> { key, label, hint, order }: one on/off switch each
 
-const INLINE = 'In each block\'s html field, use only these tags for inline formatting: <b>, <i>, <code>, and <br> for '
-  + 'a line break inside a block. Escape <, > and & that are part of the text. A block is a paragraph (p), '
-  + 'a heading (h1, h2), one bullet (bullet) or a quote.';
+function loadTasks() {
+  const dir = path.join(__dirname, '..', 'ai-tasks');
+  for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('.js') && !n.startsWith('_')).sort()) {
+    try {
+      for (const [key, t] of Object.entries(require(path.join(dir, name)).tasks || {})) {
+        if (TASKS[key]) { console.error(`AI task ${key} is defined twice`); continue; }
+        // A task's switch is its feature key; `feature` may just name another task's.
+        const feat = typeof t.feature === 'string' ? t.feature : (t.feature && t.feature.key) || key;
+        TASKS[key] = { ...t, name: key, featureKey: feat };
+        if (t.feature && typeof t.feature === 'object') FEATURES[feat] = { order: 50, hint: '', ...t.feature, key: feat };
+      }
+    } catch (err) { console.error(`AI tasks in ${name} failed to load`, err); }
+  }
+  FEATURES.transcribe = { key: 'transcribe', label: 'Transcribe voice notes', hint: '', order: 91 };
+}
+loadTasks();
 
-const SYSTEM = {
-  format: `${COMMON}\nReformat the note so it is clean and easy to read: fix spacing, capitalization, punctuation and `
-    + 'obvious typos, and use headings, bullets and short paragraphs where they help. Keep the author\'s wording and every '
-    + `piece of information; do not summarize or add commentary.\n${INLINE}`,
-  points: `${COMMON}\nTurn the note into concise bullet points, one idea per bullet, keeping all the key information. `
-    + `Start with one short h2 heading only when the note has an obvious topic. Every other block is a bullet.\n${INLINE}`,
-  todo: `${COMMON}\nTurn the note into a to-do checklist: one actionable task per item, short, starting with a verb `
-    + 'where natural. Mark an item done only if the note says it is done. title is a short name for the list, or an '
-    + 'empty string when there is no clear one.',
-  table: `${COMMON}\nTurn the note into a table. Choose sensible columns from the content and put their names in `
-    + 'columns. rows holds the data rows only; each row has exactly one cell per column, in the same order. Keep cells '
-    + 'short and use an empty string for a missing value.',
-  image: `${COMMON}\nRead the image. If it contains text (a document, screenshot, slide, whiteboard or handwriting), `
-    + 'transcribe that text faithfully and keep its structure with headings and bullets. Otherwise describe what the '
-    + `image shows in two or three short sentences.\n${INLINE}`,
-};
-
-const BLOCKS = {
-  type: 'object',
-  properties: {
-    blocks: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: { style: { type: 'string', enum: ['p', 'h1', 'h2', 'bullet', 'quote'] }, html: { type: 'string' } },
-        required: ['style', 'html'],
-        additionalProperties: false,
-      },
-    },
-  },
-  required: ['blocks'],
-  additionalProperties: false,
-};
-const SCHEMAS = {
-  format: BLOCKS,
-  points: BLOCKS,
-  image: BLOCKS,
-  todo: {
-    type: 'object',
-    properties: {
-      title: { type: 'string' },
-      items: {
-        type: 'array',
-        items: {
-          type: 'object',
-          properties: { text: { type: 'string' }, done: { type: 'boolean' } },
-          required: ['text', 'done'],
-          additionalProperties: false,
-        },
-      },
-    },
-    required: ['title', 'items'],
-    additionalProperties: false,
-  },
-  table: {
-    type: 'object',
-    properties: {
-      columns: { type: 'array', items: { type: 'string' } },
-      rows: { type: 'array', items: { type: 'array', items: { type: 'string' } } },
-    },
-    required: ['columns', 'rows'],
-    additionalProperties: false,
-  },
-};
+const resolve = (v, options) => (typeof v === 'function' ? v(options) : v);
 
 // ---------- helpers ----------
-
-class AiError extends Error {
-  constructor(message, code = 'error') { super(message); this.code = code; }
-}
 
 const monthKey = (t = Date.now()) => new Date(t).toISOString().slice(0, 7);
 const round6 = (v) => Math.round(v * 1e6) / 1e6;
@@ -147,28 +97,6 @@ function parseJson(text) {
   const b = s.lastIndexOf('}');
   if (a >= 0 && b > a) { try { return JSON.parse(s.slice(a, b + 1)); } catch { /* fall through */ } }
   throw new AiError('The model did not return a usable answer. Try again.');
-}
-
-function cleanResult(task, data) {
-  if (task === 'todo') {
-    const items = (Array.isArray(data.items) ? data.items : [])
-      .map((x) => ({ text: String(x && x.text || '').trim().slice(0, 2000), done: !!(x && x.done) }))
-      .filter((x) => x.text).slice(0, 300);
-    if (!items.length) throw new AiError('No tasks were found in this text.');
-    return { title: String(data.title || '').trim().slice(0, 200), items };
-  }
-  if (task === 'table') {
-    const columns = (Array.isArray(data.columns) ? data.columns : []).map((c) => String(c ?? '').slice(0, 200)).slice(0, 40);
-    if (!columns.length) throw new AiError('No table could be made from this text.');
-    const rows = (Array.isArray(data.rows) ? data.rows : []).slice(0, 500)
-      .map((r) => columns.map((_, k) => String((Array.isArray(r) ? r[k] : '') ?? '').slice(0, 2000)));
-    return { columns, rows };
-  }
-  const blocks = (Array.isArray(data.blocks) ? data.blocks : [])
-    .map((b) => ({ style: ['p', 'h1', 'h2', 'bullet', 'quote'].includes(b && b.style) ? b.style : 'p', html: String(b && b.html || '').slice(0, 20000) }))
-    .filter((b) => b.html.trim()).slice(0, 400);
-  if (!blocks.length) throw new AiError('The model returned no text.');
-  return { blocks };
 }
 
 // ---------- register ----------
@@ -194,7 +122,7 @@ exports.register = (ctx) => {
       ...DEFAULTS, ...c,
       model: { ...DEFAULTS.model, ...(c.model || {}) },
       effort: { ...DEFAULTS.effort, ...(c.effort || {}) },
-      features: { ...DEFAULTS.features, ...(c.features || {}) },
+      features: { ...Object.fromEntries(Object.keys(FEATURES).map((f) => [f, true])), ...(c.features || {}) },
       prices: { ...(c.prices || {}) },
     };
     keys = (await ctx.readJson(KEYS)) || {};
@@ -207,10 +135,12 @@ exports.register = (ctx) => {
 
   // Running from source: a .env file in the project can supply keys
   // (ANTHROPIC_API_KEY=..., OPENAI_API_KEY=..., or a bare key on a line).
+  // tools/run-test.ps1 points CANVASNOTES_ENV_FILE at the main checkout's .env
+  // so git worktrees don't need a copy.
   // The installed app never reads it.
   function loadDevEnv() {
     try {
-      const raw = fs.readFileSync(path.join(ctx.paths.ROOT, '.env'), 'utf8');
+      const raw = fs.readFileSync(process.env.CANVASNOTES_ENV_FILE || path.join(ctx.paths.ROOT, '.env'), 'utf8');
       for (const line of raw.split(/\r?\n/)) {
         const m = line.trim().match(/^(?:(ANTHROPIC_API_KEY|OPENAI_API_KEY)\s*=\s*)?["']?([A-Za-z0-9_-]{20,})["']?$/);
         if (!m) continue;
@@ -341,7 +271,8 @@ exports.register = (ctx) => {
     return { type: 'adaptive' };
   }
 
-  async function runAnthropic(key, task, text, image) {
+  async function runAnthropic(key, task, req) {
+    const { text, image, system, schema, maxTokens } = req;
     const model = config.model.anthropic || DEFAULTS.model.anthropic;
     const info = (modelCache.get('anthropic')?.list || []).find((m) => m.id === model);
     const want = config.effort.anthropic;
@@ -357,10 +288,10 @@ exports.register = (ctx) => {
 
     const params = {
       model,
-      max_tokens: 16000,
-      system: SYSTEM[task],
+      max_tokens: maxTokens,
+      system,
       messages: [{ role: 'user', content }],
-      output_config: { format: { type: 'json_schema', schema: SCHEMAS[task] } },
+      output_config: { format: { type: 'json_schema', schema } },
     };
     if (effort) params.output_config.effort = effort;
     const thinking = thinkingParam(model, info, config.thinking, effort);
@@ -383,7 +314,7 @@ exports.register = (ctx) => {
           if (params.output_config.effort && /effort/i.test(msg)) { delete params.output_config.effort; continue; }
           if (params.output_config.format && /format|schema|structured/i.test(msg)) {
             delete params.output_config.format;
-            params.system += `\nReturn only a JSON object (no code fences) matching this JSON schema: ${JSON.stringify(SCHEMAS[task])}`;
+            params.system += `\nReturn only a JSON object (no code fences) matching this JSON schema: ${JSON.stringify(schema)}`;
             continue;
           }
         }
@@ -463,16 +394,17 @@ exports.register = (ctx) => {
     return { list, transcribe };
   }
 
-  async function runOpenAI(key, task, text, image) {
+  async function runOpenAI(key, task, req) {
+    const { text, image, system, schema, maxTokens } = req;
     let model = config.model.openai;
     if (!model) throw new AiError('Choose an OpenAI model in AI settings.', 'setup');
     const content = [{ type: 'text', text: text || 'Read this image.' }];
     if (image) content.push({ type: 'image_url', image_url: { url: `data:${image.mediaType};base64,${image.data}` } });
     const body = {
       model,
-      messages: [{ role: 'system', content: SYSTEM[task] }, { role: 'user', content }],
-      response_format: { type: 'json_schema', json_schema: { name: task, strict: true, schema: SCHEMAS[task] } },
-      max_completion_tokens: 16000,
+      messages: [{ role: 'system', content: system }, { role: 'user', content }],
+      response_format: { type: 'json_schema', json_schema: { name: task.replace(/[^\w-]/g, '_').slice(0, 60), strict: true, schema } },
+      max_completion_tokens: maxTokens,
     };
     const eff = config.effort.openai;
     if (REASONING.test(model) && eff && eff !== 'default') body.reasoning_effort = eff;
@@ -490,7 +422,7 @@ exports.register = (ctx) => {
           if (body.reasoning_effort && /reasoning/i.test(msg)) { delete body.reasoning_effort; continue; }
           if (body.response_format && /response_format|json_schema/i.test(msg)) {
             body.response_format = { type: 'json_object' };
-            body.messages[0].content += `\nReturn only a JSON object matching this JSON schema: ${JSON.stringify(SCHEMAS[task])}`;
+            body.messages[0].content += `\nReturn only a JSON object matching this JSON schema: ${JSON.stringify(schema)}`;
             continue;
           }
         }
@@ -526,6 +458,7 @@ exports.register = (ctx) => {
       keys: Object.fromEntries(await Promise.all(PROVIDERS.map(async (p) => [p, await keyInfo(p)]))),
       usage: summary(),
       encryption: await safeStorage.isAsyncEncryptionAvailable(),
+      features: Object.values(FEATURES).sort((a, b) => a.order - b.order),
       perMinute: PER_MINUTE,
       dev: !app.isPackaged,
     };
@@ -542,7 +475,7 @@ exports.register = (ctx) => {
     }
     if (patch.thinking === 'adaptive' || patch.thinking === 'off') config.thinking = patch.thinking;
     if (patch.features && typeof patch.features === 'object') {
-      for (const f of FEATURES) if (typeof patch.features[f] === 'boolean') config.features[f] = patch.features[f];
+      for (const f of Object.keys(FEATURES)) if (typeof patch.features[f] === 'boolean') config.features[f] = patch.features[f];
     }
     if (patch.limit !== undefined) {
       const v = Number(patch.limit);
@@ -594,15 +527,17 @@ exports.register = (ctx) => {
     return { list: listed.list, transcribe: listed.transcribe || [] };
   }));
 
-  ipcMain.handle('x:ai:run', guard(async (_e, req) => {
-    const task = req && req.task;
-    if (!TASKS.includes(task)) throw new AiError('Unknown action.');
-    const feature = task === 'image' ? 'image' : task;
-    if (!config.features[feature]) throw new AiError('This action is turned off in AI settings.', 'setup');
-    const text = String(req.text || '').slice(0, MAX_TEXT + 1);
+  /** Runs one task and returns its cleaned result. Throws AiError. */
+  async function runTask(name, req = {}) {
+    await ensure();
+    const task = Object.hasOwn(TASKS, name) ? TASKS[name] : null;
+    if (!task) throw new AiError('Unknown action.');
+    if (config.features[task.featureKey] === false) throw new AiError('This action is turned off in AI settings.', 'setup');
+    const options = req.options && typeof req.options === 'object' ? req.options : {};
+    const text = String(req.text || '');
     if (text.length > MAX_TEXT) throw new AiError('That is too much text for one request. Select less.');
     let image = null;
-    if (task === 'image') {
+    if (task.image) {
       const im = req.image || {};
       if (!/^image\/(jpeg|png|webp|gif)$/.test(im.mediaType) || typeof im.data !== 'string' || !im.data) throw new AiError('Can\'t read this image.');
       if (im.data.length > MAX_IMAGE_B64) throw new AiError('This image is too large.');
@@ -610,6 +545,7 @@ exports.register = (ctx) => {
     } else if (!text.trim()) {
       throw new AiError('There is no text to work with.');
     }
+    const full = { text, image, system: resolve(task.system, options), schema: resolve(task.schema, options), maxTokens: task.maxTokens || 16000 };
     const provider = config.provider;
     const key = await getKey(provider);
     if (!key) throw new AiError(`Add your ${provider === 'anthropic' ? 'Anthropic' : 'OpenAI'} API key in AI settings first.`, 'setup');
@@ -617,12 +553,15 @@ exports.register = (ctx) => {
     if (provider === 'anthropic' && !modelCache.get('anthropic')) {
       try { modelCache.set('anthropic', { at: Date.now(), list: await anthropicModels(key) }); } catch { /* capabilities are optional */ }
     }
-    const data = provider === 'anthropic' ? await runAnthropic(key, task, text, image) : await runOpenAI(key, task, text, image);
-    return { result: cleanResult(task, data) };
-  }));
+    const data = provider === 'anthropic' ? await runAnthropic(key, name, full) : await runOpenAI(key, name, full);
+    return task.clean ? task.clean(data && typeof data === 'object' ? data : {}, options, text) : data;
+  }
 
-  ipcMain.handle('x:ai:transcribe', guard(async (_e, req) => {
-    if (!config.features.transcribe) throw new AiError('Transcription is turned off in AI settings.', 'setup');
+  ipcMain.handle('x:ai:run', guard(async (_e, req) => ({ result: await runTask(req && req.task, req || {}) })));
+
+  async function transcribe(req) {
+    await ensure();
+    if (config.features.transcribe === false) throw new AiError('Transcription is turned off in AI settings.', 'setup');
     const key = await getKey('openai');
     if (!key) throw new AiError('Transcription uses OpenAI. Add an OpenAI API key in AI settings.', 'setup');
     checkLimit();
@@ -648,7 +587,15 @@ exports.register = (ctx) => {
     const text = String(body.text || '').trim();
     if (!text) throw new AiError('No speech was found in this recording.');
     return { text: text.slice(0, 200000) };
-  }));
+  }
+
+  ipcMain.handle('x:ai:transcribe', guard(async (_e, req) => transcribe(req)));
+
+  ctx.ai = {
+    run: runTask,
+    transcribe,
+    featureOn: async (key) => { await ensure(); return config.features[key] !== false; },
+  };
 
   ipcMain.handle('x:ai:resetUsage', guard(async () => {
     delete usage.months[monthKey()];

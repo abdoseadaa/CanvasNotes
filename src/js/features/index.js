@@ -13,6 +13,22 @@ const features = [
   import('./templates.js'),
   import('./media.js'),
   import('./ai.js'),
+  import('./ai-write.js'),
+  import('./ai-generate.js'),
+  import('./study.js'),
+  import('./table-tools.js'),
+  import('./ai-space.js'),
+  import('./ask.js'),
+  import('./meeting.js'),
+  import('./backlinks.js'),
+  import('./daily.js'),
+  import('./views.js'),
+  import('./reminders.js'),
+  import('./code.js'),
+  import('./math.js'),
+  import('./versions.js'),
+  import('./lock.js'),
+  import('./themes.js'),
 ];
 
 export async function loadFeatures() {

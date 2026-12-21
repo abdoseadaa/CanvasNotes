@@ -1,281 +1,77 @@
-// AI actions on board items, and the AI settings page.
+// The first AI actions (format, checklist, bullet points, table, read image,
+// transcribe), the AI menus for selected text, and the AI settings page.
 //
-// Text actions (format, checklist, bullet points, table) replace the items
-// they were run on, or just the selected text when started from the
-// formatting bar; Read image and Transcribe add text below the item. Each
-// result is one change, so Ctrl+Z undoes it. The provider calls, API keys and
-// usage tracking live in main/features/ai.js (x:ai:* channels).
+// Shared pieces for other AI features are in ../ai-core.js.
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
 import { api, on, registerItemActions, registerSettingsRow, registerCommand } from '../api.js';
 import { toast, openMenu } from '../ui.js';
-import { newItem, estimateH, itemText, uid } from '../model.js';
-import { sanitizeHTML, htmlToText, joinContent, addBarButton } from '../rich.js';
-import { tableFromGrid, cellStr } from '../table-model.js';
+import { newItem } from '../model.js';
+import { addBarButton } from '../rich.js';
+import {
+  aiState, setAiState, refreshAi, aiBusy, aiCall, ensureAi, aiFeatureOn, aiEntries, registerAiAction, setAiSettingsPage,
+  isTextual, expandList, sourceText, buildItems, place, imageData, runOnItems, holdItems, undoToast,
+} from '../ai-core.js';
 
-const TEXTUAL = ['text', 'sticky', 'checklist', 'table'];
-const TASK_LABEL = {
-  format: 'Format', points: 'Bullet points', todo: 'Checklist', table: 'Table', image: 'Read image', transcribe: 'Transcribe',
+/** Name of a task in the usage list: its feature's label, or the task's own name. */
+const labelOf = (task) => {
+  const f = aiState().features.find((x) => x.key === task);
+  return f ? f.label : task.replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase());
 };
 const PROVIDER_NAME = { anthropic: 'Anthropic', openai: 'OpenAI' };
 
-let state = null; // { config, keys, usage, encryption, perMinute, dev }
-let busy = 0;
+// ---------- actions ----------
 
-async function refresh() {
-  const r = await window.cn.invoke('x:ai:get');
-  if (r && r.ok) state = r;
-  return state;
-}
-
-const ready = () => !!(state && state.keys[state.config.provider] && state.keys[state.config.provider].set);
-
-// ---------- source text ----------
-
-const STYLE_MARK = { h1: '# ', h2: '## ', bullet: '- ', quote: '> ' };
-
-function sourceText(items) {
-  return items.map((it) => {
-    if (it.type === 'text') return (STYLE_MARK[it.style] || '') + itemText(it);
-    if (it.type === 'checklist') {
-      return [it.title ? `${it.title}:` : '', ...(it.rows || []).map((r) => `- [${r.done ? 'x' : ' '}] ${r.text || ''}`)].filter(Boolean).join('\n');
-    }
-    if (it.type === 'table') {
-      return (it.rows || []).map((r) => (it.cols || []).map((c) => cellStr(r.cells ? r.cells[c.id] : '')).join('\t')).join('\n');
-    }
-    return itemText(it);
-  }).filter((s) => s.trim()).join('\n\n');
-}
-
-/** In Tidy a bullet belongs to the list around it, so actions take the whole list. */
-function expand(items, info) {
-  if (info.mode !== 'tidy' || items.length !== 1) return items;
-  const it = items[0];
-  const board = info.board || api.board();
-  if (!board || it.type !== 'text' || it.style !== 'bullet') return items;
-  const list = board.items;
-  let a = list.indexOf(it);
-  let b = a;
-  const isBullet = (x) => x && x.type === 'text' && x.style === 'bullet';
-  while (isBullet(list[a - 1])) a--;
-  while (isBullet(list[b + 1])) b++;
-  return list.slice(a, b + 1);
-}
-
-// ---------- building results ----------
-
-function textFromBlock(b, style = b.style) {
-  const clean = sanitizeHTML(b.html);
-  const text = htmlToText(clean);
-  const it = newItem('text', { style, text });
-  if (/<[a-z]/i.test(clean)) it.html = clean;
-  return it;
-}
-
-function buildItems(task, result, sources) {
-  if (task === 'todo') {
-    return [newItem('checklist', {
-      title: result.title,
-      rows: result.items.map((r) => ({ id: uid(), text: r.text, done: r.done })),
-    })];
-  }
-  if (task === 'table') {
-    const grid = [result.columns, ...result.rows];
-    return [newItem('table', tableFromGrid(grid))];
-  }
-  // Blocks: a sticky stays one sticky, everything else becomes text blocks.
-  if (sources.length === 1 && sources[0].type === 'sticky' && task !== 'image') {
-    const html = result.blocks.map((b) => (b.style === 'bullet' ? `• ${b.html}` : b.html)).join('<br>');
-    const t = textFromBlock({ html });
-    return [{ ...structuredClone(sources[0]), id: uid(), text: t.text, html: t.html }];
-  }
-  return result.blocks.map((b) => textFromBlock(b));
-}
-
-/** Puts new items in place of `replace` (or after `after`), in both views. */
-function place(board, newItems, { replace = [], after = null }) {
-  const list = board.items;
-  const anchor = replace.length ? replace : [after];
-  const idx = Math.min(...anchor.map((it) => list.indexOf(it)).filter((i) => i >= 0));
-  const x = Math.min(...anchor.map((it) => it.x || 0));
-  let y = replace.length ? Math.min(...anchor.map((it) => it.y || 0)) : (after.y || 0) + (after.h || estimateH(after)) + 16;
-  const w = Math.max(...anchor.map((it) => it.w || 0));
-  for (const it of newItems) {
-    it.x = x;
-    it.y = y;
-    if (it.type === 'text' || it.type === 'checklist') it.w = Math.max(it.w, Math.min(w, 640));
-    delete it.h;
-    y += estimateH(it) + 12;
-  }
-  for (const it of replace) {
-    const i = list.indexOf(it);
-    if (i >= 0) list.splice(i, 1);
-  }
-  const at = replace.length ? Math.min(idx, list.length) : idx + 1;
-  list.splice(at, 0, ...newItems);
-}
-
-// ---------- running ----------
-
-function busyPill(label) {
-  const el = h('div', { class: 'ai-busy', role: 'status' }, h('span', { class: 'ai-spin', 'aria-hidden': 'true' }), `${label}…`);
-  document.body.append(el);
-  return () => el.remove();
-}
-
-function fail(r) {
-  const setup = r && (r.code === 'setup' || r.code === 'auth' || r.code === 'limit');
-  toast(r && r.error ? r.error : 'Something went wrong.', setup ? 8000 : 6000,
-    setup ? { label: 'AI settings', onClick: openDialog } : null);
-}
-
-/**
- * Runs a task on items. With `part` (from an editor's selectionParts) it
- * works on the selected text of items[0] only.
- */
-async function run(task, items, part = null) {
-  const board = api.board();
-  if (!board) return;
-  if (!ready()) { await refresh(); if (!ready()) { openDialog(); return; } }
-  const ids = items.map((it) => it.id);
-  busy++;
-  const done = busyPill(task === 'transcribe' ? 'Transcribing' : task === 'image' ? 'Reading image' : 'Working');
-  let r;
-  try {
-    if (task === 'transcribe') {
-      r = await window.cn.invoke('x:ai:transcribe', { file: items[0].file, duration: items[0].duration || 0 });
-    } else if (task === 'image') {
-      const image = await imageData(items[0]);
-      r = await window.cn.invoke('x:ai:run', { task, image, text: items[0].caption ? `Caption: ${items[0].caption}` : '' });
-    } else {
-      const text = part ? (items[0].type === 'text' ? STYLE_MARK[items[0].style] || '' : '') + part.mid.text : sourceText(items);
-      r = await window.cn.invoke('x:ai:run', { task, text });
-    }
-  } catch (err) {
-    r = { ok: false, error: String(err && err.message || err) };
-  } finally {
-    busy--;
-    done();
-  }
-  refresh();
-  if (!r || !r.ok) { fail(r); return; }
-
-  // The board may have changed while we waited.
-  const cur = api.board();
-  if (!cur || cur.id !== board.id) { toast('The board changed, so the result was not added.'); return; }
-  const live = ids.map((id) => cur.items.find((it) => it.id === id)).filter(Boolean);
-  if (!live.length) { toast('Those items are gone, so the result was not added.'); return; }
-
-  if (part) {
-    if ((live[0].text || '') !== part.all.text) { toast('The text changed while AI was working, so the result was not added.'); return; }
-    applyToPart(cur, task, r.result, live[0], part);
-    api.change();
-    api.rerender();
-    const msg = { format: 'Formatted the selection', points: 'Turned the selection into bullet points', todo: 'Turned the selection into a checklist', table: 'Turned the selection into a table' }[task];
-    toast(msg, 6000, { label: 'Undo', onClick: () => api.undo() });
-    return;
-  }
-
-  let made;
-  if (task === 'transcribe') {
-    made = r.text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => newItem('text', { text: p }));
-    place(cur, made, { after: live[0] });
-  } else if (task === 'image') {
-    made = buildItems(task, r.result, live);
-    place(cur, made, { after: live[0] });
-  } else {
-    made = buildItems(task, r.result, live);
-    place(cur, made, { replace: live });
-  }
+async function transcribe(it) {
+  if (!(await ensureTranscribe())) return;
+  const held = holdItems([it]);
+  const r = await aiCall('x:ai:transcribe', { file: it.file, duration: it.duration || 0 }, { label: 'Transcribing' });
+  const now = r && held();
+  if (!now) return;
+  const made = r.text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => newItem('text', { text: p }));
+  place(now.board, made, { after: now.items[0] });
   api.change();
   api.rerender();
-  const msg = { format: 'Formatted', points: 'Turned into bullet points', todo: 'Turned into a checklist', table: 'Turned into a table', image: 'Added the text from the image', transcribe: 'Added the transcript' }[task];
-  toast(msg, 6000, { label: 'Undo', onClick: () => api.undo() });
+  undoToast('Added the transcript');
 }
 
-/** An item like `it` holding `content` ({ html, text }). */
-function withContent(it, content, id = uid()) {
-  const out = { ...structuredClone(it), id, text: content.text };
-  if (content.html) out.html = content.html; else delete out.html;
-  return out;
+async function ensureTranscribe() {
+  if (aiState().keys.openai.set) return true;
+  return ensureAi(); // no key at all opens settings; otherwise the call explains what's missing
 }
 
-const LINE = { text: '\n', html: null };
-const joinAll = (parts) => parts.filter((p) => p && p.text.trim()).reduce((a, b) => (a ? joinContent(joinContent(a, LINE), b) : b), null);
-
-/**
- * Puts a result in place of the selected text. A text block is split around
- * it (the part before keeps the block's id); a sticky keeps Format and bullet
- * results inside, and gets a checklist or table below it.
- */
-function applyToPart(board, task, result, it, part) {
-  const { before, after } = part;
-  if (it.type === 'sticky') {
-    if (task === 'format' || task === 'points') {
-      const inline = textFromBlock({ html: result.blocks.map((b) => (b.style === 'bullet' ? `• ${b.html}` : b.html)).join('<br>') });
-      Object.assign(it, withContent(it, joinAll([before, { text: inline.text, html: inline.html || null }, after]), it.id));
-      if (!it.html) delete it.html;
-      return;
-    }
-    const made = buildItems(task, result, [{ type: 'text' }]);
-    const rest = joinAll([before, after]);
-    if (rest) {
-      it.text = rest.text;
-      if (rest.html) it.html = rest.html; else delete it.html;
-      place(board, made, { after: it });
-    } else {
-      place(board, made, { replace: [it] });
-    }
-    return;
-  }
-  const made = buildItems(task, result, [{ type: 'text' }]);
-  const pieces = [];
-  if (before.text.trim()) pieces.push(withContent(it, before, it.id));
-  pieces.push(...made);
-  if (after.text.trim()) pieces.push(withContent(it, after));
-  place(board, pieces, { replace: [it] });
+async function readImage(it) {
+  if (!(await ensureAi())) return;
+  let image;
+  try { image = await imageData(it); } catch { toast('This image couldn\'t be read.'); return; }
+  runOnItems('image', [it], { where: 'after', image, text: it.caption ? `Caption: ${it.caption}` : '', label: 'Reading image', done: 'Added the text from the image' });
 }
 
-/** The image as JPEG, at most 1568 px on the long side (what vision models use). */
-async function imageData(it) {
-  const img = new Image();
-  img.src = `media/${encodeURIComponent(it.file)}`;
-  await img.decode();
-  const k = Math.min(1, 1568 / Math.max(img.naturalWidth, img.naturalHeight));
-  const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(img.naturalWidth * k));
-  c.height = Math.max(1, Math.round(img.naturalHeight * k));
-  const g = c.getContext('2d');
-  g.fillStyle = '#fff';
-  g.fillRect(0, 0, c.width, c.height);
-  g.drawImage(img, 0, 0, c.width, c.height);
-  return { mediaType: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.88).split(',')[1] };
+function registerCoreActions() {
+  // In Tidy a bullet stands for the list around it, unless part of it is selected.
+  const textual = (test) => (items, info) => {
+    if (!isTextual(items)) return false;
+    const list = info.part ? items : expandList(items, info);
+    if (info.part) return true;
+    return sourceText(list).trim() && test(list, (t) => list.length === 1 && list[0].type === t) ? list : false;
+  };
+  const turn = (key, label, icon, order, test, done, doneSel) => registerAiAction({
+    key, label, icon, order, when: textual(test),
+    run: (items, info) => { if (info.part) lastSel = null; return runOnItems(key, items, { part: info.part, done: info.part ? doneSel : done }); },
+  });
+  turn('format', 'Format', 'wand-sparkles', 10, (l) => l.some((it) => it.type === 'text' || it.type === 'sticky'), 'Formatted', 'Formatted the selection');
+  turn('todo', 'Turn into checklist', 'list-checks', 11, (l, only) => !only('checklist'), 'Turned into a checklist', 'Turned the selection into a checklist');
+  turn('points', 'Turn into bullet points', 'list', 12, (l) => !l.every((it) => it.type === 'text' && it.style === 'bullet'), 'Turned into bullet points', 'Turned the selection into bullet points');
+  turn('table', 'Turn into table', 'table', 13, (l, only) => !only('table'), 'Turned into a table', 'Turned the selection into a table');
+  registerAiAction({ key: 'image', label: 'Read image', icon: 'scan-text', order: 90, when: (items) => items.length === 1 && items[0].type === 'image', run: (items) => readImage(items[0]) });
+  registerAiAction({ key: 'transcribe', label: 'Transcribe', icon: 'audio-lines', order: 91, when: (items) => items.length === 1 && items[0].type === 'audio', run: (items) => transcribe(items[0]) });
 }
 
-// ---------- menu entries ----------
-
+/** Entries for items: the remembered selection of a single block wins. */
 function actionsFor(items, info) {
-  if (!state || !items.length) return [];
   const part = items.length === 1 ? rememberedPart(items[0]) : null;
-  if (part) return partEntries(items[0], part);
-  const f = state.config.features;
-  const entries = [];
-  const add = (key, label, ic, list) => entries.push({ label, icon: ic, onClick: () => run(key, list) });
-  if (items.length === 1 && items[0].type === 'image' && f.image) add('image', 'Read image', 'scan-text', items);
-  else if (items.length === 1 && items[0].type === 'audio' && f.transcribe) add('transcribe', 'Transcribe', 'audio-lines', items);
-  else if (items.every((it) => TEXTUAL.includes(it.type))) {
-    const list = expand(items, info);
-    if (!sourceText(list).trim()) return [];
-    const only = (t) => list.length === 1 && list[0].type === t;
-    if (f.format && list.some((it) => it.type === 'text' || it.type === 'sticky')) add('format', 'Format', 'wand-sparkles', list);
-    if (f.todo && !only('checklist')) add('todo', 'Turn into checklist', 'list-checks', list);
-    if (f.points && !list.every((it) => it.type === 'text' && it.style === 'bullet')) add('points', 'Turn into bullet points', 'list', list);
-    if (f.table && !only('table')) add('table', 'Turn into table', 'table', list);
-  }
-  if (!entries.length) return [];
-  if (!ready()) return [{ heading: 'AI' }, { label: 'Set up AI…', icon: 'sparkles', onClick: openDialog }];
-  return [{ heading: 'AI' }, ...entries];
+  return aiEntries(items, info, part);
 }
 
 // ---------- selected text ----------
@@ -305,21 +101,8 @@ function selectionMenu(ed, btn) {
     if (entries.length) openMenu(at, entries);
     return;
   }
-  const entries = partEntries(it, part);
+  const entries = aiEntries([it], { mode, board }, part);
   if (entries.length) openMenu(at, entries);
-}
-
-/** Menu entries that work on the selected part of one item. */
-function partEntries(it, part) {
-  if (!ready()) return [{ heading: 'AI' }, { label: 'Set up AI…', icon: 'sparkles', onClick: openDialog }];
-  const f = state.config.features;
-  const entries = [{ heading: 'AI on selected text' }];
-  const add = (key, label, ic) => entries.push({ label, icon: ic, onClick: () => { lastSel = null; run(key, [it], part); } });
-  if (f.format) add('format', 'Format', 'wand-sparkles');
-  if (f.todo) add('todo', 'Turn into checklist', 'list-checks');
-  if (f.points) add('points', 'Turn into bullet points', 'list');
-  if (f.table) add('table', 'Turn into table', 'table');
-  return entries.length > 1 ? entries : [];
 }
 
 // The last text selected inside a block, so the block's menu (which takes
@@ -352,9 +135,7 @@ function rememberedPart(it) {
 }
 
 function barVisible(ed) {
-  if (!state || busy > 2) return false;
-  const f = state.config.features;
-  if (!(f.format || f.todo || f.points || f.table)) return false;
+  if (!aiState() || aiBusy() > 2) return false;
   const it = itemForEditor(ed);
   return !!it && (it.type === 'text' || it.type === 'sticky');
 }
@@ -380,7 +161,7 @@ const tokens = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `${(v 
 
 async function save(patch) {
   const r = await window.cn.invoke('x:ai:setConfig', patch);
-  if (r && r.ok) state = r; else toast(r && r.error || 'Couldn\'t save.');
+  if (r && r.ok) setAiState(r); else toast(r && r.error || 'Couldn\'t save.');
   return r && r.ok;
 }
 
@@ -410,8 +191,8 @@ function toggle(label, hint, checked, onChange, disabled = false) {
 
 async function openDialog() {
   if (dialog) return;
-  await refresh();
-  if (!state) { toast('AI settings are unavailable.'); return; }
+  await refreshAi();
+  if (!aiState()) { toast('AI settings are unavailable.'); return; }
   const main = document.getElementById('main');
   if (!main) return;
   const body = h('div', { class: 'ai-body' });
@@ -426,7 +207,7 @@ async function openDialog() {
           h('div', { class: 'ai-page-icon' }, icon('sparkles', 22)),
           h('div', {},
             h('h1', { class: 'ai-page-title' }, 'AI'),
-            h('p', { class: 'ai-page-sub' }, 'Format notes, turn them into checklists, bullet points or tables, read images and transcribe voice notes, with your own Anthropic or OpenAI key.'))),
+            h('p', { class: 'ai-page-sub' }, 'Write, summarize, tidy up and ask about your notes, read images and transcribe voice notes, with your own Anthropic or OpenAI key.'))),
         body)));
   const key = (e) => {
     if (e.key !== 'Escape' || e.target.closest('select, input')) return;
@@ -435,7 +216,7 @@ async function openDialog() {
     closeDialog();
   };
   document.addEventListener('keydown', key, true);
-  const unsub = window.cn.on('x:ai:usage', (u) => { if (state) state.usage = u; if (dialog) renderUsage(); });
+  const unsub = window.cn.on('x:ai:usage', (u) => { if (aiState()) aiState().usage = u; if (dialog) renderUsage(); });
   const unOpen = on('board:opened', () => closeDialog());
   // Clicking the open board in the sidebar doesn't reopen it, so close on any board click too.
   const side = (e) => { if (e.target.closest('#board-list [data-id], #board-list .board-item, #new-board')) closeDialog(); };
@@ -450,7 +231,7 @@ async function openDialog() {
   const usageBox = h('div', { class: 'ai-usage' });
 
   async function loadModels(provider, refreshList = false) {
-    if (!state.keys[provider].set) { models[provider] = []; return; }
+    if (!aiState().keys[provider].set) { models[provider] = []; return; }
     const r = await window.cn.invoke('x:ai:models', provider, refreshList);
     if (r && r.ok) {
       models[provider] = r.list;
@@ -462,7 +243,7 @@ async function openDialog() {
   }
 
   function renderUsage() {
-    const u = state.usage;
+    const u = aiState().usage;
     const pct = u.limit > 0 ? Math.min(100, (u.cost / u.limit) * 100) : 100;
     const by = Object.entries(u.byTask || {}).sort((a, b) => b[1].cost - a[1].cost);
     const limitInput = h('input', { class: 'pop-input ai-limit', type: 'number', min: '0', step: '1', value: String(u.limit), 'aria-label': 'Monthly limit in dollars' });
@@ -478,7 +259,7 @@ async function openDialog() {
         h('div', { class: 'ai-hint' }, `${u.calls} request${u.calls === 1 ? '' : 's'} · ${tokens(u.in)} in · ${tokens(u.out)} out`)),
       h('div', { class: `ai-bar${pct >= 90 ? ' warn' : ''}` }, h('div', { style: { width: `${pct}%` } })),
       by.length ? h('div', { class: 'ai-by' }, by.map(([t, v]) => h('div', { class: 'ai-by-row' },
-        h('span', {}, TASK_LABEL[t] || t), h('span', { class: 'ai-hint' }, `${v.calls} · ${money(v.cost)}`)))) : null,
+        h('span', {}, labelOf(t)), h('span', { class: 'ai-hint' }, `${v.calls} · ${money(v.cost)}`)))) : null,
       h('div', { class: 'ai-limit-row' },
         h('span', { class: 'set-label' }, 'Monthly limit'),
         h('div', { class: 'ai-stepper' },
@@ -492,13 +273,13 @@ async function openDialog() {
           class: 'ai-link', onclick: async () => {
             if (!confirm('Reset this month\'s usage count? This doesn\'t change your provider\'s bill.')) return;
             const r = await window.cn.invoke('x:ai:resetUsage');
-            if (r && r.ok) { state = r; renderUsage(); }
+            if (r && r.ok) { setAiState(r); renderUsage(); }
           },
         }, 'Reset this month'))].filter(Boolean));
   }
 
   function keyBlock(provider) {
-    const k = state.keys[provider];
+    const k = aiState().keys[provider];
     const name = PROVIDER_NAME[provider];
     const err = h('div', { class: 'pop-err' });
     if (k.set) {
@@ -508,7 +289,7 @@ async function openDialog() {
         k.source === 'saved' ? h('button', {
           class: 'ai-link danger', onclick: async () => {
             const r = await window.cn.invoke('x:ai:setKey', provider, null);
-            if (r && r.ok) { state = r; models[provider] = []; render(); }
+            if (r && r.ok) { setAiState(r); models[provider] = []; render(); }
           },
         }, 'Remove') : null);
     }
@@ -523,7 +304,7 @@ async function openDialog() {
       input.value = '';
       btn.disabled = false;
       btn.textContent = 'Save';
-      if (r && r.ok) { state = r; models[provider] = null; render(); } else err.textContent = r && r.error || 'Couldn\'t save the key.';
+      if (r && r.ok) { setAiState(r); models[provider] = null; render(); } else err.textContent = r && r.error || 'Couldn\'t save the key.';
     };
     btn.addEventListener('click', submit);
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submit(); });
@@ -534,10 +315,10 @@ async function openDialog() {
   }
 
   async function render() {
-    const c = state.config;
+    const c = aiState().config;
     const p = c.provider;
     if (models[p] === null) { body.replaceChildren(h('div', { class: 'ai-hint' }, 'Loading models…')); await loadModels(p); }
-    if (state.keys.openai.set && !models.openai) await loadModels('openai');
+    if (aiState().keys.openai.set && !models.openai) await loadModels('openai');
     const list = models[p] || [];
     const cur = list.find((m) => m.id === c.model[p]);
     const kids = [];
@@ -549,7 +330,7 @@ async function openDialog() {
       }, PROVIDER_NAME[v]))),
       keyBlock(p));
 
-    if (state.keys[p].set) {
+    if (aiState().keys[p].set) {
       const opts = list.map((m) => [m.id, m.name]);
       if (c.model[p] && !cur) opts.unshift([c.model[p], `${c.model[p]} (not available)`]);
       if (!c.model[p]) opts.unshift(['', 'Choose a model']);
@@ -587,20 +368,17 @@ async function openDialog() {
     }
 
     const f = c.features;
-    const hasOpenAI = state.keys.openai.set;
+    const hasOpenAI = aiState().keys.openai.set;
     kids.push(h('div', { class: 'ai-section' }, 'Actions'),
       h('div', { class: 'ai-hint ai-under' }, 'Select cards in Space and click the sparkles button, or open a block\'s menu in Tidy.'),
-      toggle('Format', 'Cleans up spacing, typos, headings and lists.', f.format, (v) => save({ features: { format: v } })),
-      toggle('Turn into checklist', null, f.todo, (v) => save({ features: { todo: v } })),
-      toggle('Turn into bullet points', null, f.points, (v) => save({ features: { points: v } })),
-      toggle('Turn into table', null, f.table, (v) => save({ features: { table: v } })),
-      toggle('Read image', 'Copies the text in an image, or describes it.', f.image, (v) => save({ features: { image: v } })),
-      toggle('Transcribe voice notes', hasOpenAI ? 'Uses OpenAI, whichever provider is chosen above.' : 'Needs an OpenAI key, since Claude\'s API doesn\'t take audio.',
-        f.transcribe, async (v) => { if (await save({ features: { transcribe: v } })) render(); }));
+      ...aiState().features.map((x) => (x.key === 'transcribe'
+        ? toggle(x.label, hasOpenAI ? 'Uses OpenAI, whichever provider is chosen above.' : 'Needs an OpenAI key, since Claude\'s API doesn\'t take audio.',
+          aiFeatureOn('transcribe'), async (v) => { if (await save({ features: { transcribe: v } })) render(); })
+        : toggle(x.label, x.hint || null, aiFeatureOn(x.key), (v) => save({ features: { [x.key]: v } })))));
     if (!hasOpenAI && f.transcribe && p !== 'openai') kids.push(keyBlock('openai'));
     if (hasOpenAI && f.transcribe) {
       const tm = transcribeModels.length ? transcribeModels : ['gpt-4o-mini-transcribe', 'gpt-4o-transcribe', 'whisper-1'];
-      const rate = (m) => (state.perMinute[m] ? ` · $${state.perMinute[m]}/min` : '');
+      const rate = (m) => (aiState().perMinute[m] ? ` · $${aiState().perMinute[m]}/min` : '');
       kids.push(field('Transcription model', select(tm.map((m) => [m, m + rate(m)]), c.transcribeModel, (v) => save({ transcribeModel: v }))));
     }
 
@@ -621,8 +399,10 @@ async function openDialog() {
 // ---------- setup ----------
 
 export function setup() {
-  refresh().catch(() => {});
-  registerItemActions((items, info) => (busy > 2 ? [] : actionsFor(items, info)));
+  setAiSettingsPage(openDialog);
+  refreshAi().catch(() => {});
+  registerCoreActions();
+  registerItemActions((items, info) => (aiBusy() > 2 ? [] : actionsFor(items, info)));
   registerSettingsRow((close) => {
     const b = h('button', { class: 'set-row ai-set-row', onclick: () => { close(); openDialog(); } },
       h('span', { class: 'set-text' },

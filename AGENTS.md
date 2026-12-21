@@ -30,6 +30,10 @@ CanvasNotes is a Windows Electron app for boards of notes. The README covers wha
   - `api.deleteBoard(id)` moves a board to the trash and emits `board:trashed`.
   - `featureCtx.closeToTray` and `keepAlive` in `main.js` let the window close without quitting.
 - Feature IPC channels in use: `x:search:*`, `x:export:*`, `x:templates:*`, `x:trash:*`, `x:quick:*`, `x:tray:*`, `x:link:*`, `x:snip:*`, `x:media:*`, `x:update:*` and `x:ai:*`.
+- **AI tasks** (`main/ai-tasks/*.js`, loaded automatically; `_shared.js` has the schemas and cleaners). Each file exports `tasks`: `{ name: { feature: { key, label, hint, order }, system, schema, clean(data, options, text), image, maxTokens } }`. `feature` gives the task an on/off switch in AI settings; tasks may share one by naming its key (`feature: 'key'`). `system` and `schema` can be functions of `options`. Check `options` there: it comes from the page. Schemas must list every property in `required` with `additionalProperties: false` (use `obj`, `arr`, `str`). `clean` must bound and validate the model's answer, and throws `AiError` with a message for the user.
+- **AI in the page** (`src/js/ai-core.js`): `registerAiAction()` adds an entry to the AI menus (blocks, selected text, Space selection); `runOnItems()` runs a task on items and puts the result on the board; `runAi(task, { text, options })` just returns the result. Also `holdItems`, `place`, `buildItems`, `undoToast`, `aiFeatureOn`, `ensureAi`. Use these instead of calling `x:ai:run` yourself, so settings, limits, errors and undo behave the same everywhere.
+- Main-process features can call `ctx.ai.run(task, { text, options })`.
+- Menu entries (`openMenu`) can have `children: () => entries` for a submenu.
 - AI (`main/features/ai.js`, `src/js/features/ai.js`): provider calls and API keys stay in the main process. Keys are encrypted with `safeStorage` in `userData\ai`. When running from source, a `.env` file in the project (`ANTHROPIC_API_KEY=...`, `OPENAI_API_KEY=...`) supplies keys for testing; the installed app never reads it, and `.env` is git-ignored. Every call is metered against the monthly limit.
 - Other modules: `dom.js` (the `h()` element builder, `autosize`, `focusTA`, `iconBtn`), `icons.js` (`icon(name, size)` with Lucide names), `ui.js` (`toast`, `openMenu`, `promptLink`, `pickFiles`), `media.js`, `recorder.js` and `slash.js`.
 
@@ -51,7 +55,8 @@ Every change must call `ctx.change()` (inside views and widgets) or `api.change(
    `powershell -File tools\run-test.ps1 -Port <your port> -Name <your name> -Fresh` (run it in the background).
 2. Drive it with `node tools\cdp.mjs <port> eval "<js>"`, `shot <file.png>` (then look at the image), `click x y`, `drag x1 y1 x2 y2`, `type "text"` or `key Enter [ctrl|shift]`. Coordinates are CSS pixels. Screenshots are 1.25× larger.
 3. Look for `[page:error]` lines in the launcher's output.
-4. When you're done, close **only your own** test window. Find it by its command line containing your port: `Get-CimInstance Win32_Process -Filter "Name='electron.exe'" | ? CommandLine -match '<port>' | % { Stop-Process -Id $_.ProcessId }`. Never stop the user's installed `CanvasNotes.exe`.
+4. For AI, switch to the cheap model and a low limit first: `window.cn.invoke('x:ai:setConfig', { model: { anthropic: 'claude-haiku-5-5' }, limit: 1 })`. `run-test.ps1` finds the API key in the main checkout's `.env`. Never open, print, copy or commit that file.
+5. When you're done, close **only your own** test window. Find it by its command line containing your port: `Get-CimInstance Win32_Process -Filter "Name='electron.exe'" | ? CommandLine -match '<port>' | % { Stop-Process -Id $_.ProcessId }`. Never stop the user's installed `CanvasNotes.exe`.
 
 ## Working in parallel
 

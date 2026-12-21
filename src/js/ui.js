@@ -33,7 +33,11 @@ function placeFloating(el, at) {
   el.style.top = `${Math.round(y)}px`;
 }
 
-/** entries: [{ label, icon, danger, onClick } | 'sep' | { heading }] */
+/**
+ * entries: [{ label, icon, danger, onClick } | 'sep' | { heading }].
+ * An entry with children: () => entries opens those in the menu's place, with
+ * a way back.
+ */
 export function openMenu(at, entries) {
   closeMenu();
   const m = h('div', { class: 'menu', role: 'menu' });
@@ -43,8 +47,11 @@ export function openMenu(at, entries) {
     m.append(h('button', {
       class: `menu-item${en.danger ? ' danger' : ''}${en.active ? ' on' : ''}`,
       role: 'menuitem',
-      onclick: () => { closeMenu(); en.onClick(); },
-    }, en.icon ? icon(en.icon, 16) : null, h('span', {}, en.label)));
+      onclick: () => {
+        if (!en.children) { closeMenu(); en.onClick(); return; }
+        openMenu(at, [{ label: en.label, icon: 'arrow-left', onClick: () => openMenu(at, entries) }, 'sep', ...en.children()]);
+      },
+    }, en.icon ? icon(en.icon, 16) : null, h('span', {}, en.label), en.children ? h('span', { class: 'menu-more' }, icon('chevron-right', 14)) : null));
   }
   document.body.append(m);
   placeFloating(m, at);

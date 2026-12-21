@@ -13,6 +13,14 @@ $base = Join-Path $env:TEMP "canvasnotes-test\$Name"
 if ($Fresh -and (Test-Path $base)) { Remove-Item -Recurse -Force $base }
 $env:CANVASNOTES_LIBRARY = Join-Path $base 'lib'
 $env:CANVASNOTES_USERDATA = Join-Path $base 'userdata'
+# AI tests in a git worktree use the main checkout's .env (never copy it).
+if (-not (Test-Path (Join-Path $root '.env'))) {
+  $common = git -C $root rev-parse --path-format=absolute --git-common-dir 2>$null
+  if ($common) {
+    $envFile = Join-Path (Split-Path -Parent $common) '.env'
+    if (Test-Path $envFile) { $env:CANVASNOTES_ENV_FILE = $envFile }
+  }
+}
 # Keep rendering while the window is behind others, so cdp drags don't stall.
 $args = @('.', "--remote-debugging-port=$Port", '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows')
 if ($FakeMic) { $args += '--use-fake-device-for-media-stream'; $args += '--use-fake-ui-for-media-stream' }
