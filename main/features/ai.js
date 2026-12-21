@@ -15,7 +15,8 @@
 // input.
 //
 // Channels: x:ai:get, x:ai:setConfig, x:ai:setKey, x:ai:models, x:ai:run,
-// x:ai:transcribe, x:ai:resetUsage.
+// x:ai:transcribe ({ file } in the media folder, or { bytes, ext } from memory,
+// which is never written to disk), x:ai:resetUsage.
 //
 // Other main-process features can use ctx.ai.run(task, { text, options, image }),
 // ctx.ai.transcribe({ file, duration }) and ctx.ai.featureOn(key). They throw an
@@ -559,23 +560,35 @@ exports.register = (ctx) => {
 
   ipcMain.handle('x:ai:run', guard(async (_e, req) => ({ result: await runTask(req && req.task, req || {}) })));
 
+  /** Audio to transcribe: { name, size, read() }. */
+  async function fromMedia(req) {
+    const name = path.basename(String(req && req.file || ''));
+    const file = path.join(ctx.paths.MEDIA, name);
+    if (!name || !ctx.isInside(ctx.paths.MEDIA, file)) throw new AiError('Can\'t find this recording.');
+    const stat = await fsp.stat(file).catch(() => null);
+    if (!stat) throw new AiError('Can\'t find this recording.');
+    return { name, size: stat.size, read: () => fsp.readFile(file) };
+  }
+
+  /** The same for { bytes, ext }, such as a voice command. Nothing is saved. */
+  function fromMemory({ bytes, ext }) {
+    if (!(bytes instanceof Uint8Array) || !bytes.length) throw new AiError('Nothing was recorded.');
+    return { name: `speech.${/^[a-z0-9]{1,5}$/.test(ext) ? ext : 'webm'}`, size: bytes.length, read: async () => bytes };
+  }
+
   async function transcribe(req) {
     await ensure();
     if (config.features.transcribe === false) throw new AiError('Transcription is turned off in AI settings.', 'setup');
     const key = await getKey('openai');
     if (!key) throw new AiError('Transcription uses OpenAI. Add an OpenAI API key in AI settings.', 'setup');
     checkLimit();
-    const name = path.basename(String(req && req.file || ''));
-    const file = path.join(ctx.paths.MEDIA, name);
-    if (!name || !ctx.isInside(ctx.paths.MEDIA, file)) throw new AiError('Can\'t find this recording.');
-    const stat = await fsp.stat(file).catch(() => null);
-    if (!stat) throw new AiError('Can\'t find this recording.');
-    if (stat.size > MAX_AUDIO) throw new AiError('This recording is over 25 MB, too long to transcribe in one go.');
+    const { name, size, read } = req && req.bytes ? fromMemory(req) : await fromMedia(req);
+    if (size > MAX_AUDIO) throw new AiError('This recording is over 25 MB, too long to transcribe in one go.');
     const ext = path.extname(name).slice(1).toLowerCase();
     const mime = { webm: 'audio/webm', ogg: 'audio/ogg', mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'audio/mp4', wav: 'audio/wav', mpeg: 'audio/mpeg', mpga: 'audio/mpeg', flac: 'audio/flac' }[ext];
     if (!mime) throw new AiError('This audio format can\'t be transcribed.');
     const form = new FormData();
-    form.append('file', new Blob([await fsp.readFile(file)], { type: mime }), name);
+    form.append('file', new Blob([await read()], { type: mime }), name);
     const model = config.transcribeModel || DEFAULTS.transcribeModel;
     form.append('model', model);
     form.append('response_format', 'json');

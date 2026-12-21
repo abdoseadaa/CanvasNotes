@@ -1,1 +1,35 @@
-/* voice */
+/* Voice and typed commands (js/features/voice.js) */
+
+.voice {
+  position: fixed; left: 50%; top: 62px; transform: translateX(-50%); z-index: 110; width: min(560px, calc(100vw - 32px));
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 12px;
+  background: var(--popover); border: 1px solid var(--border-2); border-radius: 14px; box-shadow: var(--shadow-lg);
+}
+.voice-row { display: flex; align-items: center; gap: 10px; min-height: 34px; }
+.voice-grow { flex: 1; min-width: 0; }
+.voice-input { flex: 1; min-width: 0; height: 34px; border: 0; outline: none; background: none; font-size: 15px; padding: 0 2px; }
+.voice-input::placeholder { color: var(--text-3); }
+.voice-ic { width: 28px; display: grid; place-items: center; color: var(--text-3); flex-shrink: 0; }
+.voice-ic.on { color: var(--accent); }
+.voice-talk { color: var(--accent); }
+.voice-hint { font-size: 12.5px; line-height: 1.5; color: var(--text-2); padding: 0 4px; }
+.voice-hint:empty { display: none; }
+.voice-err { font-size: 13px; line-height: 1.45; color: var(--danger); padding: 0 4px; }
+.voice-link { color: var(--accent); font-size: inherit; padding: 0 3px; border-radius: 4px; }
+.voice-link:hover { text-decoration: underline; }
+.voice-heard { display: flex; align-items: flex-start; gap: 4px; }
+.voice-said { flex: 1; min-width: 0; padding: 4px; line-height: 1.45; overflow-wrap: anywhere; }
+.voice-status { color: var(--text-2); font-size: 13.5px; padding: 0 4px; min-height: 28px; }
+.voice-title { font-size: 12px; color: var(--text-3); padding: 0 4px; }
+.voice-choices { display: flex; flex-direction: column; gap: 1px; }
+.voice-choices .menu-item:focus-visible { outline-offset: -2px; }
+.voice-pick { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-ask { display: flex; flex-direction: column; gap: 3px; }
+.voice-ask-t { font-weight: 600; padding: 0 4px; overflow-wrap: anywhere; }
+.voice-btns { display: flex; justify-content: flex-end; gap: 8px; }
+.voice-danger { background: var(--danger); color: #fff; border-color: transparent; }
+.voice-danger:hover { background: var(--danger); opacity: 0.88; }
+.voice .rec-meter { flex: 1; width: auto; }
+.voice .rec-label { white-space: nowrap; }
+#voice-btn.on { color: var(--danger); background: var(--hover); }
+@media (prefers-reduced-motion: reduce) { .voice .rec-dot { animation: none; } }
