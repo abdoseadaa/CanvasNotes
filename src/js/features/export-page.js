@@ -128,14 +128,14 @@ async function renderPng(job) {
 function textBlock(it) {
   const style = it.style || 'p';
   const tag = { h1: 'h2', h2: 'h3', quote: 'blockquote' }[style] || 'p';
-  const el = h(tag, { class: `xp-text s-${style}` });
+  const el = h(tag, { class: `xp-text s-${style}`, dir: 'auto' });
   if (typeof it.html === 'string' && it.html.trim()) el.append(sanitizedNodes(it.html));
   else el.textContent = itemText(it);
   return el;
 }
 
 function richOrPlain(it) {
-  const el = h('div', { class: 'xp-rich' });
+  const el = h('div', { class: 'xp-rich', dir: 'auto' });
   if (typeof it.html === 'string' && it.html.trim()) el.append(sanitizedNodes(it.html));
   else el.textContent = itemText(it);
   return el;
@@ -174,8 +174,8 @@ function itemBlock(it) {
       const rows = (it.rows || []).filter((r) => r && String(r.text || '').trim());
       if (!rows.length && !String(it.title || '').trim()) return null;
       return h('div', { class: 'xp-check' },
-        it.title ? h('div', { class: 'xp-check-t' }, it.title) : null,
-        rows.map((r) => h('div', { class: `xp-row${r.done ? ' done' : ''}` },
+        it.title ? h('div', { class: 'xp-check-t', dir: 'auto' }, it.title) : null,
+        rows.map((r) => h('div', { class: `xp-row${r.done ? ' done' : ''}`, dir: 'auto' },
           h('span', { class: 'xp-box' }, r.done ? icon('check', 11) : null), h('span', {}, r.text))));
     }
     case 'image':
@@ -190,7 +190,7 @@ function itemBlock(it) {
       if (!cols.length || !rows.length) return null;
       return h('table', { class: 'xp-table' }, h('tbody', {}, rows.map((r, ri) => h('tr', {}, cols.map((c) => {
         const head = !!it.header && ri === 0;
-        return h(head ? 'th' : 'td', { class: !head && c.kind === 'number' ? 'num' : null }, cellStr(r.cells && r.cells[c.id]));
+        return h(head ? 'th' : 'td', { class: !head && c.kind === 'number' ? 'num' : null, dir: 'auto' }, cellStr(r.cells && r.cells[c.id]));
       })))));
     }
     case 'audio': {
@@ -208,7 +208,7 @@ function itemBlock(it) {
     case 'divider': return h('hr', { class: 'xp-hr' });
     default: {
       const t = itemText(it);
-      return t.trim() ? h('p', { class: 'xp-text s-p' }, t) : null;
+      return t.trim() ? h('p', { class: 'xp-text s-p', dir: 'auto' }, t) : null;
     }
   }
 }
@@ -225,7 +225,7 @@ async function renderPdf(job) {
   const skip = first && first.type === 'text' && first.style === 'h1'
     && itemText(first).replace(/\s+/g, ' ').trim().toLowerCase() === title.toLowerCase() ? first : null;
   doc.append(
-    h('h1', { class: 'xp-title' }, title),
+    h('h1', { class: 'xp-title', dir: 'auto' }, title),
     h('div', { class: 'xp-date' }, when.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })));
   let list = null;
   for (const it of board.items) {
@@ -236,8 +236,8 @@ async function renderPdf(job) {
     // Bullets in a row become one list.
     if (it.type === 'text' && it.style === 'bullet') {
       if (!list) { list = h('ul', { class: 'xp-ul' }); doc.append(list); }
-      if (typeof it.html === 'string' && it.html.trim()) list.append(h('li', {}, sanitizedNodes(it.html)));
-      else String(itemText(it)).split('\n').filter((l) => l.trim()).forEach((l) => list.append(h('li', {}, l)));
+      if (typeof it.html === 'string' && it.html.trim()) list.append(h('li', { dir: 'auto' }, sanitizedNodes(it.html)));
+      else String(itemText(it)).split('\n').filter((l) => l.trim()).forEach((l) => list.append(h('li', { dir: 'auto' }, l)));
       continue;
     }
     list = null;

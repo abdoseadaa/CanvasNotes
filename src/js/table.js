@@ -98,7 +98,7 @@ export function tableWidget(it, c) {
       });
     } else {
       el = h('textarea', {
-        class: 'tbl-tx', rows: 1, spellcheck: 'true', placeholder: head ? `Column ${ci + 1}` : null,
+        class: 'tbl-tx', rows: 1, dir: 'auto', spellcheck: 'true', placeholder: head ? `Column ${ci + 1}` : null,
         'aria-label': head ? `Column ${ci + 1} name` : `Row ${ri + 1}, column ${ci + 1}`,
       });
       el.value = cellStr(row.cells[col.id]);
@@ -236,8 +236,10 @@ export function tableWidget(it, c) {
     }
     if (mods || e.shiftKey || s !== en) return;
     let to = null;
-    if (e.key === 'ArrowLeft' && s === 0 && ci > 0) to = [ri, ci - 1, 'end'];
-    else if (e.key === 'ArrowRight' && s === len && ci < lastC) to = [ri, ci + 1, 'start'];
+    // In right-to-left text the start of the cell is on its right.
+    const [atL, atR] = ta && el.matches(':dir(rtl)') ? [s === len, s === 0] : [s === 0, s === len];
+    if (e.key === 'ArrowLeft' && atL && ci > 0) to = [ri, ci - 1, 'end'];
+    else if (e.key === 'ArrowRight' && atR && ci < lastC) to = [ri, ci + 1, 'start'];
     else if (e.key === 'ArrowUp' && ri > 0 && (!ta || s === 0 || caretEdges(el).first)) to = [ri - 1, ci, 'end'];
     else if (e.key === 'ArrowDown' && ri < lastR && (!ta || s === len || caretEdges(el).last)) to = [ri + 1, ci, 'end'];
     if (to) {
