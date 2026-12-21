@@ -9,6 +9,7 @@ import { itemText, mediaUrl, hostOf } from '../model.js';
 import { renderSpace } from '../space.js';
 import { drawingSvg, sanitizedNodes, fmtDuration, videoThumb } from './export-common.js';
 import { cellStr } from '../table-model.js';
+import { cardsPrint } from '../cards.js';
 
 const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -205,6 +206,7 @@ function itemBlock(it) {
       svg.setAttribute('width', '100%');
       return h('div', { class: 'xp-drawing', style: { maxWidth: `${Math.max(80, Math.round(+it.w || it.vw || 640))}px` } }, svg);
     }
+    case 'cards': return cardsPrint(it);
     case 'divider': return h('hr', { class: 'xp-hr' });
     default: {
       const t = itemText(it);

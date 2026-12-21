@@ -56,7 +56,7 @@ Every change must call `ctx.change()` (inside views and widgets) or `api.change(
 2. Drive it with `node tools\cdp.mjs <port> eval "<js>"`, `shot <file.png>` (then look at the image), `click x y`, `drag x1 y1 x2 y2`, `type "text"` or `key Enter [ctrl|shift]`. Coordinates are CSS pixels. Screenshots are 1.25× larger.
 3. Look for `[page:error]` lines in the launcher's output.
 4. For AI, switch to the cheap model and a low limit first: `window.cn.invoke('x:ai:setConfig', { model: { anthropic: 'claude-haiku-5-5' }, limit: 1 })`. `run-test.ps1` finds the API key in the main checkout's `.env`. Never open, print, copy or commit that file.
-5. When you're done, close **only your own** test window. Find it by its command line containing your port: `Get-CimInstance Win32_Process -Filter "Name='electron.exe'" | ? CommandLine -match '<port>' | % { Stop-Process -Id $_.ProcessId }`. Never stop the user's installed `CanvasNotes.exe`.
+5. When you're done, close **only your own** test window. Find it by its command line containing your port: `Get-CimInstance Win32_Process -Filter "Name='electron.exe'" | ? CommandLine -match 'remote-debugging-port=<port>\b' | % { Stop-Process -Id $_.ProcessId }` (never the bare number: it also turns up inside other windows' command lines). Never stop the user's installed `CanvasNotes.exe`.
 
 ## Working in parallel
 
