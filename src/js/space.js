@@ -450,6 +450,19 @@ export function renderSpace(container, board, ctx) {
     saveViewSoon();
   }, { passive: false });
 
+  // Focusing or typing in a card near the edge makes the browser scroll the
+  // canvas element itself, which throws every screen-to-world sum off (cards,
+  // toolbars and drags all shift). Turn that scroll into a pan instead.
+  root.addEventListener('scroll', () => {
+    if (!root.scrollLeft && !root.scrollTop) return;
+    view.x -= root.scrollLeft;
+    view.y -= root.scrollTop;
+    root.scrollLeft = 0;
+    root.scrollTop = 0;
+    applyView();
+    saveViewSoon();
+  });
+
   root.addEventListener('pointermove', (e) => { lastClient = { x: e.clientX, y: e.clientY }; });
   root.addEventListener('pointerleave', () => { lastClient = null; });
 
