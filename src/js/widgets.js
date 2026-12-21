@@ -61,7 +61,7 @@ export function textWidget(it, c) {
     placeholder: c.mode === 'tidy' ? TEXT_PLACEHOLDER[style] : 'Type something',
     onChange: (v) => { setRich(it, v); c.change(); },
   });
-  const wrap = h('div', { class: `txwrap s-${style}` },
+  const wrap = h('div', { class: `txwrap s-${style}`, dir: 'auto' },
     style === 'bullet' ? h('span', { class: 'bullet', 'aria-hidden': 'true' }, '•') : null,
     ed.root);
   wrap.cnTA = ed.root;
@@ -104,7 +104,7 @@ function stickyWidget(it, c) {
 function checklistWidget(it, c) {
   if (!Array.isArray(it.rows) || !it.rows.length) it.rows = [{ id: uid(), text: '', done: false }];
   const box = h('div', { class: 'card checklist' });
-  const title = h('input', { class: 'cl-title', placeholder: 'Checklist', value: it.title || '', spellcheck: 'true' });
+  const title = h('input', { class: 'cl-title', dir: 'auto', placeholder: 'Checklist', value: it.title || '', spellcheck: 'true' });
   title.addEventListener('input', () => { it.title = title.value; c.change(); });
   title.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); focusRow(0, 'end'); }
@@ -129,7 +129,7 @@ function checklistWidget(it, c) {
       placeholder: 'To-do',
       onChange: (v) => { setRich(r, v); c.change(); },
     });
-    const line = h('div', { class: `cl-row${r.done ? ' done' : ''}` }, check, ed.root);
+    const line = h('div', { class: `cl-row${r.done ? ' done' : ''}`, dir: 'auto' }, check, ed.root);
 
     check.addEventListener('click', () => {
       r.done = !r.done;

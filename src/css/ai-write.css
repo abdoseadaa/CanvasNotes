@@ -1,1 +1,57 @@
-/* ai-write */
+/* AI writing: the Ask AI popover. Further down: right-to-left text everywhere. */
+
+.aiw-pop { width: min(460px, calc(100vw - 16px)); max-height: calc(100vh - 16px); display: flex; flex-direction: column; padding: 12px; }
+.aiw-pop.aiw-small { width: 300px; }
+.aiw-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.aiw-head .pop-title { margin: 0; flex-shrink: 0; }
+.aiw-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-3); }
+.aiw-input {
+  display: block; flex: none; width: 100%; height: auto; min-height: 34px; max-height: 120px; field-sizing: content;
+  padding: 6px 10px; line-height: 20px; resize: none; color: var(--text);
+}
+.aiw-input::placeholder { color: var(--text-3); }
+.aiw-pop [hidden] { display: none !important; }
+
+.aiw-recent { margin: 6px -7px -5px; }
+.aiw-recent .menu-item { padding: 6px 10px; font-size: 13px; }
+.aiw-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.aiw-wait { display: flex; align-items: center; gap: 9px; padding: 12px 2px 4px; font-size: 13px; color: var(--text-2); }
+.aiw-out {
+  flex: 0 1 auto; min-height: 40px; max-height: 340px; overflow: auto; margin-top: 10px; padding: 8px 12px;
+  border: 1px solid var(--border-2); border-radius: 8px; background: var(--bg); color: var(--text);
+  font-size: 14px; line-height: 1.55; user-select: text; outline: none;
+}
+.aiw-block { display: flex; margin: 3px 0; }
+.aiw-tx { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.aiw-block.s-h1 { font-size: 19px; font-weight: 700; margin-top: 6px; }
+.aiw-block.s-h2 { font-size: 16px; font-weight: 600; margin-top: 6px; }
+.aiw-block.s-quote { border-inline-start: 3px solid var(--text); padding-inline-start: 10px; }
+.aiw-block .bullet { font-size: inherit; line-height: inherit; padding-top: 0; }
+.aiw-strong { font-weight: 600; margin-bottom: 3px; }
+.aiw-row { display: flex; align-items: flex-start; gap: 8px; margin: 3px 0; overflow-wrap: anywhere; }
+.aiw-row .cl-check { margin-top: 2px; }
+.aiw-table { border-collapse: collapse; font-size: 13px; }
+.aiw-table th, .aiw-table td { border: 1px solid var(--border-2); padding: 4px 8px; text-align: start; vertical-align: top; white-space: pre-wrap; }
+.aiw-table th { font-weight: 600; background: var(--hover); }
+.aiw-actions { display: flex; align-items: center; gap: 6px; margin-top: 10px; flex-shrink: 0; }
+.aiw-actions .btn { height: 32px; }
+.aiw-actions .ibtn { margin-inline-start: auto; }
+
+/* ---------- right-to-left text ----------
+   Arabic, Hebrew and similar text follows its own direction by itself. The
+   element around the text (.txwrap, .cl-row) has dir="auto", so bullets, quote
+   bars and checkboxes change sides with it, and plaintext lets every line
+   inside pick its own direction. dir="auto" must not go on .rt itself: the
+   wrapper wouldn't see its text any more. */
+
+.rt, .tbl-tx, .so-tx, .so-label, .so-frame-label, .so-frame-input, .so-section-title,
+.v-title, .a-name, .l-title, .l-desc, .pdf-name, .img-cap, .pal-text { unicode-bidi: plaintext; }
+.rt-board, .rt code { unicode-bidi: isolate; }
+/* Titles keep to the left of the bars they are in; only their words change direction. */
+#board-title, .side-title { text-align: left; }
+
+/* A new empty line in a right-to-left list starts on the right. */
+.blk:has(> .blk-body > .txwrap:dir(rtl)) + .blk > .blk-body > .txwrap:has(> .rt.is-empty),
+.cl-row:dir(rtl) + .cl-row:has(> .rt.is-empty) { direction: rtl; }
+.rt.is-empty { unicode-bidi: isolate; } /* so the caret and placeholder follow it */

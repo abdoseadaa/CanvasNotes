@@ -94,7 +94,7 @@ function boardRow(b, depth, activeId, pinnedRow) {
     oncontextmenu: (e) => { e.preventDefault(); boardMenu(b, { x: e.clientX, y: e.clientY }); },
   },
   boardIconEl(b.icon, 16),
-  h('span', { class: 'side-title' }, b.title || 'Untitled'),
+  h('span', { class: 'side-title', dir: 'auto' }, b.title || 'Untitled'),
   h('button', {
     class: `ibtn side-star${pinned ? ' on' : ''}`,
     'aria-label': pinned ? 'Unpin' : 'Pin to top',
@@ -136,7 +136,7 @@ function folderRow(f, depth, activeId) {
   },
   h('span', { class: 'side-chev' }, icon('chevron-right', 14)),
   h('span', { class: 'bicon' }, icon(open ? 'folder-open' : 'folder', 16)),
-  h('span', { class: 'side-title' }, f.name || 'Folder'),
+  h('span', { class: 'side-title', dir: 'auto' }, f.name || 'Folder'),
   !open && count ? h('span', { class: 'side-count' }, String(count)) : null,
   h('button', {
     class: 'ibtn side-add', 'aria-label': 'New board in folder', title: 'New board in folder',
