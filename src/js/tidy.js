@@ -10,6 +10,7 @@ import { openMenu, pickFiles, promptLink, toast } from './ui.js';
 import { importFile } from './media.js';
 import { recordVoice } from './recorder.js';
 import { getInserts, getItemActions } from './api.js';
+import { setupBlockSelect } from './tidy-select.js';
 
 const TEXT_STYLES = [
   { key: 'p', label: 'Text', icon: 'type' },
@@ -425,7 +426,12 @@ export function renderTidy(container, board, ctx) {
   const first = board.items[0];
   if (board.items.length === 1 && first.type === 'text' && !first.text) rows.get(first.id).cnFocus('start');
 
-  return {
+  // Selecting whole blocks: drag across blocks, Shift+click, Ctrl+A (tidy-select.js).
+  const blockSel = setupBlockSelect({
+    board, ctx, scroller, col, rows, removeBlock, insertItems: (items) => view.insertItems(items),
+  });
+
+  const view = {
     /** Scroll to an item and flash it. */
     reveal(id) {
       const row = rows.get(id);
@@ -437,6 +443,7 @@ export function renderTidy(container, board, ctx) {
     },
     destroy() {
       ro.disconnect();
+      blockSel.destroy();
       closeSlash();
       rows.forEach((r) => r.cnDestroy && r.cnDestroy());
     },
@@ -459,4 +466,5 @@ export function renderTidy(container, board, ctx) {
       if (lastRow) lastRow.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     },
   };
+  return view;
 }

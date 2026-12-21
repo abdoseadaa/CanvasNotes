@@ -24,6 +24,7 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Headings, bullets, quotes, checklists, sticky notes and dividers.
 - Tables with text, number and checkbox columns, sorting and resizable columns. Paste cells straight from Excel or Google Sheets.
 - `@` links to other boards and `#tags`.
+- Select several blocks in Tidy by dragging across them, `Shift`+clicking, or pressing `Ctrl+A` twice for the whole page. Then copy, cut, delete or run an AI action on them together. Copied blocks paste back in as blocks.
 
 **Collect**
 - Paste or drop images, voice notes, videos and PDFs. Record voice notes in the app.
@@ -76,6 +77,8 @@ The app updates itself. When a new version is ready, an **Update** button appear
 | `Ctrl+Alt+N` | Quick note, from any app |
 | `Ctrl+Alt+S` | Screen snip, from any app |
 | `/` | Insert menu (Tidy) |
+| `Ctrl+A`, then `Ctrl+A` again | Select a block's text, then every block on the page (Tidy) |
+| `Shift`+click, `Shift+↑` / `Shift+↓` | Select a range of blocks (Tidy) |
 | `V` `T` `N` `C` `B` `S` `F` `A` `D` | Space tools: select, text, sticky, checklist, table, shape, frame, arrow, draw |
 
 ## Where your notes are saved

@@ -1,0 +1,19 @@
+/* Block selection in Tidy (tidy-select.js) */
+.tidy-scroll:focus { outline: none; }
+.tidy > .blk.blk-selected > .blk-body { background: var(--accent-bg); border-radius: 5px; }
+.tidy.has-blk-sel .rt { caret-color: transparent; }
+body.tsel-dragging, body.tsel-dragging * { user-select: none !important; cursor: default; }
+
+.tsel-bar {
+  position: fixed; z-index: 110; display: none; align-items: center; gap: 1px; padding: 3px;
+  background: var(--popover); border: 1px solid var(--border-2); border-radius: 9px; box-shadow: var(--shadow-lg);
+}
+.tsel-bar.show { display: flex; }
+.tsel-count { font-size: 12.5px; color: var(--text-2); padding: 0 8px 0 6px; white-space: nowrap; }
+.tsel-sep { width: 1px; height: 18px; background: var(--border-2); margin: 0 3px; }
+.tsel-btn { height: 28px; min-width: 28px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; color: var(--text-2); padding: 0 6px; }
+.tsel-btn:hover { background: var(--hover); color: var(--text); }
+.tsel-btn.tsel-ai { color: var(--accent); font-size: 13px; font-weight: 600; padding: 0 8px 0 7px; }
+.tsel-btn.tsel-ai:hover { background: var(--accent-bg); color: var(--accent); }
+.tsel-btn.danger:hover { color: var(--danger, #e5484d); }
+.tsel-btn[hidden] { display: none; }
