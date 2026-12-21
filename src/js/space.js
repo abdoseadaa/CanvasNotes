@@ -733,7 +733,12 @@ export function renderSpace(container, board, ctx) {
       const bh = selbar.offsetHeight;
       let left = view.x + (b.x + b.w) * view.z + pad - bw;
       let top = view.y + b.y * view.z - pad - bh - 8;
-      if (top < 8) top = view.y + (b.y + b.h) * view.z + pad + 10;
+      if (top < 8) {
+        // Below the selection if there's room, else at the top, so a tall
+        // selection doesn't send the bar to the far corner when colors open.
+        const below = view.y + (b.y + b.h) * view.z + pad + 10;
+        top = below + bh <= root.clientHeight - 8 ? below : 8;
+      }
       left = Math.max(64, Math.min(rw - bw - 8, left));
       top = Math.max(8, Math.min(root.clientHeight - bh - 8, top));
       selbar.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
