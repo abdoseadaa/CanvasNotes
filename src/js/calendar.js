@@ -362,7 +362,9 @@ export function renderCalendar(container, board, ctx) {
       if (!t || (!t.due && (t.done || !prefs.side))) { showOnPage(board, id); return; }
       if (t.due) go(t.due.slice(0, 10));
       const el = root.querySelector(`[data-key="${CSS.escape(t.key)}"]`);
-      if (el) flash(el); else openDay(t.due.slice(0, 10), grid.querySelector(`[data-day="${t.due.slice(0, 10)}"]`));
+      if (el) flash(el);
+      else if (!t.due) showOnPage(board, id);
+      else openDay(t.due.slice(0, 10), grid.querySelector(`[data-day="${t.due.slice(0, 10)}"]`));
     },
     insertItems(items) {
       if (!items.length) return;

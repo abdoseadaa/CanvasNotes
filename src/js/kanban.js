@@ -604,8 +604,10 @@ export function renderKanban(container, board, ctx) {
 
   return {
     reveal(id) {
-      const t = [...by.values()].flat().find((x) => x.key === id || x.itemId === id);
-      if (t) flash(cardEl(t.key)); else showOnPage(board, id);
+      // A whole checklist: every card from it.
+      const cards = [...by.values()].flat().filter((x) => x.key === id || x.itemId === id);
+      if (!cards.length) { showOnPage(board, id); return; }
+      cards.slice().reverse().forEach((t) => flash(cardEl(t.key)));
     },
     insertItems(items) {
       if (!items.length) return;
