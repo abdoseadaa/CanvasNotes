@@ -67,6 +67,7 @@ function drawItem(it, missing) {
     case 'math': return mathForPrint(it) || h('div', { class: 'ver-card' }, 'Empty equation');
     case 'soundpin': return fileCard('map-pin', it.label || 'Sound pin', sub(fmtTime(it.duration)));
     case 'chart': return h('div', { class: 'ver-card' }, drawChart(it, { width: 480, height: Math.max(200, Math.min(600, +it.height || 320)) }).svg);
+    case 'cards': return h('div', { class: 'ver-card' }, itemText(it).trim() || 'No cards yet');
     case 'embed': return fileCard('app-window', it.title || it.url || 'Web page', it.title ? String(it.url || '') : 'Web page');
     case 'divider': return h('div', { class: 'ver-line' });
     case 'frame': return h('div', { class: 'ver-frame', style: { minHeight: `${+it.height || 0}px` } }, it.title || 'Frame');
