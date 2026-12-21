@@ -31,4 +31,4 @@ if ($LASTEXITCODE -ne 0) { throw 'Build or upload failed.' }
 
 git tag "v$version" 2>$null
 git push origin main --tags
-Write-Host "Published v$version: https://github.com/abdoseadaa/CanvasNotes/releases"
+Write-Host "Published v${version}: https://github.com/abdoseadaa/CanvasNotes/releases"
