@@ -25,7 +25,7 @@ exports.tasks = {
           + 'and what follows from it. Every block is a paragraph.')
       + (options.notes === true ? '\nThe text is a set of notes on the parts of one long article, in order. Write about the article, not about the notes.' : '')
       + '\nWrite in the language of the article. Report what the article says without adding opinions, facts or numbers of your own, and attribute '
-      + `claims to their source where the article does. Do not start with phrases like "This article". No title.\n${INLINE}`,
+      + `claims to their source where the article does. State the content directly: never write "the article describes", "it notes" or the like. No title.\n${INLINE}`,
     schema: BLOCKS,
     maxTokens: 6000,
     clean(data, options) {

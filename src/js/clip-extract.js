@@ -7,17 +7,18 @@
 
 const JUNK = 'script, style, noscript, template, iframe, object, embed, svg, canvas, video, audio, form, button, input, select, textarea, dialog, '
   + 'nav, footer, aside, [hidden], [aria-hidden="true"], [role="navigation"], [role="complementary"], [role="banner"], [role="contentinfo"], '
-  + '[role="dialog"], [role="alert"], [role="search"], .mw-editsection, .reference, .navbox, .infobox, .sr-only, .visually-hidden, .screen-reader-text';
+  + '.reflist, ol.references, .mw-references-wrap, .mw-cite-backlink, [role="dialog"], [role="alert"], [role="search"], .mw-editsection, .reference, .navbox, .infobox, .sr-only, .visually-hidden, .screen-reader-text';
 const UNLIKELY = /(^|[\s_-])(ads?|advert\w*|banner|breadcrumbs?|byline-share|comments?|cookies?|consent|disqus|footer|hatnote|menu|metadata|modal|nav\w*|newsletter|outbrain|paywall|popup|promo\w*|recirc\w*|recommend\w*|related|share\w*|sidebar|signup|social\w*|sponsor\w*|subscri\w*|taboola|tags?|toc|toolbar|widget)($|[\s_-])/i;
 const BLOCKY = new Set(['ADDRESS', 'ARTICLE', 'BLOCKQUOTE', 'DD', 'DETAILS', 'DIV', 'DL', 'DT', 'FIGCAPTION', 'FIGURE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6',
   'HEADER', 'HR', 'LI', 'MAIN', 'OL', 'P', 'PRE', 'SECTION', 'SUMMARY', 'TABLE', 'UL', 'TBODY', 'THEAD', 'TR', 'TD', 'TH', 'CENTER']);
-const MAX_BLOCKS = 1500;
+const MAX_BLOCKS = 8000;
 
 const squash = (s) => String(s || '').replace(/[\s\u00a0]+/g, ' ').trim();
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 function absolute(href, base) {
-  try { const u = new URL(String(href || '').trim(), base); return /^https?:$/.test(u.protocol) && u.href.length < 2000 ? u.href : null; } catch { return null; }
+  if (!String(href || '').trim()) return null;
+  try { const u = new URL(String(href).trim(), base); return /^https?:$/.test(u.protocol) && u.href.length < 2000 ? u.href : null; } catch { return null; }
 }
 
 // ---------- facts about the page ----------
@@ -64,14 +65,18 @@ function facts(doc, url) {
   const authorMeta = meta('author', 'article:author', 'parsely-author');
   const time = doc.querySelector('article time[datetime], [itemprop="datePublished"], time[pubdate], main time[datetime]');
   const link = doc.querySelector('link[rel="image_src"]');
+  let title = og || squash(article.headline) || squash(h1 && h1.textContent) || squash(doc.title);
+  // "Tide - Wikipedia" is just "Tide" when the page's heading says so.
+  const top = squash(h1 && h1.textContent);
+  if (top && title.startsWith(top) && /^\s*[-|–—·]\s/.test(title.slice(top.length))) title = top;
   return {
-    title: (og || squash(article.headline) || squash(h1 && h1.textContent) || squash(doc.title)).slice(0, 300),
+    title: title.slice(0, 300),
     author: (people(article.author) || (/^https?:/i.test(authorMeta) ? '' : authorMeta) || squash(by && by.textContent).replace(/^by\s+/i, '')).slice(0, 160),
     date: isoDay(article.datePublished) || isoDay(meta('article:published_time', 'datePublished', 'date', 'dc.date', 'parsely-pub-date'))
       || isoDay(time && (time.getAttribute('datetime') || time.getAttribute('content'))),
     site: meta('og:site_name', 'application-name').slice(0, 120),
     desc: meta('og:description', 'description', 'twitter:description').slice(0, 600),
-    image: absolute(meta('og:image:secure_url', 'og:image', 'twitter:image') || (link && link.getAttribute('href')) || '\u0000', url),
+    image: absolute(meta('og:image:secure_url', 'og:image', 'twitter:image') || (link && link.getAttribute('href')), url),
     icons: [...doc.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]')].map((l) => absolute(l.getAttribute('href'), url)).filter(Boolean).slice(0, 3),
     paid: ld.some((o) => String(o.isAccessibleForFree).toLowerCase() === 'false') || /^(locked|metered)$/i.test(meta('article:content_tier')),
   };
@@ -89,8 +94,9 @@ function linkDensity(el) {
 const hiddenStyle = (el) => /display\s*:\s*none|visibility\s*:\s*hidden/i.test(el.getAttribute('style') || '');
 
 function strip(doc) {
-  doc.querySelectorAll(JUNK).forEach((el) => el.remove());
-  doc.querySelectorAll('[style]').forEach((el) => { if (hiddenStyle(el)) el.remove(); });
+  // Inside the body only: some pages hide the whole body until their scripts run.
+  doc.body.querySelectorAll(JUNK).forEach((el) => el.remove());
+  doc.body.querySelectorAll('[style]').forEach((el) => { if (hiddenStyle(el)) el.remove(); });
   const total = squash(doc.body.textContent).length || 1;
   for (const el of [...doc.body.querySelectorAll('div, section, ul, ol, p, span, header, table')]) {
     if (!el.isConnected || !UNLIKELY.test(`${el.className && el.className.baseVal === undefined ? el.className : ''} ${el.id}`)) continue;
@@ -182,10 +188,21 @@ function gridOf(table) {
   return grid.some((r) => r.some((v) => v.length > 300)) ? null : grid;
 }
 
+/** Old pages separate paragraphs with two <br> in a row. */
+const isBreak = (n) => n && n.nodeType === 1 && n.tagName === 'BR';
+function nextBreak(br) {
+  let n = br.nextSibling;
+  while (n && n.nodeType === 3 && !squash(n.data)) n = n.nextSibling;
+  return isBreak(n);
+}
+const hasGaps = (el) => [...el.querySelectorAll('br')].some(nextBreak);
+
+/** { blocks, cut }: `cut` when the page has more blocks than are kept. */
 function toBlocks(root, base) {
   const out = [];
+  let cut = false;
   const push = (style, r) => {
-    if (out.length >= MAX_BLOCKS) return;
+    if (out.length >= MAX_BLOCKS) { cut = true; return; }
     const html = trimHtml(r.html);
     const text = r.text.trim();
     if (text) out.push({ style, html, text });
@@ -195,8 +212,9 @@ function toBlocks(root, base) {
     let run = null;
     const end = () => { if (run) { push(style, inline(run, base)); run = null; } };
     for (const n of [...el.childNodes]) {
-      const blocky = n.nodeType === 1 && (BLOCKY.has(n.tagName) || [...n.children].some((k) => BLOCKY.has(k.tagName)));
-      if (blocky) { end(); visit(n, style); } else if (n.nodeType === 3 || n.nodeType === 1) { if (!run) run = el.ownerDocument.createElement('span'); run.append(n.cloneNode(true)); }
+      const blocky = n.nodeType === 1 && (BLOCKY.has(n.tagName) || [...n.children].some((k) => BLOCKY.has(k.tagName)) || hasGaps(n));
+      if (isBreak(n) && nextBreak(n)) end();
+      else if (blocky) { end(); visit(n, style); } else if (n.nodeType === 3 || n.nodeType === 1) { if (!run) run = el.ownerDocument.createElement('span'); run.append(n.cloneNode(true)); }
     }
     end();
   };
@@ -213,14 +231,14 @@ function toBlocks(root, base) {
     }
   };
   visit(root, 'p');
-  return out;
+  return { blocks: out, cut };
 }
 
 // ---------- the whole page ----------
 
 /**
  * extractArticle(html, url) ->
- *   { title, author, date: 'YYYY-MM-DD' | null, site, desc, image, icons, blocks, chars, words, problem }
+ *   { title, author, date: 'YYYY-MM-DD' | null, site, desc, image, icons, blocks, cut, chars, words, problem }
  * blocks: { style: 'p' | 'h2' | 'bullet' | 'quote', html, text } or { grid, text }.
  * problem: 'login' | 'script' | 'empty' when there is too little text to clip, else null;
  * `paid` is true when the page says it's for subscribers.
@@ -234,7 +252,8 @@ export function extractArticle(html, url) {
   const needsJs = /(enable|requires?|activate|turn on|need)[^.]{0,40}javascript|javascript[^.]{0,40}(disabled|required|enabled)/i.test([...doc.querySelectorAll('noscript')].map((n) => n.textContent).join(' ') + squash(doc.body.textContent).slice(0, 2000));
   const hasPassword = !!doc.querySelector('input[type="password"]');
   strip(doc);
-  let blocks = toBlocks(mainElement(doc), base);
+  const main = toBlocks(mainElement(doc), base);
+  let { blocks } = main;
 
   // The title and byline are shown apart from the text.
   const same = (a, c) => squash(a).toLowerCase() === squash(c).toLowerCase();
@@ -246,10 +265,10 @@ export function extractArticle(html, url) {
   let problem = null;
   if (chars < 280) {
     if (hasPassword || /\/(login|signin|sign-in|sso|auth)\b/i.test(url)) problem = 'login';
-    else if (needsJs || (scripts >= 2 && chars < 140)) problem = 'script';
+    else if (needsJs || (scripts >= 2 && chars < 140) || (scripts && chars < 20)) problem = 'script';
     else if (chars < 80) problem = 'empty';
   }
-  return { ...info, blocks, chars, words: countWords(blocks), problem };
+  return { ...info, blocks, cut: main.cut, chars, words: countWords(blocks), problem };
 }
 
 export function countWords(blocks) {

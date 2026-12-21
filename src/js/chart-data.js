@@ -173,7 +173,7 @@ function unitOf(cells) {
 
 /** Title used while the item has none of its own. */
 function autoTitle(it, name) {
-  const ys = (it.ys || []).map(name).filter(Boolean);
+  const ys = (it.ys || []).slice(0, isPie(it.kind) ? 1 : undefined).map(name).filter(Boolean); // pies show one column
   const list = ys.length > 3 ? `${ys.length} columns` : ys.length > 1 ? `${ys.slice(0, -1).join(', ')} and ${ys[ys.length - 1]}` : ys[0];
   const x = it.labelCol && name(it.labelCol);
   if (it.kind === 'scatter') return ys.length && x ? `${list} and ${x}` : 'Chart';

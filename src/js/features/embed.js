@@ -64,8 +64,10 @@ export function embedWidget(it, c) {
 
   function rename() {
     const input = h('input', { class: 'em-rename', value: it.title || '', placeholder: name(), maxlength: '160', 'aria-label': 'Card name' });
+    let ended = false; // taking the field away also blurs it
     const end = (keep) => {
-      if (!input.isConnected) return;
+      if (ended) return;
+      ended = true;
       const v = input.value.trim();
       input.replaceWith(title);
       if (keep && v !== (it.title || '')) { if (v) it.title = v; else delete it.title; title.textContent = name(); c.change(); }
@@ -125,6 +127,13 @@ export function embedWidget(it, c) {
     // Images and PDFs get a plain link card.
     return h('div', { class: 'card embed em-link' }, icon('globe', 16), h('div', {}, h('div', { class: 'em-title' }, name()), h('div', { class: 'em-sub' }, it.url)));
   }
+  box.cnBlocked = (url, error) => {
+    const f = stage.querySelector('iframe');
+    if (!f || f.src !== url) return;
+    turn++;
+    loaded.delete(it.id);
+    failed(error);
+  };
   box.cnLayout = () => { box.style.height = `${heightOf(it)}px`; };
   box.cnLayout();
   if (c.mode === 'tidy') box.append(heightGrip(it, c, { min: MIN_H, onSize: box.cnLayout }));
@@ -176,6 +185,9 @@ function popup(url) {
 
 export function setup() {
   window.cn.on('x:embed:popup', popup);
+  window.cn.on('x:embed:blocked', ({ url, error }) => {
+    for (const el of document.querySelectorAll('.embed')) if (el.cnBlocked) el.cnBlocked(url, error);
+  });
   // A middle click on one of the app's own links goes straight to the browser.
   document.addEventListener('auxclick', (e) => {
     const a = e.button === 1 && e.target.closest && e.target.closest('a[href]');
@@ -191,8 +203,8 @@ export function setup() {
     id: 'embed.add', label: 'Embed a web page', icon: 'app-window',
     run: async () => { const at = boardRect(); const it = await askEmbed(at); if (it) api.insertItems([it], at.center); },
   });
+  // Shown under the clipper's "Web page" heading (features/clipper.js registers first).
   registerItemActions((items) => (items.length === 1 && isLinkCard(items[0]) && !parseEmbed(items[0].url).video ? [
-    { heading: 'Web page' },
     { label: 'Show the live page', icon: 'app-window', onClick: () => linkToEmbed(items[0]) },
   ] : []));
 }

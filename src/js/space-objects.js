@@ -529,7 +529,7 @@ export function spaceObjects(s) {
     }, (_ev, moved) => { if (moved) ctx.change(); });
   }
 
-  // ---------- resizing shapes and frames ----------
+  // ---------- resizing shapes, frames, charts and embeds ----------
 
   function resizeDown(e, it, f) {
     e.preventDefault();
@@ -540,7 +540,7 @@ export function spaceObjects(s) {
     const w0 = it.w;
     const h0 = it.height || f.offsetHeight;
     const [mw, mh] = MIN[it.type];
-    const box = content(f);
+    const box = content(f) || [...f.children].find((k) => k.cnLayout);
     document.body.classList.add('grabbing');
     drag(e, (ev) => {
       document.body.classList.add('grabbing');

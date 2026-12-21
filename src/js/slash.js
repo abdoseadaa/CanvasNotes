@@ -62,6 +62,8 @@ export function openSlash(anchorEl, onPick, onClose) {
     update(q) {
       const query = (q || '').trim().toLowerCase();
       items = allItems().filter((s) => !query || `${s.label} ${s.kw}`.toLowerCase().includes(query));
+      // Names that start with it come first, so /clip is "Clip a web page", not "Screen snip".
+      if (query) items.sort((a, b) => b.label.toLowerCase().startsWith(query) - a.label.toLowerCase().startsWith(query));
       idx = 0;
       draw();
       place();

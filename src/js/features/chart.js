@@ -11,6 +11,7 @@ import { toast } from '../ui.js';
 import { newItem } from '../model.js';
 import { registerAiAction, runAi, holdItems, place, undoToast } from '../ai-core.js';
 import { heightGrip } from '../height-grip.js';
+import { arrange } from '../arrange.js';
 import {
   CHART_KINDS, AGGS, PALETTES, MAX_SERIES, isPie, readTable, profile, defaultConfig, validConfig, syncChart, buildModel,
 } from '../chart-data.js';
@@ -256,6 +257,8 @@ function openSettings(it, c, box, anchor, refresh) {
       model.error ? h('div', { class: 'pop-err', role: 'alert' }, model.error) : null,
     ].filter(Boolean));
     pop.scrollTop = scroll;
+    // Other types have more to set, so the panel may have grown past the window's edge.
+    if (pop.isConnected) pop.style.top = `${Math.round(Math.max(8, Math.min(pop.offsetTop, innerHeight - pop.offsetHeight - 8)))}px`;
     if (focus) { const el = [...pop.querySelectorAll('[aria-label]')].find((e) => e.getAttribute('aria-label') === focus); if (el) el.focus({ preventScroll: true }); }
   }
 
@@ -300,8 +303,10 @@ function addChart(table, props, done = 'Added a chart') {
   const it = newItem('chart', { table: table.id, ...props });
   syncChart(it, table);
   place(board, [it], { after: table });
+  if (api.mode() === 'space') arrange([it], it.x, it.y, board.items); else it.auto = true;
   api.change();
   api.rerender();
+  api.openBoard(board.id, { reveal: it.id });
   undoToast(done);
   return it;
 }

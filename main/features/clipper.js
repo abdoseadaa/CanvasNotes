@@ -4,7 +4,7 @@
 // the article in it) and saves its lead image and icon. Only public web
 // addresses are fetched; see main/net-public.js.
 //
-//   x:clip:fetch (url)              -> { ok: true, url, html } | { ok: false, why, error }
+//   x:clip:fetch (url)              -> { ok: true, url, html, truncated } | { ok: false, why, error }
 //   x:clip:card ({ image, icons })  -> { file, iw, ih, icon }   (each may be missing)
 
 const { ipcMain } = require('electron');
@@ -37,10 +37,10 @@ async function fetchPage(url) {
   const text = decodeHtml(r.buf, r.type);
   if (type === 'text/plain') {
     const escaped = text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    return { ok: true, url: r.url, html: `<main>${escaped.split(/\r?\n\s*\r?\n/).map((p) => `<p>${p}</p>`).join('')}</main>` };
+    return { ok: true, url: r.url, html: `<main>${escaped.split(/\r?\n\s*\r?\n/).map((p) => `<p>${p}</p>`).join('')}</main>`, truncated: r.truncated };
   }
   if (type && !/^(text\/html|application\/xhtml\+xml)$/.test(type)) return no('file', 'This link is a file, not a page.');
-  return { ok: true, url: r.url, html: text };
+  return { ok: true, url: r.url, html: text, truncated: r.truncated };
 }
 
 /** Fetches for linkpreview.js's image helpers, from public addresses only. */

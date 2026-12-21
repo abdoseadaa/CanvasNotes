@@ -13,6 +13,7 @@ import { itemText } from '../model.js';
 import { drawingSvg, itemMarkdownText, fmtDuration } from './export-common.js';
 import { cellStr } from '../table-model.js';
 import { chartSvg } from '../chart-draw.js';
+import { buildModel } from '../chart-data.js';
 
 // ---------- markdown ----------
 
@@ -103,7 +104,7 @@ export function boardToMarkdown(board) {
       }
       case 'chart': {
         const link = asset('chart', 'svg', { svg: chartSvg(it) });
-        push(`![${escLabel(it.title || 'Chart')}](${link})`);
+        push(`![${escLabel(buildModel(it).title)}](${link})`);
         break;
       }
       case 'embed':

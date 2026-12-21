@@ -6,6 +6,9 @@
 //   window.cn.invoke('x:embed:check', url)
 //     -> { ok: true, title } | { ok: false, why: 'refused' | 'local' | 'missing' | 'offline' | ..., error }
 //
+//   window.cn.on('x:embed:blocked', ({ url, error }))   a frame's page refused after all
+//   window.cn.on('x:embed:popup', (url))                 a framed page wants a new window (from main.js)
+//
 // The answer comes from the page's own headers (X-Frame-Options and
 // frame-ancestors). They are only read, never changed or removed.
 
@@ -36,15 +39,19 @@ function allowsFraming(raw) {
   return !all('x-frame-options').flatMap((v) => v.split(',')).some((v) => /^\s*(deny|sameorigin)\s*$/i.test(v));
 }
 
+const REFUSED = 'This site doesn\'t allow being shown inside other apps.';
+
 async function check(url) {
   if (typeof url !== 'string' || url.length > 4000 || !/^https:\/\//i.test(url)) return { ok: false, why: 'scheme', error: 'Only https pages can be shown on a board.' };
   try {
     const r = await fetchPublic(url, { headersOnly: true, timeout: 9000, accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5' });
     if (!r.url.startsWith('https://')) return { ok: false, why: 'scheme', error: 'This page isn\'t secure (https), so it can\'t be shown here.' };
-    if (!allowsFraming(r.raw)) return { ok: false, why: 'refused', error: 'This site doesn\'t allow being shown inside other apps.' };
+    // A site that turns our check away (403, 429, 503) often shows the page fine in a real frame, so let the
+    // frame try. If it's refused there too, x:embed:blocked says so.
+    if ([403, 429, 503].includes(r.status)) return { ok: true };
+    if (!allowsFraming(r.raw)) return { ok: false, why: 'refused', error: REFUSED };
     if (r.status === 404 || r.status === 410) return { ok: false, why: 'missing', error: 'This page doesn\'t exist anymore.' };
     if (/attachment/i.test(String(r.headers['content-disposition'] || ''))) return { ok: false, why: 'file', error: 'This link is a file to download, not a page.' };
-    // Other errors (403, 429...) are often only for us, not for a browser frame, so let the frame try.
     return { ok: true };
   } catch (err) {
     if (err instanceof NetError) return { ok: false, why: err.code, error: err.message };
@@ -67,6 +74,9 @@ exports.register = (ctx) => {
   ctx.onWindowCreated.push((win) => {
     win.webContents.on('will-frame-navigate', (e) => {
       if (!e.isMainFrame && !/^(https?:|about:(blank|srcdoc)$)/i.test(e.url)) e.preventDefault();
+    });
+    win.webContents.on('did-fail-load', (_e, code, _desc, url, isMainFrame) => {
+      if (!isMainFrame && code === -27) ctx.send('x:embed:blocked', { url, error: REFUSED }); // ERR_BLOCKED_BY_RESPONSE
     });
   });
 };

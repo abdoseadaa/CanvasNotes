@@ -9,6 +9,7 @@
 import { h } from '../dom.js';
 import { api, registerInsert, registerCommand, registerItemActions } from '../api.js';
 import { newItem, estimateH, hostOf } from '../model.js';
+import { arrange } from '../arrange.js';
 import { toast } from '../ui.js';
 import { tableFromGrid } from '../table-model.js';
 import { safeHref } from '../rich.js';
@@ -128,7 +129,8 @@ function fullText(art) {
 
 // ---------- putting it on the board ----------
 
-/** One text card from several text blocks. In Space a clip is a few cards, not one per paragraph. */
+const CARD_CHARS = 1800; // a new text card starts after this much, or at a heading once a card has some text
+/** Text cards of several blocks each. In Space a clip is a few cards, not one per paragraph. */
 function mergeText(items) {
   const out = [];
   let run = [];
@@ -143,10 +145,18 @@ function mergeText(items) {
     out.push(textFromBlock({ style: 'p', html }));
     run = [];
   };
-  for (const it of items) { if (it.type === 'text') run.push(it); else { flush(); out.push(it); } }
+  let size = 0;
+  for (const it of items) {
+    if (it.type !== 'text') { flush(); size = 0; out.push(it); continue; }
+    if (size > CARD_CHARS || (it.style === 'h2' && size > CARD_CHARS / 3)) { flush(); size = 0; }
+    run.push(it);
+    size += it.text.length;
+  }
   flush();
   return out;
 }
+
+const CLIP_W = 520;
 
 const heading = (text) => newItem('text', { style: 'h2', text });
 const small = (html) => textFromBlock({ style: 'p', html: `<i>${html}</i>` });
@@ -202,6 +212,7 @@ async function clip({ url, what }, { card = null, anchor = null, at = null } = {
       }));
     }
     items.push(sourceLine(art, page.url));
+    if (page.truncated || art.cut) items.push(small('This page is very long, and only the first part of it was read.'));
     if (art.paid) items.push(small('This article is for subscribers, so the text may be cut short.'));
     if (sum) {
       items.push(heading(what === 'points' ? 'Key points' : 'Summary'), ...sum.blocks.map((b) => textFromBlock(b)));
@@ -232,23 +243,28 @@ function insertClip(items, { boardId, card, anchor, at }) {
   const space = api.mode() === 'space';
   if (space) {
     items = mergeText(items);
-    for (const it of items) it.w = it.type === 'table' ? it.w : 520;
-  }
-  if (from) place(board, items, { after: from });
-  else if (line && line.type === 'text' && !String(line.text || '').trim()) place(board, items, { replace: [line] });
-  else if (line) place(board, items, { after: line });
-  else if (space) {
-    // Let the view place the first card, then stack the rest under it.
-    api.insertItems([items[0]], at || undefined);
-    if (items.length > 1) place(board, items.slice(1), { after: items[0] });
+    for (const it of items) if (it.type !== 'table') it.w = CLIP_W;
+    const others = [...board.items];
+    if (from) {
+      arrange(items, from.x, from.y + estimateH(from) + 16, others);
+      board.items.splice(board.items.indexOf(from) + 1, 0, ...items);
+    } else {
+      // The view turns the screen position into a place on the canvas.
+      api.insertItems([items[0]], at || undefined);
+      arrange(items, items[0].x, items[0].y, others);
+      board.items.push(...items.slice(1));
+    }
   } else {
     const last = board.items[board.items.length - 1];
-    if (last && last.type === 'text' && !String(last.text || '').trim()) place(board, items, { replace: [last] });
+    const empty = (it) => it && it.type === 'text' && !String(it.text || '').trim();
+    if (from) place(board, items, { after: from });
+    else if (empty(line)) place(board, items, { replace: [line] });
+    else if (line) place(board, items, { after: line });
+    else if (empty(last)) place(board, items, { replace: [last] });
     else if (last) place(board, items, { after: last });
     else board.items.push(...items);
+    for (const it of items) it.auto = true; // Space finds room for them when it's opened
   }
-  // Heights are estimates until the cards are drawn; Space moves them apart if they overlap.
-  for (const it of items) if (it !== items[0] || from) it.auto = true;
   api.change();
   api.rerender();
   if (space) api.openBoard(board.id, { reveal: items[0].id });
@@ -283,6 +299,7 @@ export function setup() {
     },
   });
   registerItemActions((items, info) => (items.length === 1 && isLinkCard(items[0]) ? [
+    { heading: 'Web page' },
     {
       label: 'Clip this page', icon: 'newspaper',
       onClick: async () => {
