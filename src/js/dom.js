@@ -30,7 +30,7 @@ export function svgEl(tag, attrs = {}) {
 
 /** Grow a textarea to fit its text without making the page jump. */
 export function autosize(ta) {
-  if (!ta || !ta.isConnected) return;
+  if (!ta || !ta.isConnected || ta.tagName !== 'TEXTAREA') return; // rich-text fields grow on their own
   const sc = ta.closest('.tidy-scroll');
   const top = sc ? sc.scrollTop : 0;
   ta.style.height = 'auto';

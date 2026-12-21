@@ -74,17 +74,32 @@ export function placeBelow(board) {
 // ---------- text of any item (search, export, previews) ----------
 
 /**
+ * Plain text of a text field. Rich text keeps `text` in sync with `html`
+ * (see rich.js), so `text` wins; html is only read if text is missing.
+ */
+export function plainOf(o) {
+  if (!o) return '';
+  if (typeof o.text === 'string') return o.text;
+  if (typeof o.html === 'string') {
+    return o.html.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '')
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+  }
+  return '';
+}
+
+/**
  * Plain text of an item, for search, export and previews.
- * If you change how an item stores its text (e.g. rich text), update this.
+ * Text, sticky and checklist rows may also have `html` (rich text); their
+ * `text` is always its plain-text version.
  */
 export function itemText(it) {
   if (!it) return '';
   switch (it.type) {
     case 'text':
     case 'sticky':
-      return String(it.text || '');
+      return plainOf(it);
     case 'checklist':
-      return [it.title || '', ...(it.rows || []).map((r) => r.text || '')].filter(Boolean).join('\n');
+      return [it.title || '', ...(it.rows || []).map(plainOf)].filter(Boolean).join('\n');
     case 'video':
       return [it.title || '', it.url || ''].filter(Boolean).join('\n');
     case 'audio':

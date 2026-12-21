@@ -1,10 +1,11 @@
 // Tidy view: the board's items as rows, top to bottom, like a page.
 
-import { h, autosize, autosizeIn } from './dom.js';
+import { h, autosizeIn } from './dom.js';
 import { icon } from './icons.js';
 import { newItem, placeBelow, parseVideo, uid } from './model.js';
 import { renderWidget, textWidget } from './widgets.js';
 import { openSlash } from './slash.js';
+import { setRich, joinContent } from './rich.js';
 import { openMenu, pickFiles, promptLink, toast } from './ui.js';
 import { importFile } from './media.js';
 import { recordVoice } from './recorder.js';
@@ -27,11 +28,13 @@ export function renderTidy(container, board, ctx) {
   const rows = new Map(); // item id -> row element
   let slash = null; // { it, menu }
   const idxOf = (id) => board.items.findIndex((i) => i.id === id);
+  const edOf = (id) => { const el = rows.get(id) && rows.get(id).querySelector('.rt'); return el && el.cnEditor; };
 
   // ---------- building rows ----------
 
   function makeText(text = '', style = 'p') {
-    const it = newItem('text', { text, style });
+    const it = newItem('text', { style });
+    setRich(it, typeof text === 'string' ? { text } : text);
     Object.assign(it, placeBelow(board));
     return it;
   }
@@ -54,7 +57,7 @@ export function renderTidy(container, board, ctx) {
       : renderWidget(it, { mode: 'tidy', change: ctx.change, remove: () => removeBlock(it) });
     const plus = h('button', {
       class: 'g-btn', title: 'Add below', 'aria-label': 'Add a block below',
-      onclick: () => { const n = makeText('/'); insertAfter(it, n, 'end'); checkSlash(n, rows.get(n.id).querySelector('textarea')); },
+      onclick: () => { const n = makeText('/'); insertAfter(it, n, 'end'); checkSlash(n, edOf(n.id)); },
     }, icon('plus', 16));
     const grip = h('button', { class: 'g-btn grip', title: 'Drag to move, click for options', 'aria-label': 'Block options' }, icon('grip-vertical', 16));
     const row = h('div', {
@@ -70,12 +73,13 @@ export function renderTidy(container, board, ctx) {
 
   function textBody(it) {
     const w = textWidget(it, { mode: 'tidy', change: ctx.change });
-    const ta = w.cnTA;
+    const ed = w.cnEd;
+    const ta = ed.root;
     ta.addEventListener('input', () => {
-      if (applyMarkdown(it, ta)) return;
-      checkSlash(it, ta);
+      if (applyMarkdown(it, ed)) return;
+      checkSlash(it, ed);
     });
-    ta.addEventListener('keydown', (e) => onTextKey(e, it, ta));
+    ta.addEventListener('keydown', (e) => onTextKey(e, it, ed));
     ta.addEventListener('blur', () => setTimeout(() => {
       if (slash && slash.it === it && document.activeElement !== ta) closeSlash();
     }, 120));
@@ -157,43 +161,45 @@ export function renderTidy(container, board, ctx) {
 
   // ---------- typing ----------
 
-  function applyMarkdown(it, ta) {
+  function applyMarkdown(it, ed) {
     if ((it.style || 'p') !== 'p') return false;
-    const m = ta.value.match(/^(#{1,2}|[-*]|>|\[\s?\])\s/);
-    if (!m || ta.selectionStart !== m[0].length) return false;
+    const m = ed.getText().match(/^(#{1,2}|[-*]|>|\[\s?\])\s/);
+    const sel = ed.caret();
+    if (!m || !sel || sel.start !== m[0].length) return false;
     closeSlash();
     const tok = m[1];
-    const rest = ta.value.slice(m[0].length);
+    const rest = ed.slice(m[0].length);
     if (tok.startsWith('[')) {
-      const n = newItem('checklist', { rows: [{ id: uid(), text: rest, done: false }] });
+      const row = { id: uid(), text: '', done: false };
+      setRich(row, rest);
+      const n = newItem('checklist', { rows: [row] });
       replaceBlock(it, [n]);
       rows.get(n.id).cnFocus('row');
       return true;
     }
     it.style = tok === '#' ? 'h1' : tok === '##' ? 'h2' : tok === '>' ? 'quote' : 'bullet';
-    it.text = rest;
+    setRich(it, rest);
     restyle(it, 0);
     return true;
   }
 
-  function onTextKey(e, it, ta) {
+  function onTextKey(e, it, ed) {
     if (slash && slash.it === it) {
       if (slash.menu.handleKey(e)) { e.preventDefault(); return; }
     }
-    if (e.isComposing) return;
-    const s = ta.selectionStart;
-    const en = ta.selectionEnd;
+    if (e.isComposing || e.defaultPrevented) return;
+    const sel = ed.caret() || { start: 0, end: 0 };
+    const s = sel.start;
+    const en = sel.end;
     const style = it.style || 'p';
 
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      if ((style === 'bullet' || style === 'quote') && it.text === '') { it.style = 'p'; restyle(it, 0); return; }
-      const before = ta.value.slice(0, s);
-      const after = ta.value.slice(en);
-      it.text = before;
-      ta.value = before;
-      autosize(ta);
-      insertAfter(it, makeText(after, style === 'bullet' ? 'bullet' : 'p'), 'start');
+      if ((style === 'bullet' || style === 'quote') && !it.text) { it.style = 'p'; restyle(it, 0); return; }
+      // Formatting on either side of the caret carries over.
+      const parts = ed.splitAt(s, en);
+      setRich(it, parts.before);
+      insertAfter(it, makeText(parts.after, style === 'bullet' ? 'bullet' : 'p'), 'start');
       return;
     }
 
@@ -203,18 +209,17 @@ export function renderTidy(container, board, ctx) {
       const prev = board.items[i - 1];
       if (prev && prev.type === 'text') {
         e.preventDefault();
-        const caret = prev.text.length;
-        prev.text += it.text;
+        const caret = (prev.text || '').length;
+        setRich(prev, joinContent(prev, it));
         removeBlock(it, false);
         const prow = rows.get(prev.id);
-        const pta = prow.querySelector('textarea');
-        pta.value = prev.text;
-        autosize(pta);
+        const ped = edOf(prev.id);
+        if (ped) ped.setContent(prev.html, prev.text);
         prow.cnFocus(caret);
         ctx.change();
         return;
       }
-      if (it.text === '' && board.items.length > 1) {
+      if (!it.text && board.items.length > 1) {
         e.preventDefault();
         const next = neighborText(it, 1);
         removeBlock(it);
@@ -228,7 +233,7 @@ export function renderTidy(container, board, ctx) {
       if (p) { e.preventDefault(); rows.get(p.id).cnFocus('end'); }
       return;
     }
-    if (e.key === 'ArrowDown' && en === ta.value.length) {
+    if (e.key === 'ArrowDown' && en === ed.length()) {
       const n = neighborText(it, 1);
       if (n) { e.preventDefault(); rows.get(n.id).cnFocus('start'); }
     }
@@ -236,9 +241,12 @@ export function renderTidy(container, board, ctx) {
 
   // ---------- slash menu ----------
 
-  function checkSlash(it, ta) {
-    const m = ta.value.match(/^\/([^\n/]{0,30})$/);
-    if (m && ta.selectionStart === ta.value.length) {
+  function checkSlash(it, ed) {
+    if (!ed) return;
+    const text = ed.getText();
+    const m = text.match(/^\/([^\n/]{0,30})$/);
+    const sel = ed.caret();
+    if (m && sel && sel.start === text.length) {
       if (!slash || slash.it !== it) {
         closeSlash();
         const anchor = rows.get(it.id).querySelector('.blk-body');
@@ -258,11 +266,17 @@ export function renderTidy(container, board, ctx) {
   async function pickSlash(it, key) {
     closeSlash();
     const row = rows.get(it.id);
-    const ta = row && row.querySelector('textarea');
-    it.text = '';
-    if (ta) { ta.value = ''; autosize(ta); }
+    const ed = edOf(it.id);
+    const ta = ed && { focus: () => ed.focus('end') };
+    setRich(it, { text: '' });
+    if (ed) ed.setContent('', '');
 
     if (TEXT_STYLES.some((t) => t.key === key)) { it.style = key; restyle(it, 0); return; }
+    if (key === 'boardlink') {
+      ctx.change();
+      if (ed) ed.startBoardLink();
+      return;
+    }
 
     if (key === 'image') {
       const files = await pickFiles('image/*', true);
@@ -359,7 +373,7 @@ export function renderTidy(container, board, ctx) {
       for (const t of TEXT_STYLES) {
         entries.push({
           label: t.label, icon: t.icon, active: (it.style || 'p') === t.key,
-          onClick: () => { it.style = t.key; restyle(it, it.text.length); },
+          onClick: () => { it.style = t.key; restyle(it, (it.text || '').length); },
         });
       }
       entries.push('sep');

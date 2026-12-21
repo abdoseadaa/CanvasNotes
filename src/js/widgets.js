@@ -3,13 +3,15 @@
 //
 // Each widget returns an element. It may also carry:
 //   el.cnFocus(where)  put the caret inside it
-//   el.cnTA            its main textarea (text items)
+//   el.cnTA            its main text field (text items; a rich-text element)
+//   el.cnEd            its rich-text editor (text items; see rich.js)
 //   el.cnDestroy()     stop playback and similar when it is removed
 
-import { h, svgEl, autosize, focusTA, iconBtn, fmtTime, clamp, round1 } from './dom.js';
+import { h, svgEl, iconBtn, fmtTime, clamp, round1 } from './dom.js';
 import { icon } from './icons.js';
 import { STICKY_COLORS, PEN_COLORS, pen, penVar, uid, strokePath, embedUrl, hostOf, mediaUrl } from './model.js';
 import { toast } from './ui.js';
+import { createEditor, setRich, joinContent } from './rich.js';
 
 export const TEXT_PLACEHOLDER = {
   p: "Type '/' for commands", h1: 'Heading 1', h2: 'Heading 2', bullet: 'List item', quote: 'Quote',
@@ -33,19 +35,19 @@ export function renderWidget(it, c) {
 
 export function textWidget(it, c) {
   const style = it.style || 'p';
-  const ta = h('textarea', {
-    class: 'tx',
-    rows: 1,
-    spellcheck: 'true',
+  const ed = createEditor({
+    html: it.html,
+    text: it.text,
+    className: 'tx',
     placeholder: c.mode === 'tidy' ? TEXT_PLACEHOLDER[style] : 'Type something',
+    onChange: (v) => { setRich(it, v); c.change(); },
   });
-  ta.value = it.text || '';
-  ta.addEventListener('input', () => { it.text = ta.value; autosize(ta); c.change(); });
   const wrap = h('div', { class: `txwrap s-${style}` },
     style === 'bullet' ? h('span', { class: 'bullet', 'aria-hidden': 'true' }, '•') : null,
-    ta);
-  wrap.cnTA = ta;
-  wrap.cnFocus = (where) => focusTA(ta, where);
+    ed.root);
+  wrap.cnTA = ed.root;
+  wrap.cnEd = ed;
+  wrap.cnFocus = (where) => ed.focus(where);
   return wrap;
 }
 
@@ -53,9 +55,13 @@ export function textWidget(it, c) {
 
 function stickyWidget(it, c) {
   const box = h('div', { class: `sticky c-${it.color || 'yellow'}` });
-  const ta = h('textarea', { class: 'tx sticky-tx', rows: 2, placeholder: 'Write a note…', spellcheck: 'true' });
-  ta.value = it.text || '';
-  ta.addEventListener('input', () => { it.text = ta.value; autosize(ta); c.change(); });
+  const ed = createEditor({
+    html: it.html,
+    text: it.text,
+    className: 'tx sticky-tx',
+    placeholder: 'Write a note…',
+    onChange: (v) => { setRich(it, v); c.change(); },
+  });
   const dots = STICKY_COLORS.map((col) => h('button', {
     class: `dot c-${col}${col === it.color ? ' on' : ''}`,
     'aria-label': `${col} note`,
@@ -68,8 +74,8 @@ function stickyWidget(it, c) {
     },
   }));
   const dotFor = (col) => dots[STICKY_COLORS.indexOf(col)];
-  box.append(ta, h('div', { class: 'sticky-colors' }, dots));
-  box.cnFocus = (where) => focusTA(ta, where);
+  box.append(ed.root, h('div', { class: 'sticky-colors' }, dots));
+  box.cnFocus = (where) => ed.focus(where);
   return box;
 }
 
@@ -87,7 +93,7 @@ function checklistWidget(it, c) {
   const add = h('button', { class: 'cl-add', onclick: () => addRow(it.rows.length - 1, '') }, icon('plus', 14), 'Add item');
   box.append(title, list, add);
 
-  let tas = [];
+  let eds = [];
 
   function rowEl(r) {
     const check = h('button', {
@@ -96,9 +102,14 @@ function checklistWidget(it, c) {
       'aria-checked': String(!!r.done),
       'aria-label': 'Done',
     }, icon('check', 12));
-    const ta = h('textarea', { class: 'tx cl-tx', rows: 1, placeholder: 'To-do', spellcheck: 'true' });
-    ta.value = r.text || '';
-    const line = h('div', { class: `cl-row${r.done ? ' done' : ''}` }, check, ta);
+    const ed = createEditor({
+      html: r.html,
+      text: r.text,
+      className: 'tx cl-tx',
+      placeholder: 'To-do',
+      onChange: (v) => { setRich(r, v); c.change(); },
+    });
+    const line = h('div', { class: `cl-row${r.done ? ' done' : ''}` }, check, ed.root);
 
     check.addEventListener('click', () => {
       r.done = !r.done;
@@ -107,23 +118,23 @@ function checklistWidget(it, c) {
       check.setAttribute('aria-checked', String(r.done));
       c.change();
     });
-    ta.addEventListener('input', () => { r.text = ta.value; autosize(ta); c.change(); });
-    ta.addEventListener('keydown', (e) => {
-      if (e.isComposing) return;
+    ed.root.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.defaultPrevented) return;
       const idx = it.rows.indexOf(r);
+      const sel = ed.caret() || { start: 0, end: 0 };
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         e.stopPropagation();
-        const after = ta.value.slice(ta.selectionEnd);
-        r.text = ta.value.slice(0, ta.selectionStart);
-        addRow(idx, after);
-      } else if (e.key === 'Backspace' && ta.selectionStart === 0 && ta.selectionEnd === 0) {
+        const parts = ed.splitAt(sel.start, sel.end);
+        setRich(r, parts.before);
+        addRow(idx, parts.after);
+      } else if (e.key === 'Backspace' && sel.start === 0 && sel.end === 0) {
         if (idx > 0) {
           e.preventDefault();
           e.stopPropagation();
           const prev = it.rows[idx - 1];
-          const caret = prev.text.length;
-          prev.text += r.text;
+          const caret = (prev.text || '').length;
+          setRich(prev, joinContent(prev, r));
           it.rows.splice(idx, 1);
           c.change();
           draw(idx - 1, caret);
@@ -134,33 +145,33 @@ function checklistWidget(it, c) {
           c.change();
           draw(0, 'start');
         }
-      } else if (e.key === 'ArrowUp' && ta.selectionStart === 0 && ta.selectionEnd === 0) {
+      } else if (e.key === 'ArrowUp' && sel.start === 0 && sel.end === 0) {
         if (idx > 0) { e.preventDefault(); focusRow(idx - 1, 'end'); } else { e.preventDefault(); title.focus(); }
-      } else if (e.key === 'ArrowDown' && ta.selectionEnd === ta.value.length && idx < it.rows.length - 1) {
+      } else if (e.key === 'ArrowDown' && sel.end === ed.length() && idx < it.rows.length - 1) {
         e.preventDefault();
         focusRow(idx + 1, 'start');
       }
     });
-    tas.push(ta);
+    eds.push(ed);
     return line;
   }
 
   function draw(focusIdx, where) {
-    tas = [];
+    eds = [];
     list.replaceChildren(...it.rows.map(rowEl));
-    tas.forEach(autosize);
-    requestAnimationFrame(() => tas.forEach(autosize));
     if (focusIdx != null) focusRow(focusIdx, where);
   }
 
-  function addRow(afterIdx, text) {
-    it.rows.splice(afterIdx + 1, 0, { id: uid(), text, done: false });
+  function addRow(afterIdx, content) {
+    const row = { id: uid(), text: '', done: false };
+    setRich(row, typeof content === 'string' ? { text: content } : content);
+    it.rows.splice(afterIdx + 1, 0, row);
     c.change();
     draw(afterIdx + 1, 'start');
   }
 
   function focusRow(i, where) {
-    if (tas[i]) focusTA(tas[i], where);
+    if (eds[i]) eds[i].focus(where);
   }
 
   draw();

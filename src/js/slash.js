@@ -14,6 +14,7 @@ export const SLASH_ITEMS = [
   { key: 'audio', label: 'Voice note', icon: 'mic', kw: 'record audio voice sound microphone' },
   { key: 'drawing', label: 'Drawing', icon: 'pencil', kw: 'sketch draw pen' },
   { key: 'divider', label: 'Divider', icon: 'minus', kw: 'line separator hr' },
+  { key: 'boardlink', label: 'Link to board', icon: 'link-2', kw: 'board page mention link @' },
 ];
 
 /** The "/" insert menu. Keyboard is driven by the caller through handleKey. */

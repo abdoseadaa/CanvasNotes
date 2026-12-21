@@ -64,6 +64,7 @@ export function settings() {
 // Simple event bus for cross-feature notifications.
 // Events used so far: 'board:opened' (board), 'board:changed' (board),
 // 'library:changed' (library), 'view:rendered' ({ mode, board })
+// 'tag:clicked' (tag, lower-cased without '#'; from rich.js)
 const bus = new Map();
 export function on(event, fn) {
   if (!bus.has(event)) bus.set(event, new Set());
