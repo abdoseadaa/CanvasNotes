@@ -130,10 +130,11 @@ export function renderTidy(container, board, ctx) {
   function replaceBlock(old, items) {
     const i = idxOf(old.id);
     if (i < 0) return;
+    // One by one, so each is placed below the ones before it.
     items.forEach((n, k) => {
       if (k === 0) { n.x = old.x; n.y = old.y; if (old.auto) n.auto = true; } else Object.assign(n, placeBelow(board));
+      board.items.splice(i + k, k ? 0 : 1, n);
     });
-    board.items.splice(i, 1, ...items);
     const oldRow = rows.get(old.id);
     const newRows = items.map(makeRow);
     oldRow.replaceWith(...newRows);

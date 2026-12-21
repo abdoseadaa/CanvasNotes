@@ -270,25 +270,25 @@ function openCalendar(anchor, selected = dayOfBoard() || todayKey()) {
       const key = `${String(y).padStart(4, '0')}-${pad(m + 1)}-${pad(i + 1)}`;
       const on = have.has(key);
       return h('button', {
-        class: `cal-day${on ? ' has' : ''}${key === today ? ' today' : ''}${key === selected ? ' on' : ''}`, 'data-day': key, tabindex: key === focus ? '0' : '-1',
+        class: `dcal-day${on ? ' has' : ''}${key === today ? ' today' : ''}${key === selected ? ' on' : ''}`, 'data-day': key, tabindex: key === focus ? '0' : '-1',
         title: on ? longDate(key) : `New note for ${longDate(key)}`, 'aria-label': `${longDate(key)}${on ? '' : ', no note yet'}`, 'aria-current': key === today ? 'date' : null,
         onclick: () => { closeCalendar(); openDay(key); },
       }, (i + 1).toLocaleString(undefined, { useGrouping: false }));
     });
     el.replaceChildren(
-      h('div', { class: 'cal-head' },
-        h('div', { class: 'cal-month' }, month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })),
+      h('div', { class: 'dcal-head' },
+        h('div', { class: 'dcal-month' }, month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })),
         iconBtn('chevron-left', 'Previous month', () => go(-1)), iconBtn('chevron-right', 'Next month', () => go(1))),
-      h('div', { class: 'cal-grid' },
-        heads.map((d) => h('span', { class: 'cal-wd', 'aria-hidden': 'true' }, d.toLocaleDateString(undefined, { weekday: 'short' }))),
+      h('div', { class: 'dcal-grid' },
+        heads.map((d) => h('span', { class: 'dcal-wd', 'aria-hidden': 'true' }, d.toLocaleDateString(undefined, { weekday: 'short' }))),
         Array.from({ length: lead }, () => h('span')), days),
-      h('button', { class: 'cal-today', onclick: () => { closeCalendar(); openDay(); } }, 'Today'));
+      h('button', { class: 'dcal-today', onclick: () => { closeCalendar(); openDay(); } }, 'Today'));
     if (moveFocus) { const b = el.querySelector(`[data-day="${focus}"]`); if (b) b.focus(); }
   }
 
   el.addEventListener('keydown', (e) => {
     const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
-    if (!d || !e.target.closest('.cal-day')) return;
+    if (!d || !e.target.closest('.dcal-day')) return;
     e.preventDefault();
     e.stopPropagation();
     const t = dateOf(focus);

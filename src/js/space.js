@@ -1038,10 +1038,9 @@ export function renderSpace(container, board, ctx) {
       const hgt = f.offsetHeight;
       if (it.auto) {
         let minY = it.y;
-        for (const p of placed) {
-          const overlapX = it.x < p.x + p.w && p.x < it.x + it.w;
-          if (overlapX && it.y < p.bottom + 16 && it.y + hgt > p.y) minY = Math.max(minY, p.bottom + 20);
-        }
+        const beside = placed.filter((p) => it.x < p.x + p.w && p.x < it.x + it.w);
+        // Moving down can land on the next one, so look again until it's clear.
+        for (let hit; (hit = beside.find((p) => minY < p.bottom + 16 && minY + hgt > p.y));) minY = hit.bottom + 20;
         if (minY !== it.y) {
           it.y = Math.round(minY);
           f.style.top = `${it.y}px`;

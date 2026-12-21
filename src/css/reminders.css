@@ -54,8 +54,6 @@ button.due-chip:hover { background: var(--active); color: var(--text); }
 
 /* ---------- upcoming ---------- */
 
-.side-link { display: flex; align-items: center; gap: 8px; margin: -8px 8px 10px; padding: 7px 10px; border-radius: 8px; color: var(--text-2); white-space: nowrap; text-align: left; }
-.side-link:hover { background: var(--hover); color: var(--text); }
 .side-link.active { background: var(--active); color: var(--text); }
 .side-due { margin-left: auto; font-size: 11.5px; font-weight: 600; color: var(--danger); font-variant-numeric: tabular-nums; }
 

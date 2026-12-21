@@ -2,6 +2,7 @@
 // the Upcoming page, opening what a notification points at, and the setting.
 // Notifications themselves come from main/features/reminders.js.
 
+import { addSideLink } from '../side-links.js';
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
 import { api, on, registerCommand, registerItemActions, registerSettingsRow, settings } from '../api.js';
@@ -137,7 +138,7 @@ function openUpcoming() {
       chip);
   }
 
-  page = { el, key, offs: [on('tasks:changed', draw), on('board:opened', closeUpcoming), window.cn.on('x:reminders:changed', draw)] };
+  page = { el, key, offs: [on('tasks:changed', draw), on('board:opened', closeUpcoming), on('board:locked', closeUpcoming), window.cn.on('x:reminders:changed', draw)] };
   paintSide();
   draw();
   back.focus({ preventScroll: true });
@@ -208,8 +209,8 @@ export function setup() {
   const nav = document.getElementById('board-list');
   if (nav) {
     sideCount = h('span', { class: 'side-due' });
-    sideBtn = h('button', { class: 'side-link', id: 'upcoming-btn', onclick: openUpcoming }, icon('calendar-clock', 16), h('span', {}, 'Upcoming'), sideCount);
-    nav.before(sideBtn);
+    sideBtn = addSideLink({ id: 'upcoming-btn', label: 'Upcoming', icon: 'calendar-clock', order: 15, onclick: openUpcoming });
+    sideBtn.append(sideCount);
   }
   on('board:changed', paintSideSoon);
   on('tasks:changed', paintSideSoon);
