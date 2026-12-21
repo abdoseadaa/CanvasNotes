@@ -1,7 +1,7 @@
 {
   "name": "canvasnotes",
   "productName": "CanvasNotes",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Boards for notes, images, videos, voice notes and drawings, in a tidy or free-form view.",
   "main": "main.js",
   "private": true,
