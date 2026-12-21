@@ -1,0 +1,245 @@
+// Runs inside the hidden export window (src/export.html), not the app.
+// It asks main for the job, lays the board out and reports when it's ready:
+//   pdf: a clean, light, print-friendly page in Tidy order
+//   png: the real Space view, fitted around every card, at 2x
+
+import { h } from '../dom.js';
+import { icon } from '../icons.js';
+import { itemText, mediaUrl, hostOf } from '../model.js';
+import { renderSpace } from '../space.js';
+import { drawingSvg, sanitizedNodes, fmtDuration, videoThumb } from './export-common.js';
+
+const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const frames = async (n) => { for (let i = 0; i < n; i++) await raf(); };
+
+async function waitFor(test, ms) {
+  const end = Date.now() + ms;
+  while (!test() && Date.now() < end) await sleep(16);
+}
+
+/** Wait until images (and video first frames) in root have loaded or failed. */
+async function mediaSettled(root, ms = 8000) {
+  const waits = [];
+  root.querySelectorAll('img').forEach((img) => {
+    if (img.complete) return;
+    waits.push(new Promise((r) => { img.addEventListener('load', r, { once: true }); img.addEventListener('error', r, { once: true }); }));
+  });
+  root.querySelectorAll('video').forEach((v) => {
+    if (v.readyState >= 2) return;
+    v.preload = 'auto';
+    waits.push(new Promise((r) => { v.addEventListener('loadeddata', r, { once: true }); v.addEventListener('error', r, { once: true }); }));
+  });
+  await Promise.race([Promise.all(waits), sleep(ms)]);
+  if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, sleep(2000)]);
+}
+
+function cleanBoard(b) {
+  const board = b && typeof b === 'object' ? b : {};
+  board.items = Array.isArray(board.items) ? board.items.filter((i) => i && i.id && i.type) : [];
+  return board;
+}
+
+// ---------- PNG: the Space view ----------
+
+/** Use the same stylesheets as the app, so other features' styles apply too. */
+async function loadAppStyles() {
+  let hrefs = ['styles.css'];
+  try {
+    const html = await (await fetch('index.html')).text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const found = [...doc.querySelectorAll('link[rel="stylesheet"]')].map((l) => l.getAttribute('href')).filter((x) => x && !/^[a-z]+:/i.test(x));
+    if (found.length) hrefs = found;
+  } catch { /* the main styles are enough */ }
+  await Promise.all(hrefs.map((href) => new Promise((r) => {
+    const l = h('link', { rel: 'stylesheet', href });
+    l.addEventListener('load', r, { once: true });
+    l.addEventListener('error', r, { once: true });
+    document.head.append(l);
+  })));
+}
+
+/** Bounds of everything on the canvas, in world units (the view is at 0,0 and 100%). */
+function worldBounds(world) {
+  const wr = world.getBoundingClientRect();
+  let x1 = Infinity; let y1 = Infinity; let x2 = -Infinity; let y2 = -Infinity;
+  for (const el of world.children) {
+    if (el.classList.contains('live-stroke')) continue;
+    const r = el.getBoundingClientRect();
+    if (!r.width && !r.height) continue;
+    x1 = Math.min(x1, r.left - wr.left); y1 = Math.min(y1, r.top - wr.top);
+    x2 = Math.max(x2, r.right - wr.left); y2 = Math.max(y2, r.bottom - wr.top);
+  }
+  if (!Number.isFinite(x1)) return { x1: 0, y1: 0, x2: 640, y2: 400 };
+  return { x1, y1, x2, y2 };
+}
+
+async function renderPng(job) {
+  document.documentElement.dataset.theme = job.theme === 'dark' ? 'dark' : 'light';
+  document.body.classList.add('xp-png');
+  await loadAppStyles();
+  const board = cleanBoard(job.board);
+  const host = h('div', { id: 'view', class: 'xp-view' });
+  document.body.append(host);
+  const ctx = { change: () => {} };
+
+  // First pass at 100% to measure real heights.
+  board.view = { x: 0, y: 0, z: 1 };
+  let view = renderSpace(host, board, ctx);
+  await mediaSettled(host);
+  await frames(3);
+  const b = worldBounds(host.querySelector('.world'));
+  view.destroy();
+  host.replaceChildren();
+
+  const pad = 56;
+  const bw = b.x2 - b.x1 + pad * 2;
+  const bh = b.y2 - b.y1 + pad * 2;
+  // 2x, unless the image would get too big to make.
+  const scale = Math.max(0.25, Math.min(2, 12000 / bw, 12000 / bh, Math.sqrt(80e6 / (bw * bh))));
+  const width = Math.ceil(bw * scale);
+  const height = Math.ceil(bh * scale);
+  // The page itself takes the image's size; the window may be smaller than that.
+  host.style.width = `${width}px`;
+  host.style.height = `${height}px`;
+  await window.cn.invoke('x:export:size', { width, height });
+  await waitFor(() => window.innerWidth >= Math.min(width, screen.availWidth) - 2, 1000);
+
+  board.view = { x: -(b.x1 - pad) * scale, y: -(b.y1 - pad) * scale, z: scale };
+  view = renderSpace(host, board, ctx);
+  await mediaSettled(host);
+  await frames(4);
+  await sleep(120);
+  await window.cn.invoke('x:export:ready', { width, height, scale });
+}
+
+// ---------- PDF: print layout in Tidy order ----------
+
+function textBlock(it) {
+  const style = it.style || 'p';
+  const tag = { h1: 'h2', h2: 'h3', quote: 'blockquote' }[style] || 'p';
+  const el = h(tag, { class: `xp-text s-${style}` });
+  if (typeof it.html === 'string' && it.html.trim()) el.append(sanitizedNodes(it.html));
+  else el.textContent = itemText(it);
+  return el;
+}
+
+function richOrPlain(it) {
+  const el = h('div', { class: 'xp-rich' });
+  if (typeof it.html === 'string' && it.html.trim()) el.append(sanitizedNodes(it.html));
+  else el.textContent = itemText(it);
+  return el;
+}
+
+function svgNode(markup) {
+  const doc = new DOMParser().parseFromString(markup, 'image/svg+xml');
+  return document.importNode(doc.documentElement, true);
+}
+
+function videoBlock(it) {
+  const thumb = videoThumb(it);
+  const url = /^https?:\/\//i.test(it.url || '') ? it.url : null;
+  const title = it.title || (url ? hostOf(url) : '') || 'Video';
+  if (it.kind === 'link') {
+    return h('div', { class: 'xp-card xp-link' }, icon('link', 15),
+      h('div', { class: 'xp-link-t' }, h('div', { class: 'xp-strong' }, title), url ? h('a', { href: url }, url) : null));
+  }
+  const parts = [];
+  if (thumb) {
+    const img = h('img', { src: thumb, alt: '' });
+    parts.push(h(url ? 'a' : 'div', { class: 'xp-thumb', href: url || null }, img, h('span', { class: 'xp-play' }, icon('play', 18))));
+  }
+  parts.push(h('div', { class: 'xp-vmeta' }, icon(it.kind === 'file' ? 'film' : 'circle-play', 15),
+    h('div', { class: 'xp-link-t' }, h('div', { class: 'xp-strong' }, title),
+      url ? h('a', { href: url }, url) : h('div', { class: 'xp-muted' }, 'Video file in CanvasNotes'))));
+  return h('div', { class: 'xp-card xp-video' }, parts);
+}
+
+function itemBlock(it) {
+  switch (it.type) {
+    case 'text': return String(itemText(it)).trim() ? textBlock(it) : null;
+    case 'sticky':
+      return String(itemText(it)).trim() ? h('div', { class: `xp-sticky c-${it.color || 'yellow'}` }, richOrPlain(it)) : null;
+    case 'checklist': {
+      const rows = (it.rows || []).filter((r) => r && String(r.text || '').trim());
+      if (!rows.length && !String(it.title || '').trim()) return null;
+      return h('div', { class: 'xp-check' },
+        it.title ? h('div', { class: 'xp-check-t' }, it.title) : null,
+        rows.map((r) => h('div', { class: `xp-row${r.done ? ' done' : ''}` },
+          h('span', { class: 'xp-box' }, r.done ? icon('check', 11) : null), h('span', {}, r.text))));
+    }
+    case 'image':
+      if (!it.file) return null;
+      return h('figure', { class: 'xp-img' },
+        h('img', { src: mediaUrl(it.file), alt: it.caption || '', style: it.iw ? { maxWidth: `${Math.max(120, it.iw)}px` } : null }),
+        it.caption ? h('figcaption', {}, it.caption) : null);
+    case 'video': return videoBlock(it);
+    case 'audio': {
+      const d = fmtDuration(it.duration);
+      return h('div', { class: 'xp-card xp-audio' }, icon('mic', 15),
+        h('span', { class: 'xp-strong' }, it.name || 'Voice note'), d ? h('span', { class: 'xp-muted' }, d) : null);
+    }
+    case 'drawing': {
+      if (!Array.isArray(it.strokes) || !it.strokes.length) return null;
+      const svg = svgNode(drawingSvg(it));
+      svg.removeAttribute('height');
+      svg.setAttribute('width', '100%');
+      return h('div', { class: 'xp-drawing', style: { maxWidth: `${Math.max(80, Math.round(+it.w || it.vw || 640))}px` } }, svg);
+    }
+    case 'divider': return h('hr', { class: 'xp-hr' });
+    default: {
+      const t = itemText(it);
+      return t.trim() ? h('p', { class: 'xp-text s-p' }, t) : null;
+    }
+  }
+}
+
+async function renderPdf(job) {
+  document.documentElement.dataset.theme = 'light';
+  document.body.classList.add('xp-pdf');
+  const board = cleanBoard(job.board);
+  const doc = h('article', { class: 'xp-doc' });
+  const when = new Date(+board.updatedAt || Date.now());
+  const title = String(board.title || 'Untitled').replace(/\s+/g, ' ').trim();
+  // Skip the board's first heading when it just repeats the title.
+  const first = board.items.find((it) => !(it.type === 'text' && !itemText(it).trim()));
+  const skip = first && first.type === 'text' && first.style === 'h1'
+    && itemText(first).replace(/\s+/g, ' ').trim().toLowerCase() === title.toLowerCase() ? first : null;
+  doc.append(
+    h('h1', { class: 'xp-title' }, title),
+    h('div', { class: 'xp-date' }, when.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })));
+  let list = null;
+  for (const it of board.items) {
+    if (it === skip) continue;
+    let el = null;
+    try { el = itemBlock(it); } catch (err) { console.error(err); }
+    if (!el) continue;
+    // Bullets in a row become one list.
+    if (it.type === 'text' && it.style === 'bullet') {
+      if (!list) { list = h('ul', { class: 'xp-ul' }); doc.append(list); }
+      if (typeof it.html === 'string' && it.html.trim()) list.append(h('li', {}, sanitizedNodes(it.html)));
+      else String(itemText(it)).split('\n').filter((l) => l.trim()).forEach((l) => list.append(h('li', {}, l)));
+      continue;
+    }
+    list = null;
+    doc.append(el);
+  }
+  document.body.append(doc);
+  await mediaSettled(doc, 10000);
+  await frames(2);
+  await window.cn.invoke('x:export:ready', {});
+}
+
+// ---------- start ----------
+
+(async () => {
+  try {
+    const job = await window.cn.invoke('x:export:job');
+    if (!job) throw new Error('No export job');
+    if (job.kind === 'png') await renderPng(job);
+    else await renderPdf(job);
+  } catch (err) {
+    console.error(err);
+    window.cn.invoke('x:export:fail', String(err && err.message ? err.message : err));
+  }
+})();
