@@ -1,5 +1,6 @@
 import { h } from './dom.js';
 import { icon } from './icons.js';
+import { getInserts } from './api.js';
 
 export const SLASH_ITEMS = [
   { key: 'p', label: 'Text', icon: 'type', kw: 'text paragraph plain' },
@@ -16,10 +17,13 @@ export const SLASH_ITEMS = [
   { key: 'divider', label: 'Divider', icon: 'minus', kw: 'line separator hr' },
 ];
 
+// Built-in entries plus the ones features register (keys 'x:<id>').
+const allItems = () => [...SLASH_ITEMS, ...getInserts('slash').map((x) => ({ key: `x:${x.id}`, label: x.label, icon: x.icon, kw: x.kw || '' }))];
+
 /** The "/" insert menu. Keyboard is driven by the caller through handleKey. */
 export function openSlash(anchorEl, onPick, onClose) {
   const m = h('div', { class: 'menu slash', role: 'listbox', 'aria-label': 'Insert' });
-  let items = SLASH_ITEMS;
+  let items = allItems();
   let idx = 0;
   let open = true;
 
@@ -55,7 +59,7 @@ export function openSlash(anchorEl, onPick, onClose) {
     isOpen: () => open,
     update(q) {
       const query = (q || '').trim().toLowerCase();
-      items = SLASH_ITEMS.filter((s) => !query || `${s.label} ${s.kw}`.toLowerCase().includes(query));
+      items = allItems().filter((s) => !query || `${s.label} ${s.kw}`.toLowerCase().includes(query));
       idx = 0;
       draw();
       place();

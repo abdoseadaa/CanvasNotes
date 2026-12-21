@@ -4,7 +4,8 @@ import { h, svgEl, autosizeIn, iconBtn, clamp, round1 } from './dom.js';
 import { icon } from './icons.js';
 import { newItem, parseVideo, estimateH, strokePath, pen, penVar, PEN_SIZES, uid } from './model.js';
 import { renderWidget, penPicker } from './widgets.js';
-import { pickFiles, promptLink, toast, isMenuOpen } from './ui.js';
+import { pickFiles, promptLink, toast, isMenuOpen, openMenu } from './ui.js';
+import { getInserts } from './api.js';
 import { importFile } from './media.js';
 import { recordVoice } from './recorder.js';
 
@@ -19,7 +20,7 @@ const TOOLS = [
   { tool: 'draw', icon: 'pencil', label: 'Draw', key: 'd' },
 ];
 
-const MIN_W = { text: 60, sticky: 120, checklist: 160, image: 60, video: 220, audio: 220, drawing: 40, divider: 60 };
+const MIN_W = { text: 60, sticky: 120, checklist: 160, image: 60, video: 220, audio: 220, drawing: 40, divider: 60, link: 200, pdf: 200 };
 const ZMIN = 0.2;
 const ZMAX = 3;
 
@@ -50,6 +51,22 @@ export function renderSpace(container, board, ctx) {
     toolBtns.set(t.tool, b);
     return b;
   }));
+  // Features add more things to insert (web links, PDFs, screen snips...).
+  if (getInserts('toolbar').length) {
+    const more = h('button', { class: 'tbtn', title: 'More', 'aria-label': 'More things to add' }, icon('ellipsis', 18));
+    more.addEventListener('click', () => {
+      pickTool('select');
+      const r = more.getBoundingClientRect();
+      openMenu({ x: r.right + 8, y: r.top, flipY: r.bottom }, getInserts('toolbar').map((ins) => ({
+        label: ins.label, icon: ins.icon,
+        onClick: async () => {
+          const items = await ins.run({ rect: r, mode: 'space' });
+          if (items && items.length && root.isConnected) insertItems(items, null, true);
+        },
+      })));
+    });
+    toolbar.append(more);
+  }
   const sizeBtns = PEN_SIZES.map((s) => h('button', {
     class: `pen-size${pen.size === s ? ' on' : ''}`, 'aria-label': `Pen size ${s}`, title: ['Thin', 'Medium', 'Thick'][PEN_SIZES.indexOf(s)],
     onclick: () => { pen.size = s; sizeBtns.forEach((b) => b.classList.toggle('on', b === sizeBtns[PEN_SIZES.indexOf(s)])); },

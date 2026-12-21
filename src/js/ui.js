@@ -60,18 +60,21 @@ export const isMenuOpen = () => !!openM || !!document.querySelector('.popover, .
 
 // ---------- link prompt ----------
 
-/** Asks for a video link next to `rect`. Resolves with the link, or null. */
-export function promptLink(rect, side = 'below') {
+/**
+ * Asks for a link next to `rect`. Resolves with the link, or null.
+ * opts changes the wording: { title, placeholder, button, hint }.
+ */
+export function promptLink(rect, side = 'below', opts = {}) {
   return new Promise((resolve) => {
     closeMenu();
-    const input = h('input', { class: 'pop-input', type: 'url', placeholder: 'https://youtube.com/watch?v=…', spellcheck: 'false' });
+    const input = h('input', { class: 'pop-input', type: 'url', placeholder: opts.placeholder || 'https://youtube.com/watch?v=…', spellcheck: 'false' });
     const err = h('div', { class: 'pop-err', role: 'alert' });
-    const btn = h('button', { class: 'btn primary' }, 'Embed');
-    const pop = h('div', { class: 'popover', role: 'dialog', 'aria-label': 'Add a video link' },
-      h('div', { class: 'pop-title' }, 'Paste a video link'),
+    const btn = h('button', { class: 'btn primary' }, opts.button || 'Embed');
+    const pop = h('div', { class: 'popover', role: 'dialog', 'aria-label': opts.title || 'Add a video link' },
+      h('div', { class: 'pop-title' }, opts.title || 'Paste a video link'),
       h('div', { class: 'pop-row' }, input, btn),
       err,
-      h('div', { class: 'pop-hint' }, 'YouTube, Vimeo, or a link to a video file. Other links become a link card.'));
+      h('div', { class: 'pop-hint' }, opts.hint || 'YouTube, Vimeo, or a link to a video file. Other links become a link card.'));
     document.body.append(pop);
     const at = side === 'right' ? { x: rect.right + 10, y: rect.top } : { x: rect.left, y: rect.bottom + 6, flipY: rect.top };
     placeFloating(pop, at);

@@ -357,7 +357,7 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; user-select: none;
 .tbtn:hover { background: var(--hover); color: var(--text); }
 .tbtn.on { background: var(--accent-bg); color: var(--accent); }
 .penbar {
-  position: absolute; left: 66px; top: 50%; transform: translateY(calc(-50% + 136px)); z-index: 5;
+  position: absolute; left: 66px; top: 50%; transform: translateY(calc(-50% + 117px)); z-index: 5;
   display: none; align-items: center; gap: 8px; padding: 8px 10px;
   background: var(--card); border: 1px solid var(--border-2); border-radius: 12px; box-shadow: var(--shadow);
 }

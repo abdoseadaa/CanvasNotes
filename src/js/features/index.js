@@ -4,6 +4,7 @@
 
 const features = [
   // e.g. import('./search.js'),
+  import('./media.js'),
 ];
 
 export async function loadFeatures() {

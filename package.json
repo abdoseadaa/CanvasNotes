@@ -28,7 +28,8 @@
     }
   },
   "dependencies": {
-    "lucide": "^1.94.0"
+    "lucide": "^1.94.0",
+    "pdfjs-dist": "^6.5.438"
   },
   "devDependencies": {
     "electron": "^45.8.2",
