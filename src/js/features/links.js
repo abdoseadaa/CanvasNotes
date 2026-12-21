@@ -29,6 +29,8 @@ export function newLink(url) {
   return newItem('link', { url });
 }
 
+const shortUrl = (u) => String(u || '').replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
+
 const layoutOf = (it) => (it.layout === 'compact' || it.layout === 'large' ? it.layout : it.file ? 'large' : 'compact');
 
 function applyPreview(it, info) {
@@ -83,7 +85,7 @@ export function linkWidget(it, c) {
     }
     const siteName = it.site && it.site.toLowerCase().replace(/^www\./, '') !== host.toLowerCase() ? it.site : '';
     const site = h('div', { class: 'l-site' }, fav, h('span', { class: 'l-host' }, siteName ? `${siteName} · ${host}` : host));
-    const title = h('a', { class: 'l-title', href: it.url, draggable: 'false', title: it.url }, it.title || host || it.url);
+    const title = h('a', { class: 'l-title', href: it.url, draggable: 'false', title: it.url }, it.title || shortUrl(it.url));
     const desc = it.desc
       ? h('div', { class: 'l-desc' }, it.desc)
       : loading ? h('div', { class: 'l-desc l-wait' }, 'Loading preview…') : null;

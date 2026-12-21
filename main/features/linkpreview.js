@@ -39,7 +39,7 @@ async function fetchLimited(url, { limit, timeout, accept }) {
       credentials: 'omit',
       headers: { 'User-Agent': UA, Accept: accept, 'Accept-Language': 'en-US,en;q=0.8' },
     });
-    if (!res.ok || !res.body) return null;
+    if (!res.ok || !res.body) return { failed: res.status || 0, url: res.url || url };
     const len = Number(res.headers.get('content-length') || 0);
     if (len && len > limit * 4) { ctrl.abort(); return null; }
     const reader = res.body.getReader();
@@ -146,7 +146,7 @@ function parseHead(html, pageUrl) {
 
 async function saveImage(MEDIA, url) {
   const r = await fetchLimited(url, { limit: IMAGE_LIMIT, timeout: IMAGE_TIMEOUT, accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8' });
-  if (!r || r.truncated || r.buf.length < 64) return null;
+  if (!r || r.failed || r.truncated || r.buf.length < 64) return null;
   const type = r.type.split(';')[0].trim();
   let ext = IMAGE_EXT[type];
   if (!ext || ext === 'ico') return null;
@@ -175,7 +175,7 @@ async function saveImage(MEDIA, url) {
 async function fetchIcon(urls) {
   for (const url of urls.slice(0, 3)) {
     const r = await fetchLimited(url, { limit: ICON_LIMIT, timeout: 5000, accept: 'image/*' });
-    if (!r || r.truncated || r.buf.length < 32) continue;
+    if (!r || r.failed || r.truncated || r.buf.length < 32) continue;
     const type = r.type.split(';')[0].trim();
     if (!type.startsWith('image/') && !/\.ico(\?|$)/i.test(url)) continue;
     const img = type === 'image/png' || type === 'image/jpeg' ? nativeImage.createFromBuffer(r.buf) : null;
@@ -194,11 +194,19 @@ async function fetchIcon(urls) {
 async function preview(MEDIA, rawUrl) {
   if (typeof rawUrl !== 'string' || rawUrl.length > 4000 || !isHttp(rawUrl)) return null;
   const page = await fetchLimited(rawUrl, { limit: PAGE_LIMIT, timeout: PAGE_TIMEOUT, accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5' });
-  if (!page) return null;
+  if (!page) return null; // offline or timed out: the card can try again later
   const finalUrl = isHttp(page.url) ? page.url : rawUrl;
   const u = new URL(finalUrl);
   const out = { url: rawUrl, finalUrl, title: '', desc: '', site: '', icon: null, file: null, iw: 0, ih: 0 };
-  const fileName = decodeURIComponent(u.pathname.split('/').pop() || '');
+  let fileName = '';
+  try { fileName = decodeURIComponent(u.pathname.split('/').pop() || ''); } catch { fileName = u.pathname.split('/').pop() || ''; }
+
+  if (page.failed) {
+    // The site answered but won't show the page to us (404, bot checks...):
+    // keep the card simple, with the site's icon.
+    out.icon = await fetchIcon([`${u.origin}/favicon.ico`]).catch(() => null);
+    return out;
+  }
 
   if (/text\/html|application\/xhtml/.test(page.type) || !page.type) {
     const info = parseHead(decodeHtml(page.buf, page.type), finalUrl);

@@ -149,6 +149,8 @@ export function pdfWidget(it, c) {
       canvas = cv;
       msg.hidden = true;
       drawnW = cssW;
+      // The card may have been resized while this page was drawing.
+      if (sheet.isConnected && sheet.clientWidth && Math.abs(sheet.clientWidth - drawnW) >= 48) { clearTimeout(rt); rt = setTimeout(render, 180); }
     } catch (err) {
       if (err && err.name === 'RenderingCancelledException') return;
       if (my !== token) return;
@@ -170,7 +172,7 @@ export function pdfWidget(it, c) {
   ro.observe(sheet);
 
   label();
-  requestAnimationFrame(render);
+  setTimeout(render, 0);
   box.cnDestroy = () => { ro.disconnect(); clearTimeout(rt); token++; if (task) task.cancel(); };
   return box;
 }
