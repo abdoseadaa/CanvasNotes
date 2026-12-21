@@ -12,6 +12,9 @@ import { icon } from './icons.js';
 import { STICKY_COLORS, PEN_COLORS, pen, penVar, uid, strokePath, embedUrl, hostOf, mediaUrl } from './model.js';
 import { toast } from './ui.js';
 import { createEditor, setRich, joinContent } from './rich.js';
+import { imageWidget } from './features/images.js';
+import { linkWidget } from './features/links.js';
+import { pdfWidget } from './features/pdf.js';
 
 export const TEXT_PLACEHOLDER = {
   p: "Type '/' for commands", h1: 'Heading 1', h2: 'Heading 2', bullet: 'List item', quote: 'Quote',
@@ -23,7 +26,9 @@ export function renderWidget(it, c) {
     case 'sticky': return stickyWidget(it, c);
     case 'checklist': return checklistWidget(it, c);
     case 'image': return imageWidget(it, c);
-    case 'video': return videoWidget(it, c);
+    case 'video': return it.kind === 'link' ? linkWidget(it, c) : videoWidget(it, c);
+    case 'link': return linkWidget(it, c);
+    case 'pdf': return pdfWidget(it, c);
     case 'audio': return audioWidget(it, c);
     case 'drawing': return drawingWidget(it, c);
     case 'divider': return h('div', { class: 'divider-wrap' }, h('div', { class: 'divider' }));
@@ -180,17 +185,7 @@ function checklistWidget(it, c) {
 }
 
 // ---------- image ----------
-
-function imageWidget(it, c) {
-  const box = h('div', { class: 'imgbox' });
-  const img = h('img', { class: 'img', src: mediaUrl(it.file), alt: '', draggable: 'false' });
-  img.addEventListener('error', () => {
-    box.replaceChildren(h('div', { class: 'img-missing' }, icon('image-off', 20), h('span', {}, 'Image file not found')));
-  });
-  box.append(img);
-  if (c.mode === 'tidy') box.style.maxWidth = `${Math.max(120, it.iw || it.w)}px`;
-  return box;
-}
+// Image, link and PDF cards live in features/images.js, links.js and pdf.js.
 
 // ---------- video ----------
 

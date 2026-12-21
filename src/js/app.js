@@ -262,7 +262,7 @@ async function insertFiles(files, at) {
     try {
       const it = await importFile(f);
       if (it) items.push(it);
-      else toast(`${f.name} isn't an image, audio or video file.`);
+      else toast(`${f.name} isn't an image, audio, video or PDF file.`);
     } catch (err) {
       console.error(err);
       toast(`Couldn't add ${f.name}.`);

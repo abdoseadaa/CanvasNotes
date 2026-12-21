@@ -11,6 +11,7 @@ const features = [
   import('./search.js'),
   import('./export.js'),
   import('./templates.js'),
+  import('./media.js'),
 ];
 
 export async function loadFeatures() {

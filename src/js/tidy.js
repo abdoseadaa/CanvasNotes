@@ -9,6 +9,7 @@ import { setRich, joinContent } from './rich.js';
 import { openMenu, pickFiles, promptLink, toast } from './ui.js';
 import { importFile } from './media.js';
 import { recordVoice } from './recorder.js';
+import { getInserts } from './api.js';
 
 const TEXT_STYLES = [
   { key: 'p', label: 'Text', icon: 'type' },
@@ -281,6 +282,14 @@ export function renderTidy(container, board, ctx) {
     if (key === 'boardlink') {
       ctx.change();
       if (ed) ed.startBoardLink();
+      return;
+    }
+
+    const ins = getInserts('slash').find((x) => `x:${x.id}` === key);
+    if (ins) {
+      const items = await ins.run({ rect: row.getBoundingClientRect(), mode: 'tidy' });
+      if (items && items.length && board.items.includes(it)) replaceBlock(it, items);
+      else if (ta) ta.focus();
       return;
     }
 

@@ -18,6 +18,16 @@ if (process.env.CANVASNOTES_USERDATA) app.setPath('userData', process.env.CANVAS
 const SRC = path.join(__dirname, 'src');
 const VENDOR = {
   'lucide.js': path.join(__dirname, 'node_modules', 'lucide', 'dist', 'umd', 'lucide.min.js'),
+  // PDF cards (src/js/features/pdf.js) render pages with pdf.js.
+  'pdf.mjs': path.join(__dirname, 'node_modules', 'pdfjs-dist', 'build', 'pdf.min.mjs'),
+  'pdf.worker.mjs': path.join(__dirname, 'node_modules', 'pdfjs-dist', 'build', 'pdf.worker.min.mjs'),
+};
+// Vendor folders served as /vendor/<folder>/<file> (pdf.js fonts, character maps and decoders).
+const VENDOR_DIRS = {
+  'pdfjs-fonts': path.join(__dirname, 'node_modules', 'pdfjs-dist', 'standard_fonts'),
+  'pdfjs-cmaps': path.join(__dirname, 'node_modules', 'pdfjs-dist', 'cmaps'),
+  'pdfjs-wasm': path.join(__dirname, 'node_modules', 'pdfjs-dist', 'wasm'),
+  'pdfjs-iccs': path.join(__dirname, 'node_modules', 'pdfjs-dist', 'iccs'),
 };
 
 let LIB, BOARDS, MEDIA;
@@ -25,7 +35,7 @@ let win = null;
 let quitting = false;
 
 const MIME = {
-  html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8',
+  html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', mjs: 'text/javascript; charset=utf-8', wasm: 'application/wasm', pdf: 'application/pdf', css: 'text/css; charset=utf-8',
   json: 'application/json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
   gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', avif: 'image/avif', ico: 'image/x-icon',
   webm: 'video/webm', mp4: 'video/mp4', mov: 'video/quicktime', m4v: 'video/mp4', ogv: 'video/ogg',
@@ -85,7 +95,13 @@ function registerAppProtocol() {
         const candidate = path.join(MEDIA, path.basename(p));
         if (isInside(MEDIA, candidate)) file = candidate;
       } else if (p.startsWith('/vendor/')) {
-        file = VENDOR[path.basename(p)] || null;
+        const parts = p.split('/');
+        if (parts.length === 4 && VENDOR_DIRS[parts[2]]) {
+          const candidate = path.join(VENDOR_DIRS[parts[2]], path.basename(p));
+          if (isInside(VENDOR_DIRS[parts[2]], candidate)) file = candidate;
+        } else {
+          file = VENDOR[path.basename(p)] || null;
+        }
       } else {
         if (p === '/' || p === '') p = '/index.html';
         const candidate = path.join(SRC, p);

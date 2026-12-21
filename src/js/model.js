@@ -15,7 +15,7 @@ export const pen = { color: 'ink', size: 4 };
 export const penVar = (c) => `var(--pen-${PEN_COLORS.includes(c) ? c : 'ink'})`;
 
 export const DEFAULT_W = {
-  text: 300, sticky: 220, checklist: 260, image: 360, video: 400, audio: 320, drawing: 640, divider: 320,
+  text: 300, sticky: 220, checklist: 260, image: 360, video: 400, audio: 320, drawing: 640, divider: 320, link: 360, pdf: 400,
 };
 
 export function newItem(type, props = {}) {
@@ -47,7 +47,12 @@ export function estimateH(it) {
     }
     case 'sticky': return Math.max(96, 34 + lines(it.text, it.w - 28, 7.6) * 23);
     case 'checklist': return 70 + (it.rows || []).reduce((n, r) => n + lines(r.text, it.w - 50, 7.6) * 23 + 5, 0);
-    case 'image': return it.iw ? (it.w * it.ih) / it.iw : 240;
+    case 'image': {
+      const g = imageGeom(it);
+      return (g.ew ? (it.w * g.eh) / g.ew : 240) + (it.caption ? 30 : 0);
+    }
+    case 'link': return it.layout === 'compact' || !it.file ? 82 : (it.w * 10) / 19 + 104;
+    case 'pdf': return 46 + it.w * (it.ar || 1.414);
     case 'video': return (it.w * 9) / 16 + 44;
     case 'audio': return 84;
     case 'drawing': return (it.w * it.vh) / it.vw;
@@ -69,6 +74,24 @@ export function placeBelow(board) {
     minX = Math.min(minX, it.x || 0);
   }
   return { x: Number.isFinite(minX) ? Math.round(minX) : 80, y: Math.round(maxY + 24), auto: true };
+}
+
+// ---------- images ----------
+
+/**
+ * Shown size of an image after its non-destructive edits. `crop` is in the
+ * image's natural pixels; `rotate` is 0, 90, 180 or 270 (clockwise).
+ * ew/eh: width and height as shown.
+ */
+export function imageGeom(it) {
+  const iw = it.iw || 0;
+  const ih = it.ih || 0;
+  const cr = it.crop;
+  const ok = cr && iw && ih && cr.w > 0 && cr.h > 0 && cr.x >= 0 && cr.y >= 0 && cr.x + cr.w <= iw + 0.5 && cr.y + cr.h <= ih + 0.5;
+  const c = ok ? cr : { x: 0, y: 0, w: iw, h: ih };
+  const rot = ((Math.round((it.rotate || 0) / 90) * 90) % 360 + 360) % 360;
+  const side = rot === 90 || rot === 270;
+  return { iw, ih, c, cropped: !!ok, rot, ew: side ? c.h : c.w, eh: side ? c.w : c.h };
 }
 
 // ---------- text of any item (search, export, previews) ----------
@@ -106,6 +129,10 @@ export function itemText(it) {
       return String(it.name || 'Voice note');
     case 'image':
       return String(it.caption || '');
+    case 'link':
+      return [it.title || '', it.desc || '', it.url || ''].filter(Boolean).join('\n');
+    case 'pdf':
+      return String(it.name || 'PDF');
     default:
       return String(it.text || it.title || '');
   }

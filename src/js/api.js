@@ -55,6 +55,23 @@ export function onCommandsChanged(fn) {
   return () => listeners.delete(fn);
 }
 
+// Things features can insert, listed in the Tidy "/" menu and the Space
+// toolbar's "More" menu. run() returns the new items (or null to cancel); the
+// view places them.
+//   registerInsert({ id: 'link', label: 'Web link', icon: 'link', kw: 'url website',
+//                    slash: true, toolbar: true, run: async ({ rect, mode }) => [item] })
+const inserts = [];
+
+export function registerInsert(ins) {
+  const i = inserts.findIndex((x) => x.id === ins.id);
+  if (i >= 0) inserts[i] = ins; else inserts.push(ins);
+}
+
+/** where: 'slash' | 'toolbar' */
+export function getInserts(where) {
+  return inserts.filter((x) => !where || x[where] !== false);
+}
+
 /** App-wide settings live in library.settings. */
 export function settings() {
   const lib = api.library();
