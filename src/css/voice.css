@@ -27,7 +27,7 @@
 .voice-ask { display: flex; flex-direction: column; gap: 3px; }
 .voice-ask-t { font-weight: 600; padding: 0 4px; overflow-wrap: anywhere; }
 .voice-btns { display: flex; justify-content: flex-end; gap: 8px; }
-.voice-danger { background: var(--danger); color: #fff; border-color: transparent; }
+.voice-danger { background: var(--danger); color: var(--on-danger); border-color: transparent; }
 .voice-danger:hover { background: var(--danger); opacity: 0.88; }
 .voice .rec-meter { flex: 1; width: auto; }
 .voice .rec-label { white-space: nowrap; }

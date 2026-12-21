@@ -108,7 +108,7 @@
 .cal-day.drop, .cal-side.drop { background: var(--accent-bg); }
 .cal-num { display: flex; justify-content: flex-end; height: 30px; padding: 5px 7px 0; flex-shrink: 0; font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .cal-num span { min-width: 21px; height: 21px; padding: 0 5px; border-radius: 11px; line-height: 21px; text-align: center; }
-.cal-day.today .cal-num span { background: var(--accent); color: #fff; font-weight: 600; }
+.cal-day.today .cal-num span { background: var(--accent); color: var(--on-accent); font-weight: 600; }
 .cal-list { flex: 1; min-height: 0; overflow: hidden; padding: 0 4px; }
 .cal.week .cal-list { overflow-y: auto; scrollbar-width: thin; padding: 4px 6px; }
 
