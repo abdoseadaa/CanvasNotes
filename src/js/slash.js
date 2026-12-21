@@ -22,6 +22,13 @@ export const SLASH_ITEMS = [
 // Built-in entries plus the ones features register (keys 'x:<id>').
 const allItems = () => [...SLASH_ITEMS, ...getInserts('slash').map((x) => ({ key: `x:${x.id}`, label: x.label, icon: x.icon, kw: x.kw || '' }))];
 
+// Best matches first: the entry's own keyword ("/ai"), then a word that starts
+// with what was typed, then anything that contains it.
+function rank(s, query) {
+  if ((s.kw || '').toLowerCase().split(' ')[0] === query) return 0;
+  return ` ${s.label} ${s.kw}`.toLowerCase().includes(` ${query}`) ? 1 : 2;
+}
+
 /** The "/" insert menu. Keyboard is driven by the caller through handleKey. */
 export function openSlash(anchorEl, onPick, onClose) {
   const m = h('div', { class: 'menu slash', role: 'listbox', 'aria-label': 'Insert' });
@@ -62,6 +69,7 @@ export function openSlash(anchorEl, onPick, onClose) {
     update(q) {
       const query = (q || '').trim().toLowerCase();
       items = allItems().filter((s) => !query || `${s.label} ${s.kw}`.toLowerCase().includes(query));
+      if (query) items = items.map((s) => [s, rank(s, query)]).sort((a, b) => a[1] - b[1]).map(([s]) => s);
       idx = 0;
       draw();
       place();

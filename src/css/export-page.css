@@ -62,6 +62,11 @@ blockquote.xp-text { border-left: 3px solid #1f1f1e; padding-left: 12px; margin:
 .xp-row.done .xp-box { background: #2f6fde; border-color: #2f6fde; }
 .xp-row.done > span:last-child { color: #9b9a96; text-decoration: line-through; }
 
+.xp-cards { margin: 10px 0; }
+.xp-cards ol { margin: 4px 0 8px; padding-left: 24px; }
+.xp-cards li { margin: 6px 0; white-space: pre-wrap; break-inside: avoid; }
+.xp-right { font-weight: 500; }
+
 .xp-img { text-align: left; }
 .xp-img img { display: block; max-width: 100%; max-height: 900px; height: auto; border-radius: 6px; }
 .xp-img figcaption { color: #65645f; font-size: 9.5pt; margin-top: 4px; }

@@ -21,6 +21,7 @@ import { strokeEl, paintStroke, newStroke, addPoint, eraseAt, penToolPicker } fr
 
 export { strokeEl };
 import { tableWidget } from './table.js';
+import { cardsWidget } from './cards.js';
 
 export const TEXT_PLACEHOLDER = {
   p: "Type '/' for commands", h1: 'Heading 1', h2: 'Heading 2', bullet: 'List item', quote: 'Quote',
@@ -44,6 +45,7 @@ function widgetFor(it, c) {
     case 'audio': return audioWidget(it, c);
     case 'drawing': return drawingWidget(it, c);
     case 'table': return tableWidget(it, c);
+    case 'cards': return cardsWidget(it, c);
     case 'divider': return h('div', { class: 'divider-wrap' }, h('div', { class: 'divider' }));
     case 'shape': case 'frame': case 'arrow': return objectWidget(it, c);
     default: return h('div', { class: 'unknown' }, `Unknown item: ${it.type}`);

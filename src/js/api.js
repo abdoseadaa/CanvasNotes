@@ -113,6 +113,17 @@ export function getItemActions(items, info = {}) {
   });
 }
 
+const boardActions = [];
+
+/** fn(boardMeta) => menu entries for a board's menu in the sidebar (or [] / null). */
+export function registerBoardActions(fn) { boardActions.push(fn); }
+
+export function getBoardActions(meta) {
+  return boardActions.flatMap((fn) => {
+    try { return fn(meta) || []; } catch (err) { console.error(err); return []; }
+  });
+}
+
 const settingsRows = [];
 
 /** fn(close) => element, added to the Settings panel. */

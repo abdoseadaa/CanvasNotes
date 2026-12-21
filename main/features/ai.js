@@ -331,7 +331,7 @@ exports.register = (ctx) => {
     record({ provider: 'anthropic', model: served, task, in: inTok, out: u.output_tokens || 0, cost, priced: !!p });
 
     if (res.stop_reason === 'refusal') throw new AiError('The model declined this request.');
-    if (res.stop_reason === 'max_tokens') throw new AiError('The answer was too long. Try a shorter selection.');
+    if (res.stop_reason === 'max_tokens') throw new AiError(req.tooLong);
     const textBlock = (res.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
     return parseJson(textBlock);
   }
@@ -436,7 +436,7 @@ exports.register = (ctx) => {
     record({ provider: 'openai', model, task, in: u.prompt_tokens || 0, out: u.completion_tokens || 0, cost, priced: !!p });
     const choice = (res.choices || [])[0] || {};
     if (choice.message && choice.message.refusal) throw new AiError('The model declined this request.');
-    if (choice.finish_reason === 'length') throw new AiError('The answer was too long. Try a shorter selection.');
+    if (choice.finish_reason === 'length') throw new AiError(req.tooLong);
     return parseJson(choice.message && choice.message.content);
   }
 
@@ -545,7 +545,7 @@ exports.register = (ctx) => {
     } else if (!text.trim()) {
       throw new AiError('There is no text to work with.');
     }
-    const full = { text, image, system: resolve(task.system, options), schema: resolve(task.schema, options), maxTokens: task.maxTokens || 16000 };
+    const full = { text, image, system: resolve(task.system, options), schema: resolve(task.schema, options), maxTokens: task.maxTokens || 16000, tooLong: task.tooLong || 'The answer was too long. Try a shorter selection.' };
     const provider = config.provider;
     const key = await getKey(provider);
     if (!key) throw new AiError(`Add your ${provider === 'anthropic' ? 'Anthropic' : 'OpenAI'} API key in AI settings first.`, 'setup');

@@ -1,1 +1,58 @@
-/* ai-generate */
+/* Generate with AI, and suggested titles and tags. */
+
+.gen-pop { width: 460px; max-width: calc(100vw - 16px); }
+.gen-row { display: flex; gap: 8px; align-items: flex-start; }
+.gen-input { resize: none; height: 34px; padding: 7px 10px; line-height: 1.35; overflow-y: auto; }
+.gen-input:disabled { color: var(--text-2); }
+.gen-row .btn { min-width: 74px; justify-content: center; }
+
+.gen-kinds { display: flex; gap: 2px; margin: 10px 0 0; padding: 3px; border-radius: 9px; background: var(--hover); }
+.gen-kinds button {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 27px; border-radius: 7px; font-size: 13px; color: var(--text-2); white-space: nowrap;
+}
+.gen-kinds button.on { background: var(--popover); color: var(--text); box-shadow: 0 0 0 1px var(--border-2); }
+
+.gen-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.gen-chip {
+  padding: 4px 10px; border: 1px solid var(--border-2); border-radius: 999px;
+  font-size: 12.5px; color: var(--text-2); text-align: left;
+}
+.gen-chip:hover { background: var(--hover); color: var(--text); }
+.gen-pop.busy .gen-chips, .gen-pop.busy .gen-kinds { opacity: 0.45; pointer-events: none; }
+
+.gen-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; min-height: 20px; font-size: 13px; color: var(--text-2); }
+.gen-context { display: flex; align-items: center; gap: 7px; cursor: pointer; }
+.gen-context.dim { opacity: 0.5; cursor: default; }
+.gen-context input { margin: 0; accent-color: var(--accent); }
+.gen-busy { display: flex; align-items: center; gap: 8px; }
+
+.gen-done {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 110;
+  display: flex; align-items: center; gap: 4px; max-width: min(640px, calc(100vw - 32px)); padding: 6px 6px 6px 14px;
+  background: var(--popover); border: 1px solid var(--border-2); border-radius: 10px; box-shadow: var(--shadow-lg);
+  font-size: 13px; line-height: 1.45;
+}
+.gen-done > span { margin-right: 8px; }
+/* Other messages sit above the bar instead of on it. */
+body:has(.gen-done) .toasts { bottom: 84px; }
+.gen-done-btn { height: 28px; padding: 0 9px; border-radius: 6px; font-weight: 500; white-space: nowrap; }
+.gen-done-btn:hover { background: var(--hover); }
+
+.sug-pop { width: 380px; max-width: calc(100vw - 16px); }
+.sug-label { font-size: 12px; color: var(--text-3); margin: 12px 2px 4px; }
+.sug-label:first-child { margin-top: 0; }
+.sug-pop .gen-chips { margin-top: 6px; }
+.sug-title { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 8px; border-radius: 7px; text-align: left; }
+.sug-title:hover { background: var(--hover); }
+.sug-mark {
+  display: grid; place-items: center; width: 17px; height: 17px; flex-shrink: 0;
+  border: 1.5px solid var(--border-strong); border-radius: 50%; color: transparent;
+}
+.sug-title.on { background: var(--accent-bg); }
+.sug-title.on .sug-mark { background: var(--accent); border-color: var(--accent); color: var(--popover); }
+.sug-tag.on { background: var(--accent-bg); border-color: var(--accent); color: var(--text); }
+.sug-foot { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.sug-foot .pop-hint { flex: 1; margin: 0; }
+.sug-foot .btn { height: 32px; }
+.sug-foot .btn:disabled { opacity: 0.4; cursor: default; }

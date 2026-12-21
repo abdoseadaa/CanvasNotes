@@ -8,7 +8,7 @@
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, emit, settings, registerCommand, getSettingsRows, getCommands } from '../api.js';
+import { api, emit, settings, registerCommand, getSettingsRows, getBoardActions, getCommands } from '../api.js';
 import { openMenu, closeMenu, toast } from '../ui.js';
 import { boardIconEl, pickIcon } from './boardlook.js';
 
@@ -337,6 +337,7 @@ function boardMenu(b, at) {
       },
     },
     { label: 'Move to folder', icon: 'folder-input', onClick: () => setTimeout(() => folderPicker(b, at)) },
+    ...getBoardActions(b),
     'sep',
     { label: 'Move to trash', icon: 'trash-2', danger: true, onClick: () => api.deleteBoard(b.id) },
   ]);

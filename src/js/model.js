@@ -5,6 +5,7 @@
 // therefore always has an order (its index) and a position.
 
 import { newTable, tableText, tableHeight } from './table-model.js';
+import { newDeck, cardsText, cardsHeight } from './cards-model.js';
 
 export const uid = () => crypto.randomUUID();
 
@@ -21,6 +22,7 @@ export const DEFAULT_W = {
   shape: 160, frame: 480, arrow: 120,
 };
 DEFAULT_W.table = 480;
+DEFAULT_W.cards = 420;
 
 export function newItem(type, props = {}) {
   const base = { id: uid(), type, x: 0, y: 0, w: DEFAULT_W[type] || 300 };
@@ -34,6 +36,7 @@ export function newItem(type, props = {}) {
     case 'frame': Object.assign(base, { title: '', height: 320 }); break;
     case 'arrow': Object.assign(base, { from: { x: 0, y: 0 }, to: { x: 120, y: 0 }, text: '', style: { line: 'curved', dash: 'solid', head: 'end', color: 'ink' } }); break;
     case 'table': Object.assign(base, newTable()); break;
+    case 'cards': Object.assign(base, newDeck()); break;
     default: break;
   }
   return Object.assign(base, props);
@@ -67,6 +70,7 @@ export function estimateH(it) {
     case 'drawing': return (it.w * it.vh) / it.vw;
     case 'shape': case 'frame': return it.height || 100;
     case 'table': return tableHeight(it);
+    case 'cards': return cardsHeight(it);
     default: return 40;
   }
 }
@@ -146,6 +150,8 @@ export function itemText(it) {
       return String(it.name || 'PDF');
     case 'table':
       return tableText(it);
+    case 'cards':
+      return cardsText(it);
     default:
       return String(it.text || it.title || '');
   }
