@@ -151,6 +151,7 @@ export function renderSpace(container, board, ctx) {
       const ta = content.cnTA;
       ta.addEventListener('blur', () => setTimeout(() => {
         if (!root.isConnected || !board.items.includes(it)) return;
+        if (ta.cnKeep) return; // a link prompt for it is open
         if (!String(it.text || '').trim() && document.activeElement !== ta && !f.classList.contains('dragging')) removeItem(it);
       }, 150));
     }
@@ -233,7 +234,7 @@ export function renderSpace(container, board, ctx) {
     select(it);
     const onGrip = !!t.closest('.s-grip');
     if (!onGrip && t.closest('button, input, a, iframe, video, .wave, .pad-tools')) return;
-    const ta = t.closest('textarea');
+    const ta = t.closest('textarea, [contenteditable="true"]');
     if (!onGrip && ta && document.activeElement === ta) return; // selecting text
     if (onGrip) e.preventDefault();
 
@@ -330,7 +331,7 @@ export function renderSpace(container, board, ctx) {
     if (tool === 'draw') { startStroke(e); return; }
     if (e.target !== root && e.target !== hint && !hint.contains(e.target)) return;
     const ae = document.activeElement;
-    const hadFocus = !!ae && root.contains(ae) && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT');
+    const hadFocus = !!ae && root.contains(ae) && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT' || ae.isContentEditable);
     const hadSel = !!selectedId;
     const p = toWorld(e.clientX, e.clientY);
     startPan(e, (moved) => {
