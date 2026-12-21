@@ -1,4 +1,4 @@
-// AI actions on board items, and the AI settings dialog.
+// AI actions on board items, and the AI settings page.
 //
 // Text actions (format, checklist, bullet points, table) replace the items
 // they were run on; Read image and Transcribe add text below the item. Each
@@ -7,7 +7,7 @@
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, registerItemActions, registerSettingsRow, registerCommand } from '../api.js';
+import { api, on, registerItemActions, registerSettingsRow, registerCommand } from '../api.js';
 import { toast } from '../ui.js';
 import { newItem, estimateH, itemText, uid } from '../model.js';
 import { sanitizeHTML, htmlToText } from '../rich.js';
@@ -217,7 +217,9 @@ function actionsFor(items, info) {
   return [{ heading: 'AI' }, ...entries];
 }
 
-// ---------- settings dialog ----------
+// ---------- settings page ----------
+// A full page over the board area (topbar and view); the sidebar stays.
+// Opening a board, or Back / Escape, closes it.
 
 let dialog = null;
 
@@ -227,6 +229,8 @@ function closeDialog() {
   dialog.off();
   dialog.el.remove();
   dialog = null;
+  const v = document.getElementById('view');
+  if (v) v.removeAttribute('inert');
 }
 
 const money = (v) => (v < 0.01 && v > 0 ? `$${v.toFixed(4)}` : `$${(v || 0).toFixed(2)}`);
@@ -266,19 +270,38 @@ async function openDialog() {
   if (dialog) return;
   await refresh();
   if (!state) { toast('AI settings are unavailable.'); return; }
+  const main = document.getElementById('main');
+  if (!main) return;
   const body = h('div', { class: 'ai-body' });
-  const el = h('div', { class: 'ai-overlay' },
-    h('div', { class: 'ai-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'AI settings' },
-      h('div', { class: 'ai-head' },
-        h('div', { class: 'ai-title' }, icon('sparkles', 18), h('span', {}, 'AI')),
-        h('button', { class: 'ibtn', title: 'Close', 'aria-label': 'Close', onclick: closeDialog }, icon('x', 16))),
-      body));
-  el.addEventListener('pointerdown', (e) => { if (e.target === el) closeDialog(); });
-  const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeDialog(); } };
+  const b = api.board();
+  const el = h('section', { class: 'ai-page', 'aria-label': 'AI settings' },
+    h('header', { class: 'ai-page-bar' },
+      h('button', { class: 'ai-back', onclick: closeDialog, title: 'Back (Esc)' }, icon('arrow-left', 16),
+        h('span', {}, b ? `Back to ${b.title || 'Untitled'}` : 'Back'))),
+    h('div', { class: 'ai-scroll' },
+      h('div', { class: 'ai-col' },
+        h('div', { class: 'ai-page-head' },
+          h('div', { class: 'ai-page-icon' }, icon('sparkles', 22)),
+          h('div', {},
+            h('h1', { class: 'ai-page-title' }, 'AI'),
+            h('p', { class: 'ai-page-sub' }, 'Format notes, turn them into checklists, bullet points or tables, read images and transcribe voice notes, with your own Anthropic or OpenAI key.'))),
+        body)));
+  const key = (e) => {
+    if (e.key !== 'Escape' || e.target.closest('select, input')) return;
+    if (document.querySelector('.menu, .popover')) return;
+    e.stopPropagation();
+    closeDialog();
+  };
   document.addEventListener('keydown', key, true);
   const unsub = window.cn.on('x:ai:usage', (u) => { if (state) state.usage = u; if (dialog) renderUsage(); });
-  document.body.append(el);
-  dialog = { el, key, off: () => { if (typeof unsub === 'function') unsub(); } };
+  const unOpen = on('board:opened', () => closeDialog());
+  // Clicking the open board in the sidebar doesn't reopen it, so close on any board click too.
+  const side = (e) => { if (e.target.closest('#board-list [data-id], #board-list .board-item, #new-board')) closeDialog(); };
+  document.addEventListener('click', side, true);
+  main.append(el);
+  const v = document.getElementById('view');
+  if (v) v.setAttribute('inert', '');
+  dialog = { el, key, off: () => { if (typeof unsub === 'function') unsub(); unOpen(); document.removeEventListener('click', side, true); } };
 
   let models = { anthropic: null, openai: null };
   let transcribeModels = [];
@@ -307,7 +330,7 @@ async function openDialog() {
       if (await save({ limit: v })) renderUsage();
     };
     limitInput.addEventListener('change', () => setLimit(limitInput.value));
-    usageBox.replaceChildren(
+    usageBox.replaceChildren(...[
       h('div', { class: 'ai-usage-top' },
         h('div', {}, h('span', { class: 'ai-big' }, money(u.cost)), h('span', { class: 'ai-of' }, ` of ${money(u.limit)} this month`)),
         h('div', { class: 'ai-hint' }, `${u.calls} request${u.calls === 1 ? '' : 's'} · ${tokens(u.in)} in · ${tokens(u.out)} out`)),
@@ -329,7 +352,7 @@ async function openDialog() {
             const r = await window.cn.invoke('x:ai:resetUsage');
             if (r && r.ok) { state = r; renderUsage(); }
           },
-        }, 'Reset this month')));
+        }, 'Reset this month'))].filter(Boolean));
   }
 
   function keyBlock(provider) {
@@ -440,7 +463,13 @@ async function openDialog() {
     }
 
     kids.push(h('div', { class: 'ai-section' }, 'Usage'), usageBox);
-    body.replaceChildren(...kids);
+    // Each heading and what follows it becomes one card.
+    const cards = [];
+    for (const k of kids.filter(Boolean)) {
+      if (k.classList && k.classList.contains('ai-section')) cards.push(h('div', { class: 'ai-card' }, k));
+      else if (cards.length) cards[cards.length - 1].append(k);
+    }
+    body.replaceChildren(...cards);
     renderUsage();
   }
 
