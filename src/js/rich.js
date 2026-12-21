@@ -1108,8 +1108,8 @@ function refreshBar() {
   bar.style.top = `${Math.round(y)}px`;
 }
 
-let barRaf = 0;
-const refreshSoon = () => { cancelAnimationFrame(barRaf); barRaf = requestAnimationFrame(refreshBar); };
+let barTimer = 0;
+const refreshSoon = () => { clearTimeout(barTimer); barTimer = setTimeout(refreshBar, 0); };
 document.addEventListener('selectionchange', refreshSoon);
 window.addEventListener('scroll', refreshSoon, true);
 window.addEventListener('resize', refreshSoon);

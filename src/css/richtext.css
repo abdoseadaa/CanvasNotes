@@ -24,8 +24,7 @@
 }
 
 .rt {
-  position: relative; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text;
-  -webkit-user-modify: read-write; user-select: text;
+  position: relative; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; user-select: text;
 }
 .rt:focus { outline: none; }
 .rt.is-empty::before {
