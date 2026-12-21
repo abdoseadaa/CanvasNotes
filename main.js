@@ -230,7 +230,7 @@ const featureCtx = {
   get paths() { return { LIB, BOARDS, MEDIA, SRC, ROOT: __dirname }; },
   getWindow: () => win,
   send: (channel, ...args) => { if (win && !win.isDestroyed()) win.webContents.send(channel, ...args); },
-  showWindow: () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); },
+  showWindow: () => { if (!win) { createWindow(); return; } if (win.isMinimized()) win.restore(); win.show(); win.focus(); },
   isQuitting: () => quitting,
   setQuitting: (v) => { quitting = v; },
   readJson,
@@ -240,6 +240,7 @@ const featureCtx = {
   // Hooks other features can set:
   onWindowCreated: [], // fns(win)
   onBeforeQuit: [], // fns()
+  closeToTray: null, // fn(win) => true to hide the window instead of closing it
 };
 
 function loadMainFeatures() {
@@ -302,6 +303,8 @@ function createWindow() {
   win.on('close', (e) => {
     if (quitting) return;
     e.preventDefault();
+    // A feature (the tray) may hide the window instead; it saves on its own.
+    if (featureCtx.closeToTray && featureCtx.closeToTray(win)) return;
     win.webContents.send('app:flush');
     setTimeout(() => { quitting = true; if (win && !win.isDestroyed()) win.close(); }, 2500);
   });
@@ -336,9 +339,7 @@ function setupSession() {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
-    if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
-  });
+  app.on('second-instance', () => featureCtx.showWindow());
 
   app.whenReady().then(() => {
     app.setAppUserModelId('com.canvasnotes.app');

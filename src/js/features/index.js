@@ -3,6 +3,10 @@
 // Add one import and one entry per feature; keep the list in this order.
 
 const features = [
+  import('./sidebar.js'),
+  import('./boardlook.js'),
+  import('./trash.js'),
+  import('./quicknote.js'),
   import('./updater.js'),
   import('./search.js'),
   import('./export.js'),

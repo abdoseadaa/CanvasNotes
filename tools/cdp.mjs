@@ -11,7 +11,10 @@ import fs from 'node:fs';
 
 const [port, cmd, ...args] = process.argv.slice(2);
 const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-const page = list.find((t) => t.type === 'page' && t.url.startsWith('app://'));
+// CDP_PAGE=quick.html picks another window (e.g. the quick note); default is the main page.
+const want = process.env.CDP_PAGE || 'index.html';
+const pages = list.filter((t) => t.type === 'page' && t.url.startsWith('app://'));
+const page = pages.find((t) => t.url.includes(want)) || (process.env.CDP_PAGE ? null : pages[0]);
 if (!page) { console.error('no page', list.map((t) => t.url)); process.exit(1); }
 const ws = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((r) => ws.addEventListener('open', r));

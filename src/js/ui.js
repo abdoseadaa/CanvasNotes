@@ -5,9 +5,16 @@ import { parseVideo } from './model.js';
 // ---------- toasts ----------
 
 let toastBox = null;
-export function toast(msg, ms = 4200) {
+/** action (optional): { label, onClick } shows a button, e.g. Undo. */
+export function toast(msg, ms = 4200, action = null) {
   if (!toastBox) { toastBox = h('div', { class: 'toasts', role: 'status' }); document.body.append(toastBox); }
-  const t = h('div', { class: 'toast' }, msg);
+  const t = h('div', { class: `toast${action ? ' has-action' : ''}` }, action ? h('span', {}, msg) : msg);
+  if (action) {
+    t.append(h('button', {
+      class: 'toast-btn',
+      onclick: () => { t.remove(); try { action.onClick(); } catch (err) { console.error(err); } },
+    }, action.label));
+  }
   toastBox.append(t);
   setTimeout(() => t.remove(), ms);
 }

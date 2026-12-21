@@ -28,6 +28,8 @@ export const api = {
   setMode: (_mode) => {},
   /** Re-draw the sidebar (after changing library metadata). */
   refreshSidebar: () => {},
+  /** Move a board to the trash (the toast offers Undo). */
+  deleteBoard: async (_id) => {},
   /** Save library metadata (boards list, settings). */
   saveLibrary: async () => {},
   /** Insert items into the current view at the usual place. */
@@ -63,8 +65,9 @@ export function settings() {
 
 // Simple event bus for cross-feature notifications.
 // Events used so far: 'board:opened' (board), 'board:changed' (board),
-// 'library:changed' (library), 'view:rendered' ({ mode, board })
-// 'tag:clicked' (tag, lower-cased without '#'; from rich.js)
+// 'library:changed' (library), 'view:rendered' ({ mode, board }),
+// 'tag:clicked' (tag, lower-cased without '#'; from rich.js),
+// 'board:trashed' ({ id, meta, wasOpen })
 const bus = new Map();
 export function on(event, fn) {
   if (!bus.has(event)) bus.set(event, new Set());

@@ -18,10 +18,16 @@ const TEXT_STYLES = [
   { key: 'quote', label: 'Quote', icon: 'quote' },
 ];
 
+/** Feature hooks shown above the rows (e.g. a cover): fn({ board, ctx, scroller }) => element or null. */
+export const tidyTopHooks = [];
+
 export function renderTidy(container, board, ctx) {
   const scroller = h('div', { class: 'tidy-scroll' });
   const col = h('div', { class: 'tidy' });
   const tail = h('div', { class: 'tidy-tail', title: 'Click to add a line', onclick: onTail });
+  for (const fn of tidyTopHooks) {
+    try { const el = fn({ board, ctx, scroller }); if (el) scroller.append(el); } catch (err) { console.error(err); }
+  }
   scroller.append(col);
   container.append(scroller);
 

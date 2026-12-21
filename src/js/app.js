@@ -5,10 +5,11 @@ import { initStore, scheduleSave, flush, saveLibrary } from './store.js';
 import { renderTidy } from './tidy.js';
 import { renderSpace } from './space.js';
 import { importFile } from './media.js';
-import { openMenu, toast, closeMenu } from './ui.js';
+import { toast, closeMenu } from './ui.js';
 import { createHistory } from './history.js';
 import { api, emit, registerCommand } from './api.js';
 import { loadFeatures } from './features/index.js';
+import { renderSidebar, sidebarOrder } from './features/sidebar.js';
 
 const S = { lib: null, board: null, view: null, history: null };
 const $ = (sel) => document.querySelector(sel);
@@ -84,8 +85,7 @@ function setupChrome() {
     S.board.title = titleInput.value;
     const meta = S.lib.boards.find((m) => m.id === S.board.id);
     if (meta) meta.title = S.board.title;
-    const el = listEl.querySelector(`[data-id="${S.board.id}"] .side-title`);
-    if (el) el.textContent = S.board.title || 'Untitled';
+    listEl.querySelectorAll(`[data-id="${S.board.id}"] .side-title`).forEach((el) => { el.textContent = S.board.title || 'Untitled'; });
     document.title = `${S.board.title || 'Untitled'} · CanvasNotes`;
     boardChanged();
   });
@@ -110,43 +110,6 @@ function updateHistoryButtons() {
   undoBtn.disabled = false;
   undoBtn.classList.toggle('dim', !S.history.canUndo());
   redoBtn.classList.toggle('dim', !S.history.canRedo());
-}
-
-function renderSidebar() {
-  listEl.replaceChildren(...S.lib.boards.map((b) => h('div', {
-    class: `side-item${S.board && S.board.id === b.id ? ' active' : ''}`,
-    role: 'button',
-    tabindex: '0',
-    'data-id': b.id,
-    title: b.title || 'Untitled',
-    onclick: () => openBoard(b.id),
-    onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openBoard(b.id); } },
-    oncontextmenu: (e) => { e.preventDefault(); boardMenu(b, { x: e.clientX, y: e.clientY }); },
-  },
-  icon('file-text', 16),
-  h('span', { class: 'side-title' }, b.title || 'Untitled'),
-  h('button', {
-    class: 'ibtn side-more', 'aria-label': 'Board options', title: 'Options',
-    onclick: (e) => {
-      e.stopPropagation();
-      const r = e.currentTarget.getBoundingClientRect();
-      boardMenu(b, { x: r.left, y: r.bottom + 4, flipY: r.top });
-    },
-  }, icon('ellipsis', 16)))));
-}
-
-function boardMenu(b, at) {
-  openMenu(at, [
-    {
-      label: 'Rename', icon: 'pencil',
-      onClick: async () => {
-        if (!S.board || S.board.id !== b.id) await openBoard(b.id);
-        titleInput.focus();
-        titleInput.select();
-      },
-    },
-    { label: 'Delete board', icon: 'trash-2', danger: true, onClick: () => deleteBoard(b.id) },
-  ]);
 }
 
 // ---------- boards ----------
@@ -239,25 +202,34 @@ async function createBoard(opts = {}) {
   return b;
 }
 
+/** Moves a board to the trash (main/features/trash.js); the trash feature offers Undo. */
 async function deleteBoard(id) {
-  const meta = S.lib.boards.find((m) => m.id === id);
-  if (!meta) return;
-  const ok = window.confirm(`Delete "${meta.title || 'Untitled'}"?\n\nIts images and voice notes are deleted too. This can't be undone.`);
-  if (!ok) return;
+  const i = S.lib.boards.findIndex((m) => m.id === id);
+  if (i < 0) return;
+  const meta = S.lib.boards[i];
   await flush();
-  const wasOpen = S.board && S.board.id === id;
-  await window.cn.deleteBoard(id);
-  S.lib.boards = S.lib.boards.filter((m) => m.id !== id);
+  const wasOpen = !!S.board && S.board.id === id;
+  // Drop it from the library first so no pending save rewrites the file.
+  S.lib.boards.splice(i, 1);
+  let ok = false;
+  try { ok = await window.cn.invoke('x:trash:move', id, meta); } catch (err) { console.error(err); }
+  if (!ok) {
+    S.lib.boards.splice(i, 0, meta);
+    renderSidebar();
+    toast('That board couldn\'t be moved to the trash.');
+    return;
+  }
   await saveLibrary();
   if (wasOpen) {
     if (S.view) S.view.destroy();
     S.view = null;
     S.board = null;
-    if (S.lib.boards.length) await openBoard(S.lib.boards[0].id);
+    const next = sidebarOrder()[0];
+    if (next) await openBoard(next);
     else await createBoard();
   }
   renderSidebar();
-  toast('Board deleted');
+  emit('board:trashed', { id, meta, wasOpen });
 }
 
 // ---------- undo / redo ----------
@@ -395,6 +367,7 @@ function setupApi() {
     loadBoard: async (id) => (S.board && S.board.id === id ? S.board : window.cn.loadBoard(id)),
     setMode,
     refreshSidebar: () => renderSidebar(),
+    deleteBoard,
     saveLibrary: () => saveLibrary(),
     insertItems: (items, at) => { if (S.view) S.view.insertItems(items, at); },
     undo,
