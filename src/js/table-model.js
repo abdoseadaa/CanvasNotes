@@ -119,10 +119,14 @@ export function tableReader(it) {
   return calcTable(it).text;
 }
 
-/** Cells as tab-separated lines, for search and export. */
+/** Cells as tab-separated lines, for search and copying. */
 export function tableText(it) {
   const cols = it.cols || [];
-  const read = tableReader(it);
+  const calc = calcTable(it);
+  const read = (r, c) => {
+    const err = calc.isFormula(r, c) && calc.value(r, c).err;
+    return err ? `error (${err.code.slice(1)})` : calc.text(r, c); // "#REF" would count as a tag
+  };
   return (it.rows || [])
     .map((r) => cols.map((c) => read(r, c).replace(/[\t\n]+/g, ' ')).join('\t'))
     .filter((line) => line.trim())

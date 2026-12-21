@@ -110,6 +110,11 @@ test('sort by result keeps references', () => {
   sortRows(it, it.cols[0].id, 1); // Desk, Lamp, Pen
   assert.equal(it.rows[1].cells[d], '=SUM(B3:B4)');
 });
+test('errors in text are not tags', () => {
+  const it = base();
+  it.rows[1].cells[it.cols[3].id] = '=1/0';
+  assert.match(tableText(it), /\terror \(DIV\/0\)\n/);
+});
 test('ranges', () => {
   const p = (a, b) => positions([...a], [...b]);
   assert.equal(remapFormula('=SUM(A1:A3)', p('abcd', 'adbc'), null), '=SUM(A1, A3:A4)');

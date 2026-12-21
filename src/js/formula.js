@@ -314,6 +314,8 @@ function usesRow(n) {
 
 // ---------- evaluating ----------
 
+const MAX_CIRCLE = 200;
+const TOO_COMPLEX = { code: '#ERROR', msg: 'This formula is too complex.' };
 const CYCLE = 'This formula depends on its own cell.';
 const isNum = (x) => typeof x.v === 'number';
 const compareText = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
@@ -514,16 +516,15 @@ export function evaluateGrid(g) {
     let x;
     if (!isFx(r, c)) x = literalValue(g.raw(r, c));
     else {
-      if (busy.has(k)) fail('#CYCLE', CYCLE);
+      // Cells are worked out in order (see deps), so only a circle gets here with many cells waiting.
+      if (busy.has(k) || busy.size > MAX_CIRCLE) fail('#CYCLE', CYCLE);
       busy.add(k);
       try {
         const y = ev(parseCached(g.raw(r, c)), r);
         // A plain =A1 or =[Name] copies the cell as it is.
         x = { v: y.v, f: y.f, s: typeof y.v === 'boolean' ? undefined : y.s };
       } catch (e) {
-        // The stack only gets deep in a long circle: other chains are worked out in order (see deps).
-        const err = e instanceof FormulaError ? e : busy.size > 1 ? new FormulaError('#CYCLE', CYCLE) : new FormulaError('#ERROR', 'This formula is too complex.');
-        x = { err: { code: err.code, msg: err.message, from: !!err.from } };
+        x = { err: e instanceof FormulaError ? { code: e.code, msg: e.message, from: !!e.from } : TOO_COMPLEX };
       } finally { busy.delete(k); }
     }
     cache.set(k, x);
@@ -554,7 +555,11 @@ export function evaluateGrid(g) {
         const [i, j] = stack[stack.length - 1];
         const k = key(i, j);
         if (cache.has(k)) { stack.pop(); continue; }
-        if (seen.has(k)) { value(i, j); stack.pop(); continue; }
+        if (seen.has(k)) {
+          try { value(i, j); } catch { busy.clear(); cache.set(k, { err: TOO_COMPLEX }); }
+          stack.pop();
+          continue;
+        }
         seen.add(k);
         const next = [];
         try { deps(parseCached(g.raw(i, j)), i, false, next); } catch { /* value() reports it */ }

@@ -269,7 +269,7 @@ export function tableWidget(it, c) {
       icon('list-filter', 13), `Filtered: ${bodyRows().length} of ${total} rows`, icon('x', 13));
     bar.replaceChildren(clear, ...list.map((f) => {
       const col = it.cols.find((x) => x.id === f.col);
-      const b = h('button', { class: 'tbl-chip', title: 'Edit filter' }, `${colName(col)} ${FILTERS[f.op][0]}${FILTERS[f.op][1] ? ` ${f.value.trim() || '…'}` : ''}`);
+      const b = h('button', { class: 'tbl-chip', title: 'Edit filter' }, `${colName(col).replace(/^column /, 'Column ')} ${FILTERS[f.op][0]}${FILTERS[f.op][1] ? ` ${f.value.trim() || '…'}` : ''}`);
       b.addEventListener('click', () => editFilter(col, b.getBoundingClientRect()));
       return b;
     }));
