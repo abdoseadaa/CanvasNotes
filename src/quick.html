@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>Quick note</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="css/quick.css">
+</head>
+<body class="quick">
+  <form id="quick" autocomplete="off">
+    <div class="q-head">
+      <span class="q-title">Quick note</span>
+      <label class="q-to">
+        <span>Send to</span>
+        <select id="q-board" aria-label="Send to board"></select>
+      </label>
+    </div>
+    <textarea id="q-text" placeholder="Write a note…" spellcheck="true" aria-label="Note"></textarea>
+    <div class="q-foot">
+      <span id="q-msg" role="status"></span>
+      <span class="q-hint">Enter to save · Shift+Enter for a new line · Esc to close</span>
+      <button type="submit" class="btn primary q-save" id="q-save">Save</button>
+    </div>
+  </form>
+  <script type="module" src="js/quick.js"></script>
+</body>
+</html>

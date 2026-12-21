@@ -1,0 +1,29 @@
+/* The quick-note window. */
+body.quick { background: var(--card); overflow: hidden; }
+#quick {
+  position: fixed; inset: 0; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px 12px;
+  border: 1px solid var(--border-2); background: var(--card);
+  -webkit-app-region: drag;
+}
+#quick textarea, #quick select, #quick button, .q-to { -webkit-app-region: no-drag; }
+.q-head { display: flex; align-items: center; gap: 10px; }
+.q-title { font-weight: 600; font-size: 13.5px; flex: 1; }
+.q-to { display: flex; align-items: center; gap: 6px; color: var(--text-3); font-size: 12.5px; }
+.q-to select {
+  max-width: 230px; height: 28px; border-radius: 7px; border: 1px solid var(--border-2);
+  background: var(--bg); color: var(--text); padding: 0 6px; font: inherit; font-size: 12.5px; outline: none;
+}
+.q-to select:focus { border-color: var(--accent); }
+#q-text {
+  flex: 1; min-height: 0; resize: none; border: 1px solid var(--border-2); border-radius: 9px; outline: none;
+  background: var(--bg); padding: 9px 11px; font-size: 14.5px; line-height: 1.5; color: var(--text);
+}
+#q-text:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+#q-text::placeholder { color: var(--text-3); }
+.q-foot { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+#q-msg { font-size: 12.5px; color: var(--text-2); white-space: nowrap; }
+#q-msg.error { color: var(--danger); }
+#q-msg:empty { display: none; }
+.q-hint { flex: 1; font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+.q-save { height: 30px; padding: 0 14px; }
+.q-save:disabled { opacity: 0.6; }

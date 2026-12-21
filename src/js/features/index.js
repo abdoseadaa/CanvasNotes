@@ -4,6 +4,10 @@
 
 const features = [
   // e.g. import('./search.js'),
+  import('./sidebar.js'),
+  import('./boardlook.js'),
+  import('./trash.js'),
+  import('./quicknote.js'),
 ];
 
 export async function loadFeatures() {
