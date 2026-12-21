@@ -11,7 +11,7 @@ export const PEN_COLORS = ['ink', 'red', 'blue', 'green', 'orange'];
 export const PEN_SIZES = [2, 4, 8];
 
 /** The pen used by both the Space draw tool and Tidy drawing pads. */
-export const pen = { color: 'ink', size: 4 };
+export const pen = { color: 'ink', size: 4, tool: 'pen' }; // tool: 'pen' | 'highlighter' | 'eraser'
 export const penVar = (c) => `var(--pen-${PEN_COLORS.includes(c) ? c : 'ink'})`;
 
 export const DEFAULT_W = {

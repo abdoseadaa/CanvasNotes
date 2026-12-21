@@ -1,0 +1,94 @@
+/* Space interaction: selection, snapping guides, card colors and locks,
+   minimap and pen tools. Card tints also show in Tidy. */
+
+/* ---------- card colors (shared by both views) ---------- */
+
+.tint-yellow { --tint: var(--st-yellow); --tint-d: var(--st-yellow-d); }
+.tint-pink { --tint: var(--st-pink); --tint-d: var(--st-pink-d); }
+.tint-blue { --tint: var(--st-blue); --tint-d: var(--st-blue-d); }
+.tint-green { --tint: var(--st-green); --tint-d: var(--st-green-d); }
+.tint-purple { --tint: var(--st-purple); --tint-d: var(--st-purple-d); }
+.card.tint, .drawing.tint, .txwrap.tint { background: var(--tint); }
+.card.tint { border-color: color-mix(in srgb, var(--tint-d) 45%, transparent); }
+.txwrap.tint { border-radius: 8px; padding: 2px 10px; }
+.sitem .txwrap.tint { padding: 6px 12px; border-radius: 10px; }
+.drawing.tint { border-radius: 10px; }
+.pad.tint { border-color: color-mix(in srgb, var(--tint-d) 45%, transparent); }
+
+/* ---------- lock ---------- */
+
+.s-lock {
+  position: absolute; right: -9px; top: -9px; width: 20px; height: 20px; border-radius: 50%; z-index: 2;
+  display: none; align-items: center; justify-content: center;
+  background: var(--card); border: 1px solid var(--border-2); color: var(--text-2); box-shadow: var(--shadow);
+}
+.s-lock:hover { color: var(--accent); border-color: var(--accent); }
+.sitem.locked .s-lock { display: flex; }
+.sitem.locked .s-resize, .sitem.locked .s-grip { display: none; }
+.sitem.locked.t-image, .sitem.locked.t-drawing, .sitem.locked.t-divider { cursor: default; }
+.space.multi .sitem.selected:not(:hover) .s-grip, .space.multi .sitem.selected:not(:hover) .s-resize { opacity: 0; }
+
+/* ---------- selection toolbar ---------- */
+
+/* The color row opens above the buttons, so the buttons stay put. */
+.selbar {
+  position: absolute; left: 0; top: 0; z-index: 6; display: none; flex-direction: column-reverse; padding: 2px;
+  background: var(--popover); border: 1px solid var(--border-2); border-radius: 9px; box-shadow: var(--shadow);
+}
+.selbar.show { display: flex; }
+.selbar-row { display: flex; gap: 1px; justify-content: flex-end; }
+.selbar-extra { display: flex; gap: 1px; align-items: center; }
+.selbar .ibtn.on { color: var(--accent); background: var(--accent-bg); }
+.selbar .ibtn.dim { opacity: 0.35; }
+.selbar-colors { display: none; gap: 7px; padding: 5px 7px 7px; margin-bottom: 2px; border-bottom: 1px solid var(--border); }
+.selbar.colors-open .selbar-colors { display: flex; }
+.selbar.colors-open .sel-color { color: var(--accent); background: var(--accent-bg); }
+.sw { width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid rgba(0, 0, 0, 0.1); flex-shrink: 0; position: relative; }
+.sw:hover { transform: scale(1.1); }
+.sw.on { box-shadow: 0 0 0 2px var(--popover), 0 0 0 4px var(--accent); }
+.sw-none { background: var(--card); border-color: var(--border-strong); overflow: hidden; }
+.sw-none::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1.5px; background: var(--danger); transform: rotate(45deg); }
+
+/* ---------- box select and guides ---------- */
+
+.marquee {
+  position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none;
+  border: 1px solid var(--accent); background: var(--accent-bg); border-radius: 3px;
+}
+.guides { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+.guide { position: absolute; background: var(--accent); }
+.guide.g-x { width: 1px; }
+.guide.g-y { height: 1px; }
+
+/* ---------- minimap ---------- */
+
+.minimap {
+  position: absolute; right: 14px; bottom: 58px; width: 188px; height: 124px; z-index: 5; cursor: pointer;
+  background: var(--card); border: 1px solid var(--border-2); border-radius: 10px; box-shadow: var(--shadow); overflow: hidden;
+}
+.minimap.dragging { cursor: grabbing; }
+.mm-svg { display: block; width: 100%; height: 100%; touch-action: none; }
+.mm-card { fill: var(--border-strong); }
+.mm-card.t-sticky { fill: var(--st-yellow-d); }
+.mm-card.c-yellow { fill: var(--st-yellow-d); }
+.mm-card.c-pink { fill: var(--st-pink-d); }
+.mm-card.c-blue { fill: var(--st-blue-d); }
+.mm-card.c-green { fill: var(--st-green-d); }
+.mm-card.c-purple { fill: var(--st-purple-d); }
+.mm-view { fill: var(--accent-bg); stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.zoombar .mm-toggle.on { color: var(--accent); }
+
+/* ---------- pen tools ---------- */
+
+.pen-tool { width: 28px; height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: var(--text-2); flex-shrink: 0; }
+.pen-tool:hover { background: var(--hover); color: var(--text); }
+.pen-tool.on { background: var(--accent-bg); color: var(--accent); }
+.pad-tools { gap: 4px; }
+.pad-tools .pen-dot { margin: 0 1px; }
+.pad-sep { width: 1px; height: 18px; background: var(--border-2); margin: 0 3px; }
+.eraser-ring {
+  position: absolute; left: 0; top: 0; z-index: 4; display: none; pointer-events: none; border-radius: 50%;
+  border: 1.5px solid var(--text-2); background: var(--hover);
+}
+.space.tool-draw.pen-eraser:hover .eraser-ring { display: block; }
+.blk .txwrap.tint { margin: 0 -10px; }

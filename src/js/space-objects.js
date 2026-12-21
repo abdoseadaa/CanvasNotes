@@ -263,12 +263,13 @@ export function spaceObjects(s) {
     const it = byId(f.dataset.id);
     if (!it) return;
     if (it.type === 'arrow') { f.dataset.soDone = '1'; content(f).append(arrowBar(it, f)); }
-    else if (it.type === 'shape') { f.dataset.soDone = '1'; f.querySelector('.s-bar').prepend(...shapeTools(it, f), h('div', { class: 'so-bar-sep' })); }
+    // Shape and frame buttons are shown in the Space selection toolbar (see space.js, cnSelTools).
+    else if (it.type === 'shape') { f.dataset.soDone = '1'; f.cnSelTools = [...shapeTools(it, f), h('div', { class: 'so-bar-sep' })]; }
     else if (it.type === 'frame') {
       f.dataset.soDone = '1';
-      f.querySelector('.s-bar').prepend(h('button', {
+      f.cnSelTools = [h('button', {
         class: 'ibtn', title: 'Rename', 'aria-label': 'Rename frame', onclick: () => content(f).cnFocus(),
-      }, icon('pencil', 16)));
+      }, icon('pencil', 16)), h('div', { class: 'so-bar-sep' })];
     }
   }
 

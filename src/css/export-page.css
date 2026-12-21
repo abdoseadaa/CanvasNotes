@@ -14,7 +14,8 @@ body.xp-png { position: relative; }
 .xp-view .space > :not(.world) { display: none !important; }
 .xp-view .sitem::before { display: none; }
 .xp-view .space .tx::placeholder, .xp-view .space input::placeholder { color: transparent; }
-.xp-view .sticky-colors, .xp-view .cl-add, .xp-view .s-grip, .xp-view .s-bar, .xp-view .s-resize { display: none !important; }
+.xp-view .sticky-colors, .xp-view .cl-add, .xp-view .s-grip, .xp-view .s-bar, .xp-view .s-resize,
+.xp-view .selbar, .xp-view .minimap, .xp-view .guides, .xp-view .eraser-ring, .xp-view .s-lock { display: none !important; }
 
 /* ---------- PDF ---------- */
 
