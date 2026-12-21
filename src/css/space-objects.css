@@ -1,0 +1,128 @@
+/* Shapes, frames and arrows (objects.js, space-objects.js). */
+
+:root, :root[data-theme="light"] {
+  --so-line-ink: #1f1f1e; --so-line-gray: #9b9a96; --so-line-red: #e03e3e; --so-line-orange: #e8890c;
+  --so-line-yellow: #d4a106; --so-line-green: #2f9e44; --so-line-blue: #2f6fde; --so-line-purple: #8058d6;
+  --so-fill-white: #ffffff; --so-fill-gray: #f0f0ee; --so-fill-red: #fde4e1; --so-fill-orange: #fdebd5;
+  --so-fill-yellow: var(--st-yellow); --so-fill-green: var(--st-green); --so-fill-blue: var(--st-blue); --so-fill-purple: var(--st-purple);
+  --so-frame-bg: rgba(0, 0, 0, 0.022);
+}
+:root[data-theme="dark"] {
+  --so-line-ink: #e8e8e6; --so-line-gray: #85857f; --so-line-red: #ef6b62; --so-line-orange: #f0a33c;
+  --so-line-yellow: #e2c044; --so-line-green: #5cbf6c; --so-line-blue: #5b93f0; --so-line-purple: #a68cf0;
+  --so-fill-white: #262626; --so-fill-gray: #2f2f2e; --so-fill-red: #3e2422; --so-fill-orange: #3c2d1a;
+  --so-fill-yellow: var(--st-yellow); --so-fill-green: var(--st-green); --so-fill-blue: var(--st-blue); --so-fill-purple: var(--st-purple);
+  --so-frame-bg: rgba(255, 255, 255, 0.025);
+}
+
+/* ---------- tools ---------- */
+
+.space.tool-shape, .space.tool-frame, .space.tool-arrow,
+.space.tool-shape .sitem, .space.tool-frame .sitem, .space.tool-arrow .sitem,
+.space.tool-shape .sitem *, .space.tool-frame .sitem *, .space.tool-arrow .sitem * { cursor: crosshair; }
+.space.tool-arrow .sitem:not(.t-arrow):hover::before, .sitem.so-target::before { border-color: var(--accent); }
+
+.so-shapebar {
+  position: absolute; z-index: 5; display: none; flex-direction: row; gap: 2px; padding: 5px;
+  background: var(--card); border: 1px solid var(--border-2); border-radius: 12px; box-shadow: var(--shadow);
+}
+.space.tool-shape .so-shapebar { display: flex; }
+.so-icon { display: block; flex-shrink: 0; }
+
+.so-ghost { position: absolute; border: 1.5px dashed var(--accent); background: var(--accent-bg); pointer-events: none; border-radius: 4px; }
+.so-ghost.g-frame { border-radius: 10px; }
+
+/* Colour buttons and the palette they open */
+.so-sw { display: block; width: 15px; height: 15px; border-radius: 50%; border: 1.5px solid var(--border-strong); }
+.so-sw.line { border-color: transparent; }
+.so-sw.ring { background: transparent; border-width: 3px; }
+.so-sw.none { background: linear-gradient(135deg, transparent 44%, var(--danger) 44%, var(--danger) 56%, transparent 56%) !important; border-color: var(--border-strong) !important; border-width: 1.5px !important; }
+.so-pal { width: auto; padding: 6px; display: flex; gap: 2px; border-radius: 10px; }
+.so-pal-btn { width: 28px; height: 28px; border-radius: 7px; display: flex; align-items: center; justify-content: center; }
+.so-pal-btn:hover { background: var(--hover); }
+.so-pal-btn.on { background: var(--accent-bg); }
+.so-pal-btn .so-sw { width: 17px; height: 17px; }
+.so-bar-sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--border-2); }
+
+/* ---------- shapes ---------- */
+
+.so-shape { position: relative; display: flex; align-items: center; justify-content: center; min-height: 100px; }
+.so-shape-svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.so-outline { stroke-width: 2; }
+.so-shape-text { position: relative; width: 100%; padding: 8px 12px; }
+.so-shape.k-ellipse .so-shape-text { padding: 8px 16%; }
+.so-shape.k-diamond .so-shape-text { padding: 8px 24%; }
+.so-shape.k-triangle .so-shape-text { padding: 30% 26% 6px; }
+.so-tx { text-align: center; font-size: 14.5px; line-height: 1.45; }
+.sitem.t-shape { cursor: grab; }
+.sitem.t-shape .so-tx:focus { cursor: text; }
+
+/* ---------- frames ---------- */
+
+/* Frames sit behind everything else and let clicks through to the canvas. */
+.sitem.t-frame { z-index: -1 !important; pointer-events: none; }
+.sitem.t-frame > .s-bar, .sitem.t-frame > .s-resize { pointer-events: auto; }
+.sitem.t-frame.selected > .s-bar { pointer-events: auto; }
+.sitem.t-frame > .s-bar { top: -46px; }
+.sitem.t-frame > .s-grip { display: none; }
+.sitem.t-frame::before { inset: -3px; }
+.so-frame { position: relative; border: 1.5px solid var(--border-2); border-radius: 10px; background: var(--so-frame-bg); }
+.so-frame-label, .so-frame-input {
+  position: absolute; left: 2px; bottom: calc(100% + 5px); max-width: 100%;
+  font-size: 13px; font-weight: 600; color: var(--text-2); line-height: 20px;
+  pointer-events: auto; cursor: grab; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; border-radius: 5px;
+}
+.so-frame-label:hover { background: var(--hover); color: var(--text); }
+.so-frame-label.empty { color: var(--text-3); font-weight: 500; }
+.so-frame-input { cursor: text; border: 0; outline: none; background: var(--card); box-shadow: 0 0 0 1.5px var(--accent); min-width: 120px; }
+.so-frame-edge { position: absolute; pointer-events: auto; cursor: grab; }
+.so-frame-edge.e-t { left: -5px; right: -5px; top: -5px; height: 9px; }
+.so-frame-edge.e-b { left: -5px; right: -5px; bottom: -5px; height: 9px; }
+.so-frame-edge.e-l { top: -5px; bottom: -5px; left: -5px; width: 9px; }
+.so-frame-edge.e-r { top: -5px; bottom: -5px; right: -5px; width: 9px; }
+.sitem.t-frame.selected .so-frame { border-color: var(--accent); }
+.sitem.t-frame.selected .so-frame-label { color: var(--accent); }
+
+/* ---------- arrows ---------- */
+
+/* Arrows draw above cards, except the selected card, so its toolbar stays clickable. */
+.sitem.t-arrow { z-index: 1000000 !important; pointer-events: none; border-radius: 0; }
+.sitem.selected:not(.t-arrow):not(.t-frame) { z-index: 1000001 !important; }
+.sitem.t-arrow::before, .sitem.t-arrow > .s-grip, .sitem.t-arrow > .s-bar, .sitem.t-arrow > .s-resize { display: none; }
+.so-arrow { position: absolute; inset: 0; }
+.so-arrow-svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.so-hit { stroke: transparent; stroke-width: 14; stroke-linecap: round; pointer-events: stroke; cursor: pointer; }
+.so-hit:hover, .sitem.t-arrow.selected .so-hit { stroke: var(--accent-bg); }
+.so-line { stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.so-heads { stroke-width: 1.5; stroke-linejoin: round; pointer-events: none; }
+.so-live, .so-live * { pointer-events: none !important; }
+.so-label {
+  position: absolute; transform: translate(-50%, -50%); display: none; max-width: 240px; min-width: 8px;
+  padding: 1px 6px; border-radius: 6px; background: var(--bg-canvas); color: var(--text);
+  font-size: 13px; line-height: 1.45; text-align: center; white-space: pre-wrap; overflow-wrap: anywhere;
+  pointer-events: auto; cursor: pointer; outline: none;
+}
+.so-arrow.has-label .so-label, .so-arrow.editing .so-label { display: block; }
+.so-arrow.editing .so-label { cursor: text; box-shadow: 0 0 0 1.5px var(--accent); min-width: 40px; }
+.so-arrow.editing .so-label:empty::before { content: 'Label'; color: var(--text-3); }
+.so-end {
+  position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; display: none;
+  background: var(--card); border: 2px solid var(--accent); pointer-events: auto; cursor: move;
+}
+.sitem.t-arrow.selected .so-end { display: block; }
+.so-abar {
+  position: absolute; transform: translate(-50%, -100%); display: none; gap: 1px; padding: 2px;
+  background: var(--popover); border: 1px solid var(--border-2); border-radius: 8px; box-shadow: var(--shadow);
+  pointer-events: auto; white-space: nowrap; cursor: default;
+}
+.sitem.t-arrow.selected .so-abar { display: flex; }
+.so-abar .ibtn { cursor: pointer; }
+
+/* ---------- Tidy rows ---------- */
+
+.so-row { display: flex; align-items: flex-start; gap: 10px; padding: 2px 0; }
+.so-row .so-icon { margin-top: 6px; }
+.so-row .so-tx { text-align: left; font-size: 15px; line-height: 1.6; }
+.so-section { display: flex; align-items: center; gap: 8px; padding: 14px 0 6px; border-bottom: 1px solid var(--border-2); color: var(--text-3); }
+.so-section-title { flex: 1; min-width: 0; border: 0; outline: none; background: none; font-size: 17px; font-weight: 600; color: var(--text); padding: 2px 0; }
+.so-section-title::placeholder { color: var(--text-3); }

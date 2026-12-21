@@ -52,7 +52,8 @@ export function renderTidy(container, board, ctx) {
     rows.clear();
     col.replaceChildren();
     if (!board.items.length) board.items.push(makeText());
-    for (const it of board.items) col.append(makeRow(it));
+    // Arrows only make sense on the canvas, so they aren't rows.
+    for (const it of board.items) if (it.type !== 'arrow') col.append(makeRow(it));
     col.append(tail);
     autosizeIn(col);
     requestAnimationFrame(() => autosizeIn(col));
@@ -366,13 +367,16 @@ export function renderTidy(container, board, ctx) {
       if (!dragging) { blockMenu(it, grip); return; }
       row.classList.remove('dragging');
       line.remove();
-      const from = idxOf(it.id);
+      // Rows and items can differ (arrows have no row), so place by neighbour.
+      const list = blocks();
+      const from = list.indexOf(row);
       let to = target;
       if (to > from) to -= 1;
       if (to == null || to === from) return;
-      board.items.splice(from, 1);
-      board.items.splice(to, 0, it);
-      const others = blocks().filter((r) => r !== row);
+      const others = list.filter((r) => r !== row);
+      board.items.splice(idxOf(it.id), 1);
+      const at = others[to] ? idxOf(others[to].dataset.id) : board.items.length;
+      board.items.splice(at, 0, it);
       if (others[to]) others[to].before(row); else tail.before(row);
       ctx.change();
     };

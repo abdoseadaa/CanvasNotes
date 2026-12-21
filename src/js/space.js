@@ -8,6 +8,7 @@ import { pickFiles, promptLink, toast, isMenuOpen, openMenu } from './ui.js';
 import { getInserts } from './api.js';
 import { importFile } from './media.js';
 import { recordVoice } from './recorder.js';
+import { spaceObjects, OBJECT_TOOLS } from './space-objects.js';
 
 const TOOLS = [
   { tool: 'select', icon: 'mouse-pointer-2', label: 'Select, move and type', key: 'v' },
@@ -18,6 +19,7 @@ const TOOLS = [
   { tool: 'video', icon: 'clapperboard', label: 'Video link', key: 'l' },
   { tool: 'audio', icon: 'mic', label: 'Voice note', key: 'r' },
   { tool: 'draw', icon: 'pencil', label: 'Draw', key: 'd' },
+  ...OBJECT_TOOLS, // shapes, frames and arrows (space-objects.js)
 ];
 
 const MIN_W = { text: 60, sticky: 120, checklist: 160, image: 60, video: 220, audio: 220, drawing: 40, divider: 60, link: 200, pdf: 200 };
@@ -571,6 +573,11 @@ export function renderSpace(container, board, ctx) {
     if (moved) ctx.change();
   }
 
+  // Shapes, frames and arrows: tools, arrow routing, frame dragging.
+  const objs = spaceObjects({
+    root, world, board, ctx, frames, view, toWorld, select, addItem, removeItem, pickTool, tool: () => tool,
+  });
+
   for (const it of board.items) {
     const f = makeFrame(it);
     world.append(f);
@@ -605,6 +612,7 @@ export function renderSpace(container, board, ctx) {
     },
     destroy() {
       window.removeEventListener('keydown', onKey);
+      objs.destroy();
       clearTimeout(viewTimer);
       ro.disconnect();
       frames.forEach((f) => f.cnDestroy());
