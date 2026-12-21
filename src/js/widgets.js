@@ -10,12 +10,22 @@ import { h, svgEl, autosize, focusTA, iconBtn, fmtTime, clamp, round1 } from './
 import { icon } from './icons.js';
 import { STICKY_COLORS, PEN_COLORS, pen, penVar, uid, strokePath, embedUrl, hostOf, mediaUrl } from './model.js';
 import { toast } from './ui.js';
+import { applyTint } from './tints.js';
+import { strokeEl, paintStroke, newStroke, addPoint, eraseAt, penToolPicker } from './strokes.js';
+
+export { strokeEl };
 
 export const TEXT_PLACEHOLDER = {
   p: "Type '/' for commands", h1: 'Heading 1', h2: 'Heading 2', bullet: 'List item', quote: 'Quote',
 };
 
 export function renderWidget(it, c) {
+  const el = widgetFor(it, c);
+  applyTint(el, it);
+  return el;
+}
+
+function widgetFor(it, c) {
   switch (it.type) {
     case 'text': return textWidget(it, c);
     case 'sticky': return stickyWidget(it, c);
@@ -46,6 +56,7 @@ export function textWidget(it, c) {
     ta);
   wrap.cnTA = ta;
   wrap.cnFocus = (where) => focusTA(ta, where);
+  applyTint(wrap, it);
   return wrap;
 }
 
@@ -280,12 +291,6 @@ function audioWidget(it) {
 
 // ---------- drawing ----------
 
-export function strokeEl(st) {
-  const p = svgEl('path', { d: strokePath(st.pts), fill: 'none', 'stroke-width': st.size || 4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
-  p.style.stroke = penVar(st.color);
-  return p;
-}
-
 export function penPicker(onPick) {
   const dots = PEN_COLORS.map((col) => h('button', {
     class: `pen-dot${pen.color === col ? ' on' : ''}`,
@@ -314,7 +319,7 @@ function drawingWidget(it, c) {
   // Show sketches at the size they were drawn, never stretched past it.
   box.style.maxWidth = `${Math.max(160, it.w)}px`;
   const hint = it.strokes.length ? null : h('div', { class: 'pad-hint' }, 'Draw here');
-  box.append(h('div', { class: 'pad-tools' }, penPicker(), iconBtn('eraser', 'Clear drawing', () => {
+  box.append(h('div', { class: 'pad-tools' }, penToolPicker(), h('span', { class: 'pad-sep' }), penPicker(), iconBtn('trash-2', 'Clear drawing', () => {
     if (!it.strokes.length) return;
     if (window.confirm('Clear this drawing? This can\'t be undone.')) { it.strokes = []; paint(); c.change(); }
   })));
@@ -327,19 +332,36 @@ function drawingWidget(it, c) {
     const r = s.getBoundingClientRect();
     const sx = it.vw / r.width;
     const sy = it.vh / r.height;
-    const st = { color: pen.color, size: pen.size, pts: [] };
+    const local = (ev) => [clamp((ev.clientX - r.left) * sx, 0, it.vw), clamp((ev.clientY - r.top) * sy, 0, it.vh)];
+    let add;
+    if (pen.tool === 'eraser') {
+      // Removes whole strokes it touches.
+      let erased = 0;
+      add = (ev) => {
+        const [x, y] = local(ev);
+        if (eraseAt(it.strokes, x, y, 8 * sx)) { erased++; paint(); }
+      };
+      add(e);
+      const up0 = () => { if (erased) c.change(); };
+      track(add, up0);
+      return;
+    }
+    const st = newStroke(e.pointerType === 'pen');
     it.strokes.push(st);
     const path = strokeEl(st);
     s.append(path);
-    const add = (ev) => {
-      const x = round1(clamp((ev.clientX - r.left) * sx, 0, it.vw));
-      const y = round1(clamp((ev.clientY - r.top) * sy, 0, it.vh));
+    add = (ev) => {
+      const [x, y] = local(ev);
       const l = st.pts[st.pts.length - 1];
       if (l && Math.hypot(x - l[0], y - l[1]) < 1.2) return;
-      st.pts.push([x, y]);
-      path.setAttribute('d', strokePath(st.pts));
+      addPoint(st, x, y, ev);
+      paintStroke(path, st);
     };
     add(e);
+    track(add, () => { if (hint) hint.remove(); c.change(); });
+  });
+
+  function track(add, done) {
     const move = (ev) => {
       const evs = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [];
       (evs.length ? evs : [ev]).forEach(add);
@@ -348,12 +370,11 @@ function drawingWidget(it, c) {
       s.removeEventListener('pointermove', move);
       s.removeEventListener('pointerup', up);
       s.removeEventListener('pointercancel', up);
-      if (hint) hint.remove();
-      c.change();
+      done();
     };
     s.addEventListener('pointermove', move);
     s.addEventListener('pointerup', up);
     s.addEventListener('pointercancel', up);
-  });
+  }
   return box;
 }

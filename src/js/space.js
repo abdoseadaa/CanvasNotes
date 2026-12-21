@@ -7,6 +7,11 @@ import { renderWidget, penPicker } from './widgets.js';
 import { pickFiles, promptLink, toast, isMenuOpen } from './ui.js';
 import { importFile } from './media.js';
 import { recordVoice } from './recorder.js';
+import { api, settings } from './api.js';
+import { snapRect, unionRect, intersects } from './space-snap.js';
+import { createMinimap } from './space-minimap.js';
+import { TINTS, TINTABLE, applyTint, tintDot } from './tints.js';
+import { strokeEl, paintStroke, newStroke, addPoint, eraseAt, strokeWidth, penToolPicker, setPenTool } from './strokes.js';
 
 const TOOLS = [
   { tool: 'select', icon: 'mouse-pointer-2', label: 'Select, move and type', key: 'v' },
@@ -22,15 +27,19 @@ const TOOLS = [
 const MIN_W = { text: 60, sticky: 120, checklist: 160, image: 60, video: 220, audio: 220, drawing: 40, divider: 60 };
 const ZMIN = 0.2;
 const ZMAX = 3;
+const SNAP_PX = 6; // snap distance on screen
+const ERASER_PX = 9; // eraser radius on screen
 
 export function renderSpace(container, board, ctx) {
   const view = { x: 0, y: 0, z: 1, ...(board.view || {}) };
   let tool = 'select';
-  let selectedId = null;
+  const selected = new Set(); // ids of selected items
   let sessionDrawing = null;
   let lastClient = null;
   let topZ = board.items.reduce((m, i) => Math.max(m, i.z || 0), 0);
   const frames = new Map();
+  let chromeRaf = 0;
+  let ui = null; // selection toolbar, guides, minimap (see buildInteractionUi)
 
   const root = h('div', { class: 'space tool-select', tabindex: '-1' });
   const world = h('div', { class: 'world' });
@@ -63,6 +72,7 @@ export function renderSpace(container, board, ctx) {
     iconBtn('maximize', 'Show everything', fit));
   root.append(toolbar, penBar, zoomBar);
   container.append(root);
+  ui = buildInteractionUi();
 
   // ---------- view transform ----------
 
@@ -72,6 +82,7 @@ export function renderSpace(container, board, ctx) {
     root.style.backgroundSize = `${g}px ${g}px`;
     root.style.backgroundPosition = `${view.x}px ${view.y}px`;
     zoomLabel.textContent = `${Math.round(view.z * 100)}%`;
+    scheduleChrome();
   }
   function saveView() {
     board.view = { x: Math.round(view.x), y: Math.round(view.y), z: Math.round(view.z * 1000) / 1000 };
@@ -130,6 +141,7 @@ export function renderSpace(container, board, ctx) {
       const it = board.items.find((i) => i.id === en.target.dataset.id);
       if (it) it.h = Math.round(en.target.offsetHeight);
     }
+    scheduleChrome();
   });
 
   function makeFrame(it) {
@@ -140,18 +152,17 @@ export function renderSpace(container, board, ctx) {
     f.style.width = `${it.w}px`;
     if (it.z) f.style.zIndex = it.z;
     const grip = h('div', { class: 's-grip', title: 'Drag to move' }, icon('grip-vertical', 14));
-    const bar = h('div', { class: 's-bar' },
-      iconBtn('copy', 'Duplicate', () => duplicate(it)),
-      iconBtn('trash-2', 'Delete (Del)', () => removeItem(it)));
     const rz = h('div', { class: 's-resize', title: 'Drag to resize' });
-    f.append(content, grip, bar, rz);
+    f.append(content, grip, rz, lockBadge(it, f));
+    f.cnContent = content;
+    if (it.locked) f.classList.add('locked');
     f.addEventListener('pointerdown', (e) => onItemDown(e, it, f));
 
     if (it.type === 'text') {
       const ta = content.cnTA;
       ta.addEventListener('blur', () => setTimeout(() => {
         if (!root.isConnected || !board.items.includes(it)) return;
-        if (!String(it.text || '').trim() && document.activeElement !== ta && !f.classList.contains('dragging')) removeItem(it);
+        if (!String(it.text || '').trim() && !it.locked && document.activeElement !== ta && !f.classList.contains('dragging')) removeItem(it);
       }, 150));
     }
     f.cnFocus = (where) => content.cnFocus && content.cnFocus(where);
@@ -166,19 +177,19 @@ export function renderSpace(container, board, ctx) {
     if (replace) { replace.cnDestroy && replace.cnDestroy(); replace.replaceWith(f); } else world.append(f);
     autosizeIn(f);
     requestAnimationFrame(() => autosizeIn(f));
-    if (selectedId === it.id) f.classList.add('selected');
+    if (selected.has(it.id)) f.classList.add('selected');
+    scheduleChrome();
     return f;
   }
 
-  function updateHint() { hint.style.display = board.items.length ? 'none' : ''; }
+  function updateHint() { hint.style.display = board.items.length ? 'none' : ''; scheduleChrome(); }
 
+  /** Selects just this item (or nothing) and brings it to the front. */
   function select(it) {
-    if (selectedId && frames.get(selectedId)) frames.get(selectedId).classList.remove('selected');
-    selectedId = it ? it.id : null;
+    setSelection(it ? [it] : []);
     if (!it) return;
     const f = frames.get(it.id);
     if (!f) return;
-    f.classList.add('selected');
     if ((it.z || 0) < topZ || !it.z) { it.z = ++topZ; f.style.zIndex = it.z; }
   }
 
@@ -200,20 +211,32 @@ export function renderSpace(container, board, ctx) {
     const f = frames.get(it.id);
     if (f) { ro.unobserve(f); f.cnDestroy(); f.remove(); }
     frames.delete(it.id);
-    if (selectedId === it.id) selectedId = null;
+    if (selected.delete(it.id)) setSelection(selectedItems());
     if (sessionDrawing === it) sessionDrawing = null;
     updateHint();
     ctx.change();
   }
 
-  function duplicate(it) {
-    const copy = structuredClone(it);
-    copy.id = uid();
-    copy.x += 28;
-    copy.y += 28;
-    delete copy.h;
-    if (Array.isArray(copy.rows)) copy.rows.forEach((r) => { r.id = uid(); });
-    addItem(copy);
+  /** Copies items a little down and to the right, and selects the copies. */
+  function duplicateItems(items) {
+    if (!items.length) return;
+    const copies = items.map((it) => {
+      const copy = structuredClone(it);
+      copy.id = uid();
+      copy.x += 28;
+      copy.y += 28;
+      delete copy.h;
+      delete copy.auto;
+      delete copy.locked;
+      if (Array.isArray(copy.rows)) copy.rows.forEach((r) => { r.id = uid(); });
+      copy.z = ++topZ;
+      board.items.push(copy);
+      mountFrame(copy);
+      return copy;
+    });
+    updateHint();
+    setSelection(copies);
+    ctx.change();
   }
 
   function createAt(type, p) {
@@ -228,41 +251,75 @@ export function renderSpace(container, board, ctx) {
   function onItemDown(e, it, f) {
     if (e.button !== 0 || tool === 'draw') return;
     const t = e.target;
+    if (t.closest('.s-lock')) return;
+    const field = t.closest('textarea, input');
+    if ((e.shiftKey || e.ctrlKey || e.metaKey) && !(field && document.activeElement === field)) {
+      // Shift/Ctrl+click adds or removes the card from the selection.
+      e.preventDefault();
+      const ae = document.activeElement;
+      if (ae && ae !== root && root.contains(ae)) ae.blur();
+      root.focus({ preventScroll: true });
+      toggleSelect(it);
+      return;
+    }
     if (t.closest('.s-resize')) { startResize(e, it, f); return; }
-    if (t.closest('.s-bar')) return;
-    select(it);
+    const inGroup = selected.has(it.id) && selected.size > 1;
     const onGrip = !!t.closest('.s-grip');
-    if (!onGrip && t.closest('button, input, a, iframe, video, .wave, .pad-tools')) return;
+    if (!onGrip && t.closest('button, input, a, iframe, video, .wave, .pad-tools')) { select(it); return; }
+    if (!inGroup) select(it);
     const ta = t.closest('textarea');
     if (!onGrip && ta && document.activeElement === ta) return; // selecting text
     if (onGrip) e.preventDefault();
+    if (it.locked) { if (inGroup) select(it); return; } // locked: still editable, not movable
+    const movers = (inGroup ? selectedItems() : [it]).filter((i) => !i.locked);
+    startMove(e, movers, () => { if (inGroup) select(it); });
+  }
 
+  /** Drags items together, snapping the group to other cards (Alt turns it off). */
+  function startMove(e, movers, onClick) {
     const sx = e.clientX;
     const sy = e.clientY;
-    const ix = it.x;
-    const iy = it.y;
+    const starts = movers.map((m) => ({ it: m, x: m.x, y: m.y, f: frames.get(m.id) })).filter((m) => m.f);
+    const box0 = unionRect(starts.map((m) => rectOf(m.it)));
+    let others = null;
     let dragging = false;
     const move = (ev) => {
       if (!dragging) {
         if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
         dragging = true;
-        f.classList.add('dragging');
+        starts.forEach((m) => m.f.classList.add('dragging'));
         const ae = document.activeElement;
-        if (ae && f.contains(ae)) ae.blur();
+        if (ae && starts.some((m) => m.f.contains(ae))) ae.blur();
         const sel = window.getSelection();
         if (sel) sel.removeAllRanges();
         document.body.classList.add('grabbing');
+        others = snapTargets(new Set(movers.map((m) => m.id)));
       }
-      it.x = Math.round(ix + (ev.clientX - sx) / view.z);
-      it.y = Math.round(iy + (ev.clientY - sy) / view.z);
-      f.style.left = `${it.x}px`;
-      f.style.top = `${it.y}px`;
+      let dx = (ev.clientX - sx) / view.z;
+      let dy = (ev.clientY - sy) / view.z;
+      let guides = [];
+      if (!ev.altKey && box0) {
+        const r = snapRect({ ...box0, x: box0.x + dx, y: box0.y + dy }, others, SNAP_PX / view.z);
+        dx += r.dx; dy += r.dy; guides = r.guides;
+      }
+      for (const m of starts) {
+        m.it.x = Math.round(m.x + dx);
+        m.it.y = Math.round(m.y + dy);
+        m.f.style.left = `${m.it.x}px`;
+        m.f.style.top = `${m.it.y}px`;
+      }
+      showGuides(guides);
+      scheduleChrome();
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       document.body.classList.remove('grabbing');
-      if (dragging) { f.classList.remove('dragging'); delete it.auto; ctx.change(); }
+      showGuides([]);
+      if (dragging) {
+        starts.forEach((m) => { m.f.classList.remove('dragging'); delete m.it.auto; });
+        ctx.change();
+      } else if (onClick) onClick();
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
@@ -272,18 +329,29 @@ export function renderSpace(container, board, ctx) {
     e.preventDefault();
     e.stopPropagation();
     select(it);
+    if (it.locked) return;
     const sx = e.clientX;
     const w0 = it.w;
     const min = MIN_W[it.type] || 60;
+    const others = snapTargets(new Set([it.id]));
     const move = (ev) => {
-      it.w = Math.max(min, Math.round(w0 + (ev.clientX - sx) / view.z));
+      let w = w0 + (ev.clientX - sx) / view.z;
+      let guides = [];
+      if (!ev.altKey) {
+        const r = snapRect({ x: it.x, y: it.y, w, h: f.offsetHeight }, others, SNAP_PX / view.z, { xs: ['r'], ys: [] });
+        w += r.dx; guides = r.guides;
+      }
+      it.w = Math.max(min, Math.round(w));
       f.style.width = `${it.w}px`;
       autosizeIn(f);
+      showGuides(it.w === Math.round(w) ? guides : []);
+      scheduleChrome();
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       document.body.classList.remove('grabbing');
+      showGuides([]);
       ctx.change();
     };
     document.body.classList.add('grabbing');
@@ -326,12 +394,13 @@ export function renderSpace(container, board, ctx) {
 
   root.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    if (e.target.closest('.toolbar, .penbar, .zoombar')) return;
+    if (e.target.closest('.toolbar, .penbar, .zoombar, .selbar, .minimap')) return;
     if (tool === 'draw') { startStroke(e); return; }
     if (e.target !== root && e.target !== hint && !hint.contains(e.target)) return;
+    if (e.shiftKey && tool === 'select') { startMarquee(e); return; }
     const ae = document.activeElement;
     const hadFocus = !!ae && root.contains(ae) && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT');
-    const hadSel = !!selectedId;
+    const hadSel = selected.size > 0;
     const p = toWorld(e.clientX, e.clientY);
     startPan(e, (moved) => {
       if (moved) return;
@@ -366,20 +435,18 @@ export function renderSpace(container, board, ctx) {
   function startStroke(e) {
     e.preventDefault();
     root.setPointerCapture(e.pointerId);
-    const pts = [];
-    const color = pen.color;
-    const size = pen.size;
+    if (pen.tool === 'eraser') { startErase(e); return; }
+    const st = newStroke(e.pointerType === 'pen');
     const live = svgEl('svg', { class: 'live-stroke' });
-    const path = svgEl('path', { fill: 'none', 'stroke-width': size, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
-    path.style.stroke = penVar(color);
+    const path = strokeEl(st);
     live.append(path);
     world.append(live);
     const add = (ev) => {
       const p = toWorld(ev.clientX, ev.clientY);
-      const l = pts[pts.length - 1];
+      const l = st.pts[st.pts.length - 1];
       if (l && Math.hypot(p.x - l[0], p.y - l[1]) < 1.5 / view.z) return;
-      pts.push([round1(p.x), round1(p.y)]);
-      path.setAttribute('d', strokePath(pts));
+      addPoint(st, p.x, p.y, ev);
+      paintStroke(path, st);
     };
     add(e);
     const move = (ev) => {
@@ -391,7 +458,7 @@ export function renderSpace(container, board, ctx) {
       root.removeEventListener('pointerup', up);
       root.removeEventListener('pointercancel', up);
       live.remove();
-      if (pts.length) commitStroke(pts, color, size);
+      if (st.pts.length) commitStroke(st);
     };
     root.addEventListener('pointermove', move);
     root.addEventListener('pointerup', up);
@@ -399,7 +466,8 @@ export function renderSpace(container, board, ctx) {
   }
 
   /** Strokes drawn close together in one go become one drawing item. */
-  function commitStroke(worldPts, color, size) {
+  function commitStroke(stroke) {
+    const worldPts = stroke.pts;
     let it = sessionDrawing && board.items.includes(sessionDrawing) && sessionDrawing.w === sessionDrawing.vw ? sessionDrawing : null;
     const xs = worldPts.map((p) => p[0]);
     const ys = worldPts.map((p) => p[1]);
@@ -411,10 +479,10 @@ export function renderSpace(container, board, ctx) {
     }
     const all = [];
     if (it) for (const s of it.strokes) all.push({ ...s, pts: s.pts.map(([x, y]) => [x + it.x, y + it.y]) });
-    all.push({ color, size, pts: worldPts });
+    all.push({ ...stroke, pts: worldPts });
     let x1 = Infinity; let y1 = Infinity; let x2 = -Infinity; let y2 = -Infinity;
     for (const s of all) for (const [x, y] of s.pts) { x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y); }
-    const pad = 12;
+    const pad = Math.max(12, Math.ceil(Math.max(...all.map(strokeWidth)) / 2) + 4);
     const ox = Math.floor(x1 - pad);
     const oy = Math.floor(y1 - pad);
     const w = Math.max(24, Math.ceil(x2 + pad) - ox);
@@ -462,9 +530,12 @@ export function renderSpace(container, board, ctx) {
     }
     tool = t;
     root.className = `space tool-${t}`;
+    syncPenClass();
+    root.classList.toggle('multi', selected.size > 1);
     toolBtns.forEach((b, k) => b.classList.toggle('on', k === t));
     if (t !== 'draw') sessionDrawing = null;
     if (t === 'draw') select(null);
+    scheduleChrome();
   }
 
   async function addFiles(files) {
@@ -501,27 +572,390 @@ export function renderSpace(container, board, ctx) {
       return;
     }
     if (editing || isMenuOpen()) return;
-    if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
-      const it = board.items.find((i) => i.id === selectedId);
-      if (it) { e.preventDefault(); removeItem(it); }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && selected.size) {
+      e.preventDefault();
+      deleteSelection();
       return;
     }
+    if (onSelectionKey(e)) return;
     if (e.ctrlKey || e.metaKey) {
       if (e.key === '=' || e.key === '+') { e.preventDefault(); zoomBy(1.2); }
       else if (e.key === '-') { e.preventDefault(); zoomBy(1 / 1.2); }
       else if (e.key === '0') { e.preventDefault(); zoomTo(1); }
-      else if (e.key.toLowerCase() === 'd' && selectedId) {
+      else if (e.key.toLowerCase() === 'd' && selected.size) {
         e.preventDefault();
-        const it = board.items.find((i) => i.id === selectedId);
-        if (it) duplicate(it);
+        duplicateItems(selectedItems());
+      } else if (e.key.toLowerCase() === 'a' && !e.shiftKey) {
+        e.preventDefault();
+        setSelection(board.items);
       }
       return;
     }
     if (e.altKey) return;
+    if (tool === 'draw' && onPenKey(e)) return;
     const t = TOOLS.find((x) => x.key === e.key.toLowerCase());
     if (t) { e.preventDefault(); pickTool(t.tool); }
   }
   window.addEventListener('keydown', onKey);
+
+  // ---------- selection, toolbar, guides, minimap ----------
+
+  function buildInteractionUi() {
+    // Pen tools go first in the draw bar.
+    penBar.prepend(...penToolPicker(), h('div', { class: 'penbar-sep' }));
+    document.addEventListener('cn:pentool', syncPenClass);
+
+    const guides = h('div', { class: 'guides', 'aria-hidden': 'true' });
+    const ring = h('div', { class: 'eraser-ring', 'aria-hidden': 'true' });
+    ring.style.width = ring.style.height = `${ERASER_PX * 2}px`;
+    root.addEventListener('pointermove', (e) => {
+      const r = root.getBoundingClientRect();
+      ring.style.transform = `translate(${e.clientX - r.left - ERASER_PX}px, ${e.clientY - r.top - ERASER_PX}px)`;
+    });
+
+    // Selection toolbar: colors, lock, duplicate, delete. Acts on every selected card.
+    const swatches = h('div', { class: 'selbar-colors', role: 'group', 'aria-label': 'Card color' },
+      h('button', { class: 'sw sw-none', title: 'No color', 'aria-label': 'No color', onclick: () => setColor(null) }),
+      TINTS.map((c) => h('button', {
+        class: `sw c-${c}`, title: c[0].toUpperCase() + c.slice(1), 'aria-label': `${c} card`,
+        style: { background: tintDot(c) }, onclick: () => setColor(c),
+      })));
+    const colorBtn = h('button', {
+      class: 'ibtn sel-color', title: 'Color', 'aria-label': 'Color', 'aria-expanded': 'false',
+      onclick: () => {
+        const open = !selbar.classList.contains('colors-open');
+        selbar.classList.toggle('colors-open', open);
+        colorBtn.setAttribute('aria-expanded', String(open));
+        place();
+      },
+    }, icon('palette', 16));
+    const lockBtn = iconBtn('lock-open', 'Lock', toggleLock, 'sel-lock');
+    const selbar = h('div', { class: 'selbar', role: 'toolbar', 'aria-label': 'Selection' },
+      h('div', { class: 'selbar-row' },
+        colorBtn,
+        lockBtn,
+        iconBtn('copy', 'Duplicate (Ctrl+D)', () => duplicateItems(selectedItems())),
+        iconBtn('trash-2', 'Delete (Del)', deleteSelection, 'sel-del')),
+      swatches);
+    selbar.addEventListener('pointerdown', (e) => e.preventDefault()); // keep focus where it is
+
+    const minimap = createMinimap({ onNavigate: centerOn });
+    const mmBtn = iconBtn('map', 'Hide minimap', () => {
+      settings().spaceMinimap = !mmOn();
+      api.saveLibrary();
+      refreshMinimapBtn();
+      scheduleChrome();
+    }, 'mm-toggle');
+    zoomBar.append(mmBtn);
+    root.append(guides, selbar, minimap.el, ring);
+
+    function refreshMinimapBtn() {
+      const on = mmOn();
+      const label = on ? 'Hide minimap' : 'Show minimap';
+      mmBtn.title = label;
+      mmBtn.setAttribute('aria-label', label);
+      mmBtn.classList.toggle('on', on);
+    }
+    refreshMinimapBtn();
+
+    function place() {
+      const items = selectedItems();
+      if (!items.length || tool === 'draw') {
+        selbar.classList.remove('show', 'colors-open');
+        return;
+      }
+      const tintable = items.some((i) => TINTABLE.includes(i.type));
+      colorBtn.style.display = tintable ? '' : 'none';
+      if (!tintable) selbar.classList.remove('colors-open');
+      const cur = new Set(items.filter((i) => TINTABLE.includes(i.type)).map((i) => (TINTS.includes(i.color) ? i.color : '')));
+      swatches.querySelectorAll('.sw').forEach((b, k) => b.classList.toggle('on', cur.size === 1 && cur.has(k === 0 ? '' : TINTS[k - 1])));
+      const allLocked = items.every((i) => i.locked);
+      lockBtn.replaceChildren(icon(allLocked ? 'lock' : 'lock-open', 16));
+      lockBtn.classList.toggle('on', allLocked);
+      const label = allLocked ? 'Unlock' : 'Lock';
+      lockBtn.title = label;
+      lockBtn.setAttribute('aria-label', label);
+      selbar.querySelector('.sel-del').classList.toggle('dim', items.every((i) => i.locked));
+      selbar.classList.add('show');
+      const b = unionRect(items.map(rectOf));
+      const rw = root.clientWidth;
+      const pad = 5 * view.z;
+      const bw = selbar.offsetWidth;
+      const bh = selbar.offsetHeight;
+      let left = view.x + (b.x + b.w) * view.z + pad - bw;
+      let top = view.y + b.y * view.z - pad - bh - 8;
+      if (top < 8) top = view.y + (b.y + b.h) * view.z + pad + 10;
+      left = Math.max(64, Math.min(rw - bw - 8, left));
+      top = Math.max(8, Math.min(root.clientHeight - bh - 8, top));
+      selbar.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    }
+
+    function drawGuides(list) {
+      guides.replaceChildren(...list.map((g) => {
+        const el = h('div', { class: `guide g-${g.axis}` });
+        const ext = 10;
+        if (g.axis === 'x') {
+          el.style.left = `${Math.round(view.x + g.at * view.z)}px`;
+          el.style.top = `${view.y + g.from * view.z - ext}px`;
+          el.style.height = `${(g.to - g.from) * view.z + ext * 2}px`;
+        } else {
+          el.style.top = `${Math.round(view.y + g.at * view.z)}px`;
+          el.style.left = `${view.x + g.from * view.z - ext}px`;
+          el.style.width = `${(g.to - g.from) * view.z + ext * 2}px`;
+        }
+        return el;
+      }));
+    }
+
+    function paintMinimap() {
+      const show = mmOn() && board.items.length > 0;
+      minimap.el.style.display = show ? '' : 'none';
+      if (!show) return;
+      const rects = board.items.map((it) => {
+        const r = rectOf(it);
+        const c = TINTS.includes(it.color) && TINTABLE.includes(it.type) ? it.color : '';
+        return { ...r, cls: c ? `c-${c}` : `t-${it.type}` };
+      });
+      minimap.update(rects, viewportRect());
+    }
+
+    function closeColors() {
+      selbar.classList.remove('colors-open');
+      colorBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    return { place, drawGuides, paintMinimap, closeColors };
+  }
+
+  function mmOn() { return settings().spaceMinimap !== false; }
+
+  /** Updates the selection toolbar and minimap on the next frame. */
+  function scheduleChrome() {
+    if (chromeRaf || !ui) return;
+    chromeRaf = requestAnimationFrame(() => {
+      chromeRaf = 0;
+      if (!root.isConnected) return;
+      ui.place();
+      ui.paintMinimap();
+    });
+  }
+
+  function showGuides(list) { if (ui) ui.drawGuides(list); }
+
+  function viewportRect() {
+    return { x: -view.x / view.z, y: -view.y / view.z, w: root.clientWidth / view.z, h: root.clientHeight / view.z };
+  }
+
+  function centerOn(wx, wy) {
+    view.x = root.clientWidth / 2 - wx * view.z;
+    view.y = root.clientHeight / 2 - wy * view.z;
+    applyView();
+    saveViewSoon();
+  }
+
+  /** An item's box on the canvas, in world units. */
+  function rectOf(it) {
+    const f = frames.get(it.id);
+    return { x: it.x, y: it.y, w: f ? f.offsetWidth : it.w, h: f ? f.offsetHeight : estimateH(it) };
+  }
+
+  /** Cards near the view that a moving card can line up with. */
+  function snapTargets(skip) {
+    const vp = viewportRect();
+    const near = { x: vp.x - vp.w, y: vp.y - vp.h, w: vp.w * 3, h: vp.h * 3 };
+    return board.items.filter((i) => !skip.has(i.id) && frames.has(i.id)).map(rectOf).filter((r) => intersects(r, near));
+  }
+
+  function selectedItems() { return board.items.filter((i) => selected.has(i.id)); }
+
+  function setSelection(items) {
+    const ids = new Set(items.map((i) => i.id));
+    const same = ids.size === selected.size && [...ids].every((id) => selected.has(id));
+    if (!same && ui) ui.closeColors();
+    for (const id of selected) if (!ids.has(id)) { const f = frames.get(id); if (f) f.classList.remove('selected'); }
+    selected.clear();
+    for (const id of ids) {
+      const f = frames.get(id);
+      if (!f) continue;
+      selected.add(id);
+      f.classList.add('selected');
+    }
+    root.classList.toggle('multi', selected.size > 1);
+    scheduleChrome();
+  }
+
+  function toggleSelect(it) {
+    const items = selectedItems();
+    setSelection(selected.has(it.id) ? items.filter((i) => i !== it) : [...items, it]);
+  }
+
+  /** Shift+drag on the background: select every card the box touches. */
+  function startMarquee(e) {
+    e.preventDefault();
+    const ae = document.activeElement;
+    if (ae && ae !== root && root.contains(ae)) ae.blur();
+    root.focus({ preventScroll: true });
+    root.setPointerCapture(e.pointerId);
+    const base = selectedItems();
+    const r0 = root.getBoundingClientRect();
+    const sx = e.clientX - r0.left;
+    const sy = e.clientY - r0.top;
+    const box = h('div', { class: 'marquee' });
+    root.append(box);
+    const move = (ev) => {
+      const cx = ev.clientX - r0.left;
+      const cy = ev.clientY - r0.top;
+      const x = Math.min(sx, cx);
+      const y = Math.min(sy, cy);
+      const w = Math.abs(cx - sx);
+      const hh = Math.abs(cy - sy);
+      Object.assign(box.style, { transform: `translate(${x}px, ${y}px)`, width: `${w}px`, height: `${hh}px` });
+      const wr = { x: (x - view.x) / view.z, y: (y - view.y) / view.z, w: w / view.z, h: hh / view.z };
+      const hits = board.items.filter((it) => frames.has(it.id) && intersects(rectOf(it), wr));
+      setSelection([...new Set([...base, ...hits])]);
+    };
+    const up = () => {
+      root.removeEventListener('pointermove', move);
+      root.removeEventListener('pointerup', up);
+      root.removeEventListener('pointercancel', up);
+      box.remove();
+    };
+    root.addEventListener('pointermove', move);
+    root.addEventListener('pointerup', up);
+    root.addEventListener('pointercancel', up);
+  }
+
+  function deleteSelection() {
+    const items = selectedItems();
+    const gone = items.filter((i) => !i.locked);
+    gone.forEach(removeItem);
+    if (gone.length < items.length) toast(gone.length ? 'Locked cards were kept.' : 'Locked cards can\u2019t be deleted. Unlock them first.');
+  }
+
+  /** Small lock badge on locked cards. Click it to unlock. */
+  function lockBadge(it, f) {
+    return h('button', {
+      class: 's-lock', title: 'Locked. Click to unlock', 'aria-label': 'Unlock card',
+      onclick: (e) => {
+        e.stopPropagation();
+        delete it.locked;
+        f.classList.remove('locked');
+        ctx.change();
+        scheduleChrome();
+      },
+    }, icon('lock', 11));
+  }
+
+  function toggleLock() {
+    const items = selectedItems();
+    const lock = !items.every((i) => i.locked);
+    for (const it of items) {
+      if (lock) it.locked = true; else delete it.locked;
+      const f = frames.get(it.id);
+      if (f) f.classList.toggle('locked', lock);
+    }
+    ctx.change();
+    scheduleChrome();
+  }
+
+  /** Sets (or clears) the color of the selected cards. Stickies always keep one. */
+  function setColor(c) {
+    let changed = false;
+    for (const it of selectedItems()) {
+      if (!TINTABLE.includes(it.type)) continue;
+      if (it.type === 'sticky') {
+        if (!c || it.color === c) continue;
+        it.color = c;
+        remount(it);
+      } else {
+        if (c) it.color = c; else delete it.color;
+        const f = frames.get(it.id);
+        if (f) applyTint(f.cnContent, it);
+      }
+      changed = true;
+    }
+    if (changed) ctx.change();
+    scheduleChrome();
+  }
+
+  function remount(it) {
+    const old = frames.get(it.id);
+    if (!old) return;
+    ro.unobserve(old);
+    mountFrame(it, old);
+  }
+
+  /** Arrow keys nudge the selection (Shift for bigger steps). */
+  function onSelectionKey(e) {
+    const dirs = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    const d = dirs[e.key];
+    if (!d || !selected.size || e.ctrlKey || e.metaKey || e.altKey) return false;
+    e.preventDefault();
+    const step = e.shiftKey ? 10 : 1;
+    let moved = false;
+    for (const it of selectedItems()) {
+      if (it.locked) continue;
+      it.x += d[0] * step;
+      it.y += d[1] * step;
+      delete it.auto;
+      const f = frames.get(it.id);
+      if (f) { f.style.left = `${it.x}px`; f.style.top = `${it.y}px`; }
+      moved = true;
+    }
+    if (moved) { ctx.change(); scheduleChrome(); }
+    return true;
+  }
+
+  // ---------- pen tools ----------
+
+  function syncPenClass() {
+    root.classList.toggle('pen-eraser', pen.tool === 'eraser');
+    root.classList.toggle('pen-highlighter', pen.tool === 'highlighter');
+  }
+
+  /** In the draw tool: P pen, H highlighter, E eraser. */
+  function onPenKey(e) {
+    const t = { p: 'pen', h: 'highlighter', e: 'eraser' }[e.key.toLowerCase()];
+    if (!t || e.ctrlKey || e.metaKey) return false;
+    e.preventDefault();
+    setPenTool(t);
+    return true;
+  }
+
+  /** Eraser: removes whole strokes it touches, in unlocked drawings. */
+  function startErase(e) {
+    const touched = new Set();
+    const at = (ev) => {
+      const p = toWorld(ev.clientX, ev.clientY);
+      const rw = ERASER_PX / view.z;
+      for (const it of board.items) {
+        if (it.type !== 'drawing' || it.locked || !Array.isArray(it.strokes) || !it.w) continue;
+        const b = rectOf(it);
+        const s = it.vw / it.w;
+        const reach = rw + (Math.max(0, ...it.strokes.map(strokeWidth)) / 2) / s;
+        if (p.x < b.x - reach || p.x > b.x + b.w + reach || p.y < b.y - reach || p.y > b.y + b.h + reach) continue;
+        if (eraseAt(it.strokes, (p.x - it.x) * s, (p.y - it.y) * s, rw * s)) {
+          touched.add(it);
+          remount(it);
+        }
+      }
+    };
+    at(e);
+    const move = (ev) => {
+      const evs = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [];
+      (evs.length ? evs : [ev]).forEach(at);
+    };
+    const up = () => {
+      root.removeEventListener('pointermove', move);
+      root.removeEventListener('pointerup', up);
+      root.removeEventListener('pointercancel', up);
+      for (const it of touched) if (!it.strokes.length) removeItem(it);
+      if (touched.size) ctx.change();
+    };
+    root.addEventListener('pointermove', move);
+    root.addEventListener('pointerup', up);
+    root.addEventListener('pointercancel', up);
+  }
 
   // ---------- first paint ----------
 
@@ -587,6 +1021,8 @@ export function renderSpace(container, board, ctx) {
     },
     destroy() {
       window.removeEventListener('keydown', onKey);
+      document.removeEventListener('cn:pentool', syncPenClass);
+      cancelAnimationFrame(chromeRaf);
       clearTimeout(viewTimer);
       ro.disconnect();
       frames.forEach((f) => f.cnDestroy());
