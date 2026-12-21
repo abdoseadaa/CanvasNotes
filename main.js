@@ -317,8 +317,13 @@ function createWindow() {
   }
 
   win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+  // Links in framed pages that want a new window belong in the browser. Electron can't say whether
+  // someone clicked in the frame, so embeds ask first (features/embed.js). Video players open directly.
+  win.webContents.setWindowOpenHandler(({ url, referrer }) => {
+    if (/^https?:\/\//i.test(url)) {
+      if (/^https:\/\/(www\.youtube(-nocookie)?\.com|player\.vimeo\.com)\//.test((referrer && referrer.url) || '')) shell.openExternal(url);
+      else win.webContents.send('x:embed:popup', url);
+    }
     return { action: 'deny' };
   });
 
@@ -341,16 +346,22 @@ function createWindow() {
 
 function setupSession() {
   const ses = session.defaultSession;
-  // Microphone for voice notes; nothing else is granted.
+  // Permissions are for the app's own pages. Web pages in frames (embeds, video
+  // players) get none, except full screen, which needs a click on them anyway.
+  const isApp = (url, isMainFrame) => isMainFrame && /^app:\/\/canvasnotes(\/|$)/.test(String(url || ''));
   ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    if (permission === 'fullscreen') { callback(true); return; }
+    if (!isApp(details.requestingUrl, details.isMainFrame)) { callback(false); return; }
     if (permission === 'media') {
+      // Microphone for voice notes; no camera.
       const types = details.mediaTypes || [];
       callback(types.every((t) => t === 'audio'));
       return;
     }
-    callback(permission === 'clipboard-sanitized-write' || permission === 'fullscreen');
+    callback(permission === 'clipboard-sanitized-write');
   });
-  ses.setPermissionCheckHandler((_wc, permission) => permission === 'media' || permission === 'clipboard-sanitized-write' || permission === 'fullscreen');
+  ses.setPermissionCheckHandler((_wc, permission, origin, details) => permission === 'fullscreen'
+    || (isApp(origin || details.requestingUrl, details.isMainFrame) && (permission === 'media' || permission === 'clipboard-sanitized-write')));
 
   // YouTube's embedded player refuses to play without an http(s) referrer,
   // which a desktop app page does not send on its own.

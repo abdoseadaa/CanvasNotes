@@ -25,6 +25,7 @@ DEFAULT_W.table = 480;
 DEFAULT_W.cards = 420;
 DEFAULT_W.code = 480;
 DEFAULT_W.math = 340;
+Object.assign(DEFAULT_W, { chart: 560, embed: 560 });
 
 export function newItem(type, props = {}) {
   const base = { id: uid(), type, x: 0, y: 0, w: DEFAULT_W[type] || 300, createdAt: Date.now() };
@@ -44,6 +45,8 @@ export function newItem(type, props = {}) {
     case 'math': Object.assign(base, { tex: '' }); break; // LaTeX
     // A sound on the canvas (features/sound-pins.js). play: 'zoom' | 'hover' | 'click'.
     case 'soundpin': Object.assign(base, { file: '', duration: 0, label: '', play: 'zoom', color: 'blue' }); break;
+    case 'chart': Object.assign(base, { table: null, kind: 'bar', labelCol: null, ys: [], group: null, agg: 'none', height: 320 }); break;
+    case 'embed': Object.assign(base, { url: '', height: 420 }); break;
     default: break;
   }
   return Object.assign(base, props);
@@ -77,6 +80,8 @@ export function estimateH(it) {
     case 'soundpin': return it.label ? 66 : 44;
     case 'drawing': return (it.w * it.vh) / it.vw;
     case 'shape': case 'frame': return it.height || 100;
+    case 'chart': return it.height || 320;
+    case 'embed': return it.height || 420;
     case 'table': return tableHeight(it);
     case 'cards': return cardsHeight(it);
     case 'code': {
@@ -171,6 +176,10 @@ export function itemText(it) {
       return [it.name || '', it.text || ''].filter(Boolean).join('\n');
     case 'math':
       return String(it.tex || '');
+    case 'chart':
+      return String(it.title || 'Chart');
+    case 'embed':
+      return [it.title || '', it.url || ''].filter(Boolean).join('\n');
     default:
       return String(it.text || it.title || '');
   }

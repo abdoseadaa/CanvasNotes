@@ -1,1 +1,83 @@
-/* chart */
+/* Charts. Eight series colors, in an order where neighbors stay apart for
+   color-blind readers too (checked on light and dark cards). A theme can set
+   its own --chart-1 to --chart-8. chart-draw.js has the light values as fallbacks. */
+
+:root, :root[data-theme="light"] {
+  --chart-1: #257de0; --chart-2: #f47230; --chart-3: #00b894; --chart-4: #f2a600;
+  --chart-5: #ee7fac; --chart-6: #008a17; --chart-7: #6a4ce2; --chart-8: #ec4647;
+}
+:root[data-theme="dark"] {
+  --chart-1: #338ced; --chart-2: #e76624; --chart-3: #00a888; --chart-4: #d28e05;
+  --chart-5: #e24d8b; --chart-6: #0aac23; --chart-7: #9887ef; --chart-8: #eb6263;
+}
+
+.chart { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.ch-stage { flex: 1; min-height: 0; overflow: hidden; border-radius: 11px; }
+.ch-stage:focus { outline: none; }
+.ch-stage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ch-svg { display: block; user-select: none; }
+.ch-fail { padding: 24px; color: var(--text-2); }
+.sitem.t-chart { cursor: grab; }
+
+.ch-tools {
+  position: absolute; top: 8px; right: 8px; display: flex; padding: 2px;
+  background: var(--popover); border: 1px solid var(--border-2); border-radius: 8px;
+  opacity: 0; transition: opacity 0.12s;
+}
+.chart:hover .ch-tools, .ch-tools:focus-within, .sitem.selected .ch-tools { opacity: 1; }
+.ch-gone { display: flex; align-items: center; gap: 7px; padding: 0 16px 11px; font-size: 12px; color: var(--text-2); }
+.ch-gone[hidden] { display: none; }
+
+.ch-tip {
+  position: absolute; z-index: 3; max-width: min(280px, calc(100% - 8px)); padding: 7px 10px; pointer-events: none;
+  background: var(--popover); border: 1px solid var(--border-2); border-radius: 8px; font-size: 12px; line-height: 1.5;
+}
+.ch-tip[hidden] { display: none; }
+.ch-tip-t { color: var(--text-2); overflow-wrap: anywhere; }
+.ch-tip-r { display: flex; align-items: center; gap: 7px; }
+.ch-tip-k { width: 10px; height: 3px; border-radius: 2px; flex-shrink: 0; }
+.ch-tip-n { flex: 1; min-width: 0; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-tip-v { font-weight: 600; font-variant-numeric: tabular-nums; margin-left: 8px; }
+
+/* Lower edge of charts and embeds in Tidy. */
+.h-grip { position: absolute; left: 0; right: 0; bottom: -5px; height: 10px; cursor: ns-resize; z-index: 2; }
+.h-grip::after {
+  content: ''; position: absolute; left: calc(50% - 18px); top: 3px; width: 36px; height: 4px; border-radius: 2px;
+  background: var(--border-strong); opacity: 0; transition: opacity 0.12s;
+}
+.card:hover > .h-grip::after, .h-grip:active::after { opacity: 1; }
+body.h-gripping, body.h-gripping * { cursor: ns-resize !important; user-select: none; }
+
+/* Settings */
+.ch-set { width: 300px; max-height: calc(100vh - 16px); overflow-y: auto; }
+.ch-set-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.ch-set-head .pop-title { margin: 0; }
+.ch-kinds { display: flex; justify-content: space-between; padding: 3px; border-radius: 9px; background: var(--hover); }
+.ch-kind { width: 34px; height: 30px; display: grid; place-items: center; border-radius: 7px; color: var(--text-2); }
+.ch-kind:hover { color: var(--text); }
+.ch-kind.on { background: var(--card); color: var(--accent); box-shadow: 0 0 0 1px var(--border-2); }
+.ch-field { margin-top: 12px; }
+.ch-label { font-size: 12px; color: var(--text-2); margin-bottom: 5px; }
+.ch-field .ai-select, .ch-field .pop-input { width: 100%; }
+.ch-ticks { max-height: 150px; overflow-y: auto; }
+.ch-tick { display: flex; align-items: center; gap: 8px; padding: 4px 2px; font-size: 13px; cursor: pointer; }
+.ch-tick input { accent-color: var(--accent); margin: 0; flex-shrink: 0; }
+.ch-tick span { min-width: 0; overflow-wrap: anywhere; }
+.ch-none { color: var(--text-3); font-size: 13px; }
+.ch-seg { display: flex; gap: 3px; padding: 3px; border-radius: 9px; background: var(--hover); }
+.ch-seg button { flex: 1; height: 28px; border-radius: 7px; color: var(--text-2); font-size: 13px; }
+.ch-seg button.on { background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--border-2); }
+.ch-colors { margin: 6px 0 4px; }
+.ch-color-b { display: flex; align-items: center; gap: 9px; width: 100%; padding: 4px 2px; border-radius: 6px; text-align: left; font-size: 13px; }
+.ch-color-b:hover { background: var(--hover); }
+.ch-color-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-dot { display: inline-block; width: 16px; height: 16px; border-radius: 5px; flex-shrink: 0; }
+.ch-dots { display: flex; gap: 8px; padding: 4px 2px 6px 27px; }
+.ch-dots[hidden] { display: none; }
+
+/* Suggestions */
+.ch-back { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.28); }
+.ch-suggest { position: static; width: auto; max-width: min(1010px, 100%); max-height: 100%; overflow-y: auto; }
+.ch-picks { display: flex; flex-wrap: wrap; gap: 12px; }
+.ch-pick { padding: 0; border: 1px solid var(--border-2); border-radius: 12px; background: var(--card); overflow: hidden; }
+.ch-pick:hover { border-color: var(--accent); }

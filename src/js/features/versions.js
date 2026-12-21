@@ -14,6 +14,7 @@ import { flush } from '../store.js';
 import { itemText, estimateH, hostOf, mediaUrl, STICKY_COLORS } from '../model.js';
 import { strokeEl } from '../strokes.js';
 import { tableReader } from '../table-model.js';
+import { drawChart } from '../chart-draw.js';
 import { sanitizedNodes } from './export-common.js';
 import { boardIconEl } from './boardlook.js';
 import { noteUnlocked } from './lock.js';
@@ -65,6 +66,8 @@ function drawItem(it, missing) {
     case 'code': return h('div', { class: 'ver-card' }, it.name ? h('div', { class: 'ver-cl-title' }, it.name) : null, h('pre', { class: 'ver-code', dir: 'ltr' }, String(it.text || '')));
     case 'math': return mathForPrint(it) || h('div', { class: 'ver-card' }, 'Empty equation');
     case 'soundpin': return fileCard('map-pin', it.label || 'Sound pin', sub(fmtTime(it.duration)));
+    case 'chart': return h('div', { class: 'ver-card' }, drawChart(it, { width: 480, height: Math.max(200, Math.min(600, +it.height || 320)) }).svg);
+    case 'embed': return fileCard('app-window', it.title || it.url || 'Web page', it.title ? String(it.url || '') : 'Web page');
     case 'divider': return h('div', { class: 'ver-line' });
     case 'frame': return h('div', { class: 'ver-frame', style: { minHeight: `${+it.height || 0}px` } }, it.title || 'Frame');
     case 'shape': return h('div', { class: 'ver-card ver-shape', style: { minHeight: `${+it.height || 0}px` } }, rich(it));

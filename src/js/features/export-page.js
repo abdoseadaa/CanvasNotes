@@ -13,6 +13,7 @@ import { calcTable, summaryTexts } from '../table-model.js';
 import { dueNote } from '../due-core.js';
 import { codeForPrint } from './code.js';
 import { mathForPrint, fitMath } from './math.js';
+import { chartSvg } from '../chart-draw.js';
 
 const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -220,6 +221,8 @@ function itemBlock(it) {
       return h('div', { class: 'xp-drawing', style: { maxWidth: `${Math.max(80, Math.round(+it.w || it.vw || 640))}px` } }, svg);
     }
     case 'cards': return cardsPrint(it);
+    case 'chart': return h('div', { class: 'xp-drawing' }, svgNode(chartSvg(it, { width: 660 })));
+    case 'embed': return videoBlock({ kind: 'link', url: it.url, title: it.title });
     case 'divider': return h('hr', { class: 'xp-hr' });
     case 'code': return codeForPrint(it);
     case 'math': return mathForPrint(it);

@@ -24,6 +24,7 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Headings, bullets, quotes, checklists, sticky notes and dividers.
 - Tables with text, number and checkbox columns, sorting and resizable columns. Paste cells straight from Excel or Google Sheets.
 - Table formulas: start a cell with `=`, for example `=[Price]*[Qty]` or `=SUM(B2:B8)`. References follow their cells when you sort, move, add or delete rows and columns. Add a sum, average or count under a column, and filter without deleting anything.
+- Charts: turn any table into a bar, line, area, pie, donut or scatter chart that updates as the table changes. AI can suggest the best one.
 - Code blocks: type three backticks for colored syntax, automatic language detection, line numbers and a copy button.
 - Math: type `$$` to write an equation in LaTeX, with a live preview and a symbol palette.
 - Sample data: insert a table of made-up people, prices and dates, or placeholder paragraphs. No AI needed.
@@ -33,6 +34,8 @@ The app updates itself. When a new version is ready, an **Update** button appear
 
 **Collect**
 - Paste or drop images, voice notes, videos and PDFs. Record voice notes in the app, and pick the microphone from the recording bar (it remembers your choice).
+- Clip a web page with `/clip`: its full text, or an AI summary or key points, with the source and date.
+- Embed a live web page, including Figma, Google Docs, CodePen, Spotify and Loom links. Pages load only when you ask, and can't reach your notes. Many sites don't allow embedding, and the app says so when that happens.
 - YouTube and Vimeo links play inline. Other links become cards with the page's title, description and picture.
 - Image viewer with zoom, plus crop, rotate and captions that never change the original file.
 - `Ctrl+Alt+S` snips part of the screen from any app and adds it to the open board.

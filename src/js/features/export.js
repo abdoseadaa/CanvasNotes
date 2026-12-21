@@ -15,6 +15,8 @@ import { cardsMarkdown } from '../cards.js';
 import { tableReader, summaryTexts } from '../table-model.js';
 import { dueNote } from '../due-core.js';
 import { codeFence, mathFence } from '../code-text.js';
+import { chartSvg } from '../chart-draw.js';
+import { buildModel } from '../chart-data.js';
 
 // ---------- markdown ----------
 
@@ -31,7 +33,7 @@ const extOf = (f, dflt) => {
 export function boardToMarkdown(board) {
   const blocks = []; // { md, list }
   const assets = [];
-  const n = { image: 0, drawing: 0, audio: 0, video: 0 };
+  const n = { image: 0, drawing: 0, audio: 0, video: 0, chart: 0 };
   const asset = (kind, ext, data) => {
     n[kind] += 1;
     const name = `${kind === 'audio' ? 'voice-note' : kind}-${n[kind]}.${ext}`;
@@ -104,6 +106,14 @@ export function boardToMarkdown(board) {
         push(`![Drawing](${link})`);
         break;
       }
+      case 'chart': {
+        const link = asset('chart', 'svg', { svg: chartSvg(it) });
+        push(`![${escLabel(buildModel(it).title)}](${link})`);
+        break;
+      }
+      case 'embed':
+        if (it.url) push(`[${escLabel(it.title || it.url)}](${escUrl(it.url)})`);
+        break;
       case 'divider':
         push('---');
         break;
