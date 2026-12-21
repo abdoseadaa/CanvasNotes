@@ -1,6 +1,6 @@
 # CanvasNotes
 
-A Windows desktop app for notes that don't fit in a list. Every board has two views of the same content: **Tidy** keeps everything in rows like a page, and **Space** puts it on a free canvas where anything can go anywhere.
+A Windows desktop app for notes that don't fit in a list. Every board has four views of the same content: **Tidy** keeps everything in rows like a page, **Space** puts it on a free canvas where anything can go anywhere, and **Kanban** and **Calendar** show its to-dos in columns and by date.
 
 ![A product roadmap in Space: frames, sticky notes, shapes and arrows](docs/space-dark.png)
 
@@ -23,7 +23,12 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Rich text: bold, italic, underline, strikethrough, code, highlight, colors and links. Select text for the toolbar, or use `Ctrl+B`, `Ctrl+I`, `Ctrl+U` and `Ctrl+K`.
 - Headings, bullets, quotes, checklists, sticky notes and dividers.
 - Tables with text, number and checkbox columns, sorting and resizable columns. Paste cells straight from Excel or Google Sheets.
-- `@` links to other boards and `#tags`.
+- Table formulas: start a cell with `=`, for example `=[Price]*[Qty]` or `=SUM(B2:B8)`. References follow their cells when you sort, move, add or delete rows and columns. Add a sum, average or count under a column, and filter without deleting anything.
+- Code blocks: type three backticks for colored syntax, automatic language detection, line numbers and a copy button.
+- Math: type `$$` to write an equation in LaTeX, with a live preview and a symbol palette.
+- Sample data: insert a table of made-up people, prices and dates, or placeholder paragraphs. No AI needed.
+- `@` links to other boards and `#tags`. Every page shows which boards link to it.
+- Arabic, Hebrew and other right-to-left text lines up by itself, even next to English.
 - Select several blocks in Tidy by dragging across them, `Shift`+clicking, or pressing `Ctrl+A` twice for the whole page. Then copy, cut, delete or run an AI action on them together. Copied blocks paste back in as blocks.
 
 **Collect**
@@ -36,6 +41,15 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Sticky notes, shapes, frames and arrows that follow the cards they connect.
 - Select several cards with `Shift`+drag or `Ctrl+A`, and move, color, lock, duplicate or delete them together. Cards snap to each other with guide lines.
 - Pen, highlighter and eraser, with pressure on pen tablets.
+- Tidy up layout lines up cards in a grid, or in a tree when arrows join them.
+- Sound pins: pin a recording to a spot on the canvas and it plays when you zoom in, hover or click, getting quieter as you move away. Pins only play by themselves on boards where you turn that on.
+
+**Plan**
+- Give any to-do, paragraph or sticky note a due date, a time and a repeat. Windows reminds you while CanvasNotes is running.
+- Kanban shows a board's to-dos as cards in columns. Drag a card to Done and it's ticked on the page too.
+- Calendar shows everything with a due date by month or week, for one board or all of them. Drag to reschedule.
+- Upcoming lists what's overdue, due today and due this week.
+- Daily notes: one page per day, with a calendar, an optional template, and a click to carry over unfinished tasks.
 
 **AI (optional, your own API key)**
 - Turn notes into a checklist, bullet points or a table, or clean up their formatting. Each result is one change that `Ctrl+Z` undoes.
@@ -43,6 +57,16 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Three ways in: the **AI** button at the start of the toolbar that appears over selected text, the AI section of a block's menu in Tidy, and the sparkles button on selected cards in Space, which also works on several cards at once.
 - Read image copies the text out of a photo, screenshot or whiteboard, or describes the picture.
 - Transcribe voice notes into text.
+- Summarize a note or a whole board, continue writing, extract tasks with their dates, or describe what you want with **Ask AI** and check the answer before it touches the board.
+- Rewrite (grammar, length, tone) and translate. Checklists, tables and cards keep their structure, and code, equations and formulas are left alone.
+- Type `/ai` to generate a table, a list or a few paragraphs, and let AI fill a table column from the rest of each row.
+- **Ask my notes** answers a question from all your boards, with numbered links to the notes it used. **Ask past you** answers in your own voice, using only what you wrote before a date you choose.
+- **Explain this** and **Argue with me** open beside your note: one makes it simpler, the other challenges it.
+- Flashcards and quizzes from your notes, with your progress saved on the board. You can also write your own cards without AI.
+- In Space, brainstorm a mind map from a card, or have loose cards grouped into named frames.
+- **Note collision** brings two forgotten notes from different boards together and suggests something new. **Duplicates and conflicts** finds notes you wrote twice (on your PC, without AI) and can check related notes for dates or decisions that disagree. **Weekly recap** shows what changed and what's still open.
+- Meeting notes: record a meeting or paste a transcript to get a summary, decisions and a task list.
+- Voice and typed commands: hold `Ctrl+Shift+Space` and say "new board called Trip" or "add a checklist with milk and eggs". Anything that deletes, or sends notes to AI, asks first. Speaking needs an OpenAI key; typing commands doesn't.
 - Works with Anthropic (Claude) or OpenAI. Set it up on the AI page (Settings → AI): paste your API key, then choose the model, effort and thinking, and turn each action on or off. Transcription always uses OpenAI, because Claude's API doesn't take audio, so it needs an OpenAI key even when Claude does the rest.
 - Usage and estimated cost are tracked per month on the AI page, with a monthly limit you set. AI actions stop when the limit is reached.
 - Keys are stored encrypted on your PC, and requests go straight from your PC to the provider. Nothing goes through a CanvasNotes server.
@@ -57,13 +81,17 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Folders, pinned boards, emoji or icon per board, and cover banners.
 - Templates for planners, meeting notes, mood boards and more, or save your own.
 - Trash keeps deleted boards for 30 days.
+- Version history keeps earlier versions of every board for up to 90 days. Look at one, restore it, or copy it to a new board.
+- Lock a board with a password to encrypt its notes on your PC. Its title, icon, images and recordings stay readable, and **a forgotten password can't be recovered**.
 - Undo and redo for every change with `Ctrl+Z` and `Ctrl+Y`.
 - Export a board as Markdown, PDF or PNG.
 - Quick note from anywhere with `Ctrl+Alt+N`, and an optional tray icon.
-- Light and dark themes.
+- Light, dark and ten color themes, from warm Paper to true-black Blackout. Follow Windows with one theme for light and one for dark.
 - Settings shows which version you're running, with a **Check for updates** link.
 
 ![Searching every board for "tables"](docs/search-dark.png)
+
+![The ten color themes](docs/themes.png)
 
 ## Shortcuts
 
@@ -71,7 +99,11 @@ The app updates itself. When a new version is ready, an **Update** button appear
 |---|---|
 | `Ctrl+K` | Search and commands |
 | `Ctrl+N` | New board |
-| `Ctrl+1` / `Ctrl+2` | Tidy / Space |
+| `Ctrl+1` to `Ctrl+4` | Tidy, Space, Kanban, Calendar |
+| `Ctrl+J` | Ask my notes |
+| `Ctrl+Shift+T` | Today's note |
+| `Ctrl+Shift+D` | Set a due date |
+| `Ctrl+Shift+Space` | Voice command (hold, or tap to start and stop) |
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
 | `Ctrl+\` | Show or hide the sidebar |
 | `Ctrl+Alt+N` | Quick note, from any app |
@@ -83,10 +115,11 @@ The app updates itself. When a new version is ready, an **Update** button appear
 
 ## Where your notes are saved
 
-Everything saves on its own to `Documents\CanvasNotes Library`, as plain files you own:
+Everything saves on its own to `Documents\CanvasNotes Library`, as plain files you own (boards you lock with a password are encrypted):
 
 - `boards\` has one `.json` file per board.
 - `media\` has your images, voice notes, PDFs and video files.
+- `history\` has earlier versions of your boards.
 - `trash\` holds deleted boards for 30 days.
 
 The sidebar has a button that opens this folder.

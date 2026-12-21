@@ -29,7 +29,7 @@ CanvasNotes is a Windows Electron app for boards of notes. The README covers wha
   - `toast(text, ms, { label, onClick })` shows an action button.
   - `api.deleteBoard(id)` moves a board to the trash and emits `board:trashed`.
   - `featureCtx.closeToTray` and `keepAlive` in `main.js` let the window close without quitting.
-- Feature IPC channels in use: `x:search:*`, `x:export:*`, `x:templates:*`, `x:trash:*`, `x:quick:*`, `x:tray:*`, `x:link:*`, `x:snip:*`, `x:media:*`, `x:update:*` and `x:ai:*`.
+- Feature IPC channels in use: `x:search:*`, `x:export:*`, `x:templates:*`, `x:trash:*`, `x:quick:*`, `x:tray:*`, `x:link:*`, `x:snip:*`, `x:media:*`, `x:update:*`, `x:ai:*`, `x:ask:*`, `x:backlinks:*`, `x:daily:*`, `x:lock:*`, `x:versions:*`, `x:reminders:*`, `x:insights:*` and `x:themes:*`.
 - **AI tasks** (`main/ai-tasks/*.js`, loaded automatically; `_shared.js` has the schemas and cleaners). Each file exports `tasks`: `{ name: { feature: { key, label, hint, order }, system, schema, clean(data, options, text), image, maxTokens } }`. `feature` gives the task an on/off switch in AI settings; tasks may share one by naming its key (`feature: 'key'`). `system` and `schema` can be functions of `options`. Check `options` there: it comes from the page. Schemas must list every property in `required` with `additionalProperties: false` (use `obj`, `arr`, `str`). `clean` must bound and validate the model's answer, and throws `AiError` with a message for the user.
 - **AI in the page** (`src/js/ai-core.js`): `registerAiAction()` adds an entry to the AI menus (blocks, selected text, Space selection); `runOnItems()` runs a task on items and puts the result on the board; `runAi(task, { text, options })` just returns the result. Also `holdItems`, `place`, `buildItems`, `undoToast`, `aiFeatureOn`, `ensureAi`. Use these instead of calling `x:ai:run` yourself, so settings, limits, errors and undo behave the same everywhere.
 - Main-process features can call `ctx.ai.run(task, { text, options })`.
@@ -37,9 +37,34 @@ CanvasNotes is a Windows Electron app for boards of notes. The README covers wha
 - AI (`main/features/ai.js`, `src/js/features/ai.js`): provider calls and API keys stay in the main process. Keys are encrypted with `safeStorage` in `userData\ai`. When running from source, a `.env` file in the project (`ANTHROPIC_API_KEY=...`, `OPENAI_API_KEY=...`) supplies keys for testing; the installed app never reads it, and `.env` is git-ignored. Every call is metered against the monthly limit.
 - Other modules: `dom.js` (the `h()` element builder, `autosize`, `focusTA`, `iconBtn`), `icons.js` (`icon(name, size)` with Lucide names), `ui.js` (`toast`, `openMenu`, `promptLink`, `pickFiles`), `media.js`, `recorder.js` and `slash.js`.
 
-Both views show **the same `board.items` array**. Tidy uses array order. Space uses `x, y, w` (plus `z`, and `h` as measured). An item added in one view must make sense in the other: give new item types a reasonable look in both.
+All views show **the same `board.items` array**. Tidy uses array order. Space uses `x, y, w` (plus `z`, and `h` as measured). An item added in one view must make sense in the other: give new item types a reasonable look in both.
 
 Every change must call `ctx.change()` (inside views and widgets) or `api.change()` (from features). That call saves the board and records undo.
+
+## Features added in 2.2
+
+Everything here follows the rules above. The main parts, and what to watch for:
+
+- **Boards on disk** (`main/board-store.js`, `ctx.boards`): the only code that may read, write or delete board files: `load(id)`, `save(board)`, `isLocked(id)`, `removeMedia(names)`. It keeps versions and encrypts locked boards. Run `node tools/test-protect.mjs` after changing it or `main/protect/`.
+- **Locked boards**: `board.locked` is set on any board with a password. Never store or index its text outside the board. While it's locked `api.board()` is null and `api.loadBoard(id)` has no items. When `board:locked` fires, close anything that shows notes. Wrap long recordings in `keepUnlockedWhile(fn)` (`features/lock.js`).
+- **Version history** (`features/versions.js`): a new item type needs a case in its `drawItem`.
+- **Views**: `kanban.js` and `calendar.js` show the same `board.items`. All views are in `VIEWS` in `app.js`, and `api.mode()` is `tidy`, `space`, `kanban` or `calendar`, so don't assume "not space" means Tidy.
+- **Tasks and due dates**: `due-core.js` has the rules and no imports, because the main process loads it too. Change tasks with `setDue`, `setDone` and `moveTask`. `due.js` has the chip, the picker and changes across boards. Emit `tasks:changed` after changing a task from outside the view. `main/features/reminders.js` skips a row whose id is another row's `from` (it was carried over).
+- **Tables**: a cell holds what was typed. Read it with `tableReader(it)` or `calcTable(it)`, and wrap changes to rows or columns in `restructure(it, fn)` so formulas follow. `formula.js` is the engine: `node tools/test-formulas.mjs`. Add to column menus through `tableColumnMenus`.
+- **Code and math**: `features/code.js` is a transparent field over a colored copy, so token colors may change color only, never weight or size. Always render math with `renderTex(el, tex)`. AI must not rewrite either: check `hasVerbatim(items)`. Mark a block that is still rendering with `data-pending`, and exports wait for it.
+- **Cards** (`cards.js`, `cards-model.js`): decks and quizzes.
+- **Sound pins** (`features/sound-pins.js`): call `stopAll()` before playing or recording anything else. Autoplay is allowed only when `board.extra.soundPins.auto` equals the board's id.
+- **AI writing** (`features/ai-write*.js`, `main/ai-tasks/write.js`): `runUnits()` changes text in place, piece by piece. `addNear`, `addOnTop` and `commit` place results without moving the page.
+- **AI in Space** (`features/ai-space.js`, `space-layout.js`): mind maps, grouping and Tidy up layout. After `api.setMode('space')`, wait a few frames before changing the board, or the change has no undo step.
+- **Ask, backlinks, daily notes**: `main/features/search.js` exports `shared`. Call `refresh()` first and skip records with `locked`. A daily note is known by `extra.daily`, never by its title.
+- **Insights** (`main/features/insights.js`, `main/insights/similar.js`): reads boards from disk, so `flush()` first. Its index holds hashes only.
+- **Voice** (`features/voice.js`, `voice-parse.js`, `main/ai-tasks/voice.js`): `resolveAction()` is the only place a command becomes something that runs. To add an action, change all three files. Commands ask first unless registered with `safe: true`.
+- **Themes** (`palettes.js`, `src/css/themes.css`, which stays the last stylesheet): `data-palette` sits on top of `data-theme`. Text on `--accent` or `--danger` uses `--on-accent` or `--on-danger`, never white. Run `node tools/check-themes.mjs` after any color change.
+- **Right-to-left text**: put `dir="auto"` on the element around user text, never on `.rt`, and use logical CSS next to it.
+- **CSS class names are shared by every file.** Prefix yours (`dcal-`, `kb-`, `ver-`). Two features that both used `.cal-day` broke each other.
+- More hooks: `registerBoardMenu(fn)` (a board's sidebar menu), `addSideLink()` in `side-links.js` (rows above the boards), `registerLineShortcut(fn)` (text typed on an empty Tidy line), `atHooks` in `rich.js` (the `@` menu), `widgetExtras` in `widgets.js`, `el.cnSelTools` on a widget, `c.leave(dir)` in Tidy widgets, `editBoard(id, fn)` in `other-board.js` (change a board that may not be open).
+- Insert keywords (`kw`): the first word matches exactly in the `/` menu. Only Generate may start with `ai`.
+- Restart the app after editing a module. `location.reload()` can keep the old copy.
 
 ## Style rules
 
