@@ -1,1 +1,9 @@
-/* ai-space */
+/* Mind maps and grouping in Space (features/ai-space.js). */
+
+/* New cards are drawn here first to get their size. */
+.as-measure { visibility: hidden; pointer-events: none; z-index: -1; }
+
+.as-topic.middle { left: 50%; top: 22vh; transform: translateX(-50%); }
+
+/* Headings on a colored card: even space above and below. */
+.sitem .txwrap.tint.s-h1 .tx, .sitem .txwrap.tint.s-h2 .tx { padding-top: 2px; padding-bottom: 2px; }
