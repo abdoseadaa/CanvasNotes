@@ -176,6 +176,8 @@ export function renderSpace(container, board, ctx) {
     const rz = h('div', { class: 's-resize', title: 'Drag to resize' });
     f.append(content, grip, rz, lockBadge(it, f));
     f.cnContent = content;
+    if (content.cnSelTools) f.cnSelTools = content.cnSelTools; // a widget's own selection buttons
+    f.cnSelect = () => select(it); // for widgets that take keyboard focus
     if (it.locked) f.classList.add('locked');
     f.addEventListener('pointerdown', (e) => onItemDown(e, it, f));
 

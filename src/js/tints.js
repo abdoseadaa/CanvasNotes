@@ -7,7 +7,7 @@ import { STICKY_COLORS } from './model.js';
 export const TINTS = STICKY_COLORS;
 
 /** Item types that can take a tint (stickies use it as their own color). */
-export const TINTABLE = ['text', 'sticky', 'checklist', 'audio', 'video', 'drawing'];
+export const TINTABLE = ['text', 'sticky', 'checklist', 'audio', 'video', 'drawing', 'soundpin'];
 
 export const tintVar = (c) => `var(--st-${TINTS.includes(c) ? c : 'yellow'})`;
 export const tintDot = (c) => `var(--st-${TINTS.includes(c) ? c : 'yellow'}-d)`;

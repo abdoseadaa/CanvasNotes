@@ -65,7 +65,7 @@ function registerCoreActions() {
   turn('points', 'Turn into bullet points', 'list', 12, (l) => !l.every((it) => it.type === 'text' && it.style === 'bullet'), 'Turned into bullet points', 'Turned the selection into bullet points');
   turn('table', 'Turn into table', 'table', 13, (l, only) => !only('table'), 'Turned into a table', 'Turned the selection into a table');
   registerAiAction({ key: 'image', label: 'Read image', icon: 'scan-text', order: 90, when: (items) => items.length === 1 && items[0].type === 'image', run: (items) => readImage(items[0]) });
-  registerAiAction({ key: 'transcribe', label: 'Transcribe', icon: 'audio-lines', order: 91, when: (items) => items.length === 1 && items[0].type === 'audio', run: (items) => transcribe(items[0]) });
+  registerAiAction({ key: 'transcribe', label: 'Transcribe', icon: 'audio-lines', order: 91, when: (items) => items.length === 1 && ['audio', 'soundpin'].includes(items[0].type), run: (items) => transcribe(items[0]) });
 }
 
 /** Entries for items: the remembered selection of a single block wins. */

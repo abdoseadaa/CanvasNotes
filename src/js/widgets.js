@@ -15,6 +15,7 @@ import { createEditor, setRich, joinContent } from './rich.js';
 import { imageWidget } from './features/images.js';
 import { linkWidget } from './features/links.js';
 import { pdfWidget } from './features/pdf.js';
+import { soundPinWidget } from './features/sound-pins.js';
 import { objectWidget } from './objects.js';
 import { applyTint } from './tints.js';
 import { strokeEl, paintStroke, newStroke, addPoint, eraseAt, penToolPicker } from './strokes.js';
@@ -42,6 +43,7 @@ function widgetFor(it, c) {
     case 'link': return linkWidget(it, c);
     case 'pdf': return pdfWidget(it, c);
     case 'audio': return audioWidget(it, c);
+    case 'soundpin': return soundPinWidget(it, c);
     case 'drawing': return drawingWidget(it, c);
     case 'table': return tableWidget(it, c);
     case 'divider': return h('div', { class: 'divider-wrap' }, h('div', { class: 'divider' }));
