@@ -1,1 +1,22 @@
-/* recap */
+/* Weekly recap page (shares .in-* styles with ai-think.css). */
+
+.rec-range { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.rec-range .ai-seg { margin: 0; }
+.rec-range .ai-seg button { padding: 0 14px; white-space: nowrap; }
+.rec-dates { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
+.rec-dates .pop-input { flex: none; width: 142px; color: var(--text); }
+.rec-span { font-weight: 600; }
+.rec-stats { font-size: 15px; font-weight: 600; margin: 0 0 8px; }
+.rec-boards { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.rec-boards .in-board b { font-weight: 500; color: var(--text-3); margin-left: 3px; }
+.rec-note { display: flex; gap: 9px; margin: 0 0 12px; padding: 9px 11px; border-radius: 9px; background: var(--hover); color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
+.rec-note .ic { margin-top: 1px; }
+.rec-out { padding: 22px 24px 18px; }
+.rec-out h2 { font-size: 20px; margin-bottom: 8px; }
+.rec-out h3 { font-size: 14px; margin: 20px 0 6px; }
+.rec-out p { margin: 0 0 6px; line-height: 1.6; user-select: text; }
+.rec-out ul { margin: 0; padding-left: 18px; }
+.rec-out li { margin-bottom: 6px; line-height: 1.6; user-select: text; }
+.rec-out li .in-board { margin-left: 5px; height: 21px; padding: 0 6px; font-size: 12px; }
+.rec-out .in-actions { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); }
+.in-recap .set-row { margin-top: 4px; }
