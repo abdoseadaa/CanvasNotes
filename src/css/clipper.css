@@ -1,1 +1,7 @@
-/* clipper */
+/* Web clipper: what to keep, under the address */
+
+.clip-what { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; margin-top: 12px; }
+.clip-what .pop-hint { grid-column: 1 / -1; margin-top: 6px; }
+.clip-opt { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-radius: 6px; font-size: 13.5px; cursor: pointer; }
+.clip-opt:hover { background: var(--hover); }
+.clip-opt input { margin: 0; accent-color: var(--accent); }

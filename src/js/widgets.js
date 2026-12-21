@@ -16,6 +16,8 @@ import { imageWidget } from './features/images.js';
 import { linkWidget } from './features/links.js';
 import { pdfWidget } from './features/pdf.js';
 import { objectWidget } from './objects.js';
+import { chartWidget } from './features/chart.js';
+import { embedWidget } from './features/embed.js';
 import { applyTint } from './tints.js';
 import { strokeEl, paintStroke, newStroke, addPoint, eraseAt, penToolPicker } from './strokes.js';
 
@@ -44,6 +46,8 @@ function widgetFor(it, c) {
     case 'audio': return audioWidget(it, c);
     case 'drawing': return drawingWidget(it, c);
     case 'table': return tableWidget(it, c);
+    case 'chart': return chartWidget(it, c);
+    case 'embed': return embedWidget(it, c);
     case 'divider': return h('div', { class: 'divider-wrap' }, h('div', { class: 'divider' }));
     case 'shape': case 'frame': case 'arrow': return objectWidget(it, c);
     default: return h('div', { class: 'unknown' }, `Unknown item: ${it.type}`);

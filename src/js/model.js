@@ -21,6 +21,7 @@ export const DEFAULT_W = {
   shape: 160, frame: 480, arrow: 120,
 };
 DEFAULT_W.table = 480;
+Object.assign(DEFAULT_W, { chart: 560, embed: 560 });
 
 export function newItem(type, props = {}) {
   const base = { id: uid(), type, x: 0, y: 0, w: DEFAULT_W[type] || 300 };
@@ -34,6 +35,8 @@ export function newItem(type, props = {}) {
     case 'frame': Object.assign(base, { title: '', height: 320 }); break;
     case 'arrow': Object.assign(base, { from: { x: 0, y: 0 }, to: { x: 120, y: 0 }, text: '', style: { line: 'curved', dash: 'solid', head: 'end', color: 'ink' } }); break;
     case 'table': Object.assign(base, newTable()); break;
+    case 'chart': Object.assign(base, { table: null, kind: 'bar', labelCol: null, ys: [], group: null, agg: 'none', height: 320 }); break;
+    case 'embed': Object.assign(base, { url: '', height: 420 }); break;
     default: break;
   }
   return Object.assign(base, props);
@@ -66,6 +69,8 @@ export function estimateH(it) {
     case 'audio': return 84;
     case 'drawing': return (it.w * it.vh) / it.vw;
     case 'shape': case 'frame': return it.height || 100;
+    case 'chart': return it.height || 320;
+    case 'embed': return it.height || 420;
     case 'table': return tableHeight(it);
     default: return 40;
   }
@@ -146,6 +151,10 @@ export function itemText(it) {
       return String(it.name || 'PDF');
     case 'table':
       return tableText(it);
+    case 'chart':
+      return String(it.title || 'Chart');
+    case 'embed':
+      return [it.title || '', it.url || ''].filter(Boolean).join('\n');
     default:
       return String(it.text || it.title || '');
   }

@@ -2,7 +2,9 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ytimg.com https://i.vimeocdn.com; media-src 'self' blob: https:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com; connect-src 'self'; object-src 'none'; base-uri 'none'">
+  <!-- frame-src allows any https page because web embeds (js/features/embed.js) show pages the user picks. They load
+       only on request, in a sandboxed frame with no access to the app. Everything else stays local. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ytimg.com https://i.vimeocdn.com; media-src 'self' blob: https:; frame-src https:; connect-src 'self'; object-src 'none'; base-uri 'none'">
   <title>CanvasNotes</title>
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="css/richtext.css">

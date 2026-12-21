@@ -13,11 +13,13 @@ import { closeMenu } from '../ui.js';
 const TYPE_ICON = {
   sticky: 'sticky-note', checklist: 'list-checks', image: 'image', audio: 'mic', drawing: 'pencil', divider: 'minus',
   table: 'table', link: 'link', pdf: 'file-text', shape: 'shapes', frame: 'frame', arrow: 'move-up-right',
+  chart: 'chart-column', embed: 'app-window',
 };
 const STYLE_ICON = { h1: 'heading-1', h2: 'heading-2', bullet: 'list', quote: 'quote' };
 const TYPE_LABEL = {
   text: 'Text', sticky: 'Sticky note', checklist: 'Checklist', image: 'Image', video: 'Video', audio: 'Voice note', drawing: 'Drawing',
   table: 'Table', link: 'Link', pdf: 'PDF', shape: 'Shape', frame: 'Frame', arrow: 'Arrow',
+  chart: 'Chart', embed: 'Web page',
 };
 
 export function itemIcon(r) {

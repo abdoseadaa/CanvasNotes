@@ -144,8 +144,9 @@ function parseHead(html, pageUrl) {
 
 // ---------- images ----------
 
-async function saveImage(MEDIA, url) {
-  const r = await fetchLimited(url, { limit: IMAGE_LIMIT, timeout: IMAGE_TIMEOUT, accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8' });
+/** `get` fetches like fetchLimited; the web clipper passes one that only reaches public addresses. */
+async function saveImage(MEDIA, url, get = fetchLimited) {
+  const r = await get(url, { limit: IMAGE_LIMIT, timeout: IMAGE_TIMEOUT, accept: 'image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8' });
   if (!r || r.failed || r.truncated || r.buf.length < 64) return null;
   const type = r.type.split(';')[0].trim();
   let ext = IMAGE_EXT[type];
@@ -172,9 +173,9 @@ async function saveImage(MEDIA, url) {
 }
 
 /** Small favicon as a data: URL, so it is stored right in the board. */
-async function fetchIcon(urls) {
+async function fetchIcon(urls, get = fetchLimited) {
   for (const url of urls.slice(0, 3)) {
-    const r = await fetchLimited(url, { limit: ICON_LIMIT, timeout: 5000, accept: 'image/*' });
+    const r = await get(url, { limit: ICON_LIMIT, timeout: 5000, accept: 'image/*' });
     if (!r || r.failed || r.truncated || r.buf.length < 32) continue;
     const type = r.type.split(';')[0].trim();
     if (!type.startsWith('image/') && !/\.ico(\?|$)/i.test(url)) continue;
@@ -240,5 +241,9 @@ exports.register = (ctx) => {
   });
 };
 
+// Shared with the web clipper.
+exports.decodeHtml = decodeHtml;
+exports.saveImage = saveImage;
+exports.fetchIcon = fetchIcon;
 // Exported for tests.
 exports._parseHead = parseHead;
