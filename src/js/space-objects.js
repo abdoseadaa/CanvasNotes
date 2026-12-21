@@ -113,8 +113,9 @@ export function spaceObjects(s) {
     let c1;
     let c2;
     const straight = st.line === 'straight' || (!A && !B);
-    // Mind-map arrows (flow: 'h', see features/ai-space.js) leave sideways when there's room between the cards.
-    const sideways = a.flow === 'h' && A && B && (A.x + A.w < B.x || B.x + B.w < A.x);
+    // Mind-map arrows (flow: 'h' or 'v', see features/ai-space.js) run sideways or up and down when there's room between the cards.
+    const flow = A && B && ((a.flow === 'h' && (A.x + A.w < B.x || B.x + B.w < A.x) && 'h')
+      || (a.flow === 'v' && (A.y + A.h < B.y || B.y + B.h < A.y) && 'v'));
     if (straight) {
       p1 = A ? boundary(A, rb[0], rb[1]) : ra;
       p2 = B ? boundary(B, ra[0], ra[1]) : rb;
@@ -126,7 +127,7 @@ export function spaceObjects(s) {
         const [cx, cy] = centerOf(R);
         const dx = toward[0] - cx;
         const dy = toward[1] - cy;
-        if (sideways) return [Math.sign(dx), 0];
+        if (flow) return flow === 'h' ? [Math.sign(dx), 0] : [0, Math.sign(dy)];
         return Math.abs(dx) / Math.max(1, R.w) >= Math.abs(dy) / Math.max(1, R.h)
           ? [Math.sign(dx) || 1, 0] : [0, Math.sign(dy) || 1];
       };
@@ -134,7 +135,7 @@ export function spaceObjects(s) {
       const n2 = B ? side(B, ra) : null;
       p1 = A ? boundary(A, ra[0] + n1[0] * 1e5, ra[1] + n1[1] * 1e5) : ra;
       p2 = B ? boundary(B, rb[0] + n2[0] * 1e5, rb[1] + n2[1] * 1e5) : rb;
-      const k = sideways ? Math.abs(p2[0] - p1[0]) / 2 : clamp(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) * 0.45, 24, 180);
+      const k = flow ? Math.abs(flow === 'h' ? p2[0] - p1[0] : p2[1] - p1[1]) / 2 : clamp(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) * 0.45, 24, 180);
       c1 = A ? [p1[0] + n1[0] * k, p1[1] + n1[1] * k] : p1;
       c2 = B ? [p2[0] + n2[0] * k, p2[1] + n2[1] * k] : p2;
     }

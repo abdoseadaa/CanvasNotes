@@ -217,8 +217,9 @@ function sizeUp(items, maxW) {
 }
 
 const node = (it, kids = []) => ({ id: it.id, w: it.w, h: it.h, kids });
-const arrowTo = (from, to, color) => newItem('arrow', {
-  from: { id: from.id }, to: { id: to.id }, flow: 'h', style: { ...ARROW_STYLE, color: ARROW_COLOR[color] || 'gray' },
+/** `flow` keeps the arrow leaving sideways ('h') or up and down ('v'); see space-objects.js. */
+const arrowTo = (from, to, color, flow = 'h') => newItem('arrow', {
+  from: { id: from.id }, to: { id: to.id }, flow, style: { ...ARROW_STYLE, color: ARROW_COLOR[color] || 'gray' },
 });
 
 /** Puts new cards after `card` and the ideas that already follow it, so Tidy reads as an outline. */
@@ -343,12 +344,14 @@ async function expandIdea(card) {
     return c;
   });
   const cards = result.ideas.map((t, i) => newItem('text', { text: t, style, color: colors[i] }));
-  sizeUp(cards, IDEA_W);
+  const dirs = awayFrom(box, parent && rect(parent));
+  const flow = dirs[0] === 'd' || dirs[0] === 'u' ? 'v' : 'h';
+  sizeUp(cards, flow === 'v' ? 220 : IDEA_W);
 
   const others = obstacles(board, rect, { inside: box });
   const nodes = cards.map((c) => node(c));
-  const options = awayFrom(box, parent && rect(parent)).map((dir) => {
-    const flat = dir === 'r' || dir === 'l';
+  const options = dirs.map((dir) => {
+    const flat = flow === 'h';
     // Line up with ideas that are already on that side.
     const gaps = kids.map(rect).map((k) => (dir === 'r' ? k.x - box.x - box.w : dir === 'l' ? box.x - k.x - k.w : dir === 'd' ? k.y - box.y - box.h : box.y - k.y - k.h)).filter((g) => g >= 24);
     const gap = gaps.length ? Math.min(...gaps, 240) : COL_GAP;
@@ -363,7 +366,7 @@ async function expandIdea(card) {
   cards.forEach((c, i) => Object.assign(c, { x: boxes[i].x, y: boxes[i].y }));
   raise(board, cards);
   insertAfterIdeas(board, it, cards);
-  board.items.push(...cards.map((c, i) => arrowTo(it, c, colors[i])));
+  board.items.push(...cards.map((c, i) => arrowTo(it, c, colors[i], flow)));
   commit(board, { area: unionRect([...boxes, box]), from: growFrom(it, cards, rect), msg: cards.length === 1 ? 'Added 1 idea' : `Added ${cards.length} ideas` });
 }
 
@@ -540,7 +543,7 @@ async function tidyUp(items) {
   const board = api.board();
   const rect = measured();
   const { units, inside } = unitsOf(items || board.items, board, rect);
-  if (units.length < 2) { toast('Tidying up needs at least two cards that are not locked. Cards in different frames stay where they are.'); return; }
+  if (units.length < 2) { toast('Tidying up needs at least two loose cards that are not locked.'); return; }
 
   const { roots, singles } = trees(units, board);
   const blocks = roots.map((n) => treeBoxes(n));
