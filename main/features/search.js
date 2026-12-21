@@ -17,11 +17,14 @@ const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
 
+const { linksIn, itemTime, isDay } = require('../lib/notes');
+
 const fsp = fs.promises;
 
 let ctx = null;
 const index = new Map(); // id -> { id, title, titleN, mtime, size, entries, live }
 const dirty = new Set();
+const changeListeners = []; // fns(boardId), when a board file changes
 let built = false;
 let refreshing = null;
 let itemTextFn = null;
@@ -131,13 +134,16 @@ function indexBoard(b, stat) {
     const { n, map } = norm(text);
     entries.push({
       id: it.id, type: it.type, style: it.style || null, kind: it.kind || null, order: i,
-      text, n, map, tags: tagsIn(text),
+      text, n, map, tags: tagsIn(text), at: itemTime(it),
     });
   }
   const title = String(b.title || 'Untitled');
   return {
     id: b.id, title, titleN: normQ(title), updatedAt: +b.updatedAt || 0,
     mtime: stat ? stat.mtimeMs : 0, size: stat ? stat.size : 0, entries,
+    // For other features (see `shared` below).
+    locked: !!b.locked, mode: b.mode === 'space' ? 'space' : 'tidy', createdAt: +b.createdAt || 0,
+    daily: b.extra && isDay(b.extra.daily) ? b.extra.daily : null, links: linksIn(items),
   };
 }
 
@@ -202,7 +208,7 @@ function watch() {
       const nm = String(name);
       if (!nm.endsWith('.json')) return;
       const id = nm.slice(0, -5);
-      if (ctx.validId(id)) dirty.add(id);
+      if (ctx.validId(id)) { dirty.add(id); changeListeners.forEach((fn) => fn(id)); }
     });
     w.on('error', () => { built = false; });
   } catch {
@@ -374,7 +380,7 @@ function register(c) {
       const prev = index.get(opts.board.id);
       const rec = indexBoard(opts.board, null);
       if (rec) {
-        if (prev) { rec.mtime = prev.mtime; rec.size = prev.size; }
+        if (prev) { rec.mtime = prev.mtime; rec.size = prev.size; rec.locked = rec.locked || prev.locked; }
         index.set(rec.id, rec);
       }
     }
@@ -394,4 +400,16 @@ function register(c) {
   });
 }
 
-module.exports = { register, _test: { parseQuery, norm, snippet, indexBoard, query, allTags, index, fallbackItemText } };
+/**
+ * The index, for other main-process features. Records of locked boards have
+ * `locked: true`; skip them.
+ */
+const shared = {
+  index,
+  /** Brings the index in line with the files on disk. */
+  async refresh() { if (refreshing) await refreshing; await refreshAll(); },
+  onChange: (fn) => changeListeners.push(fn),
+  norm, normQ, snippet,
+};
+
+module.exports = { register, shared, _test: { parseQuery, norm, snippet, indexBoard, query, allTags, index, fallbackItemText } };

@@ -218,7 +218,7 @@ export const BUILT_IN = [
 
 // ---------- user templates ----------
 
-function userTemplates() {
+export function userTemplates() {
   const s = settings();
   if (!Array.isArray(s.templates)) s.templates = [];
   return s.templates.filter((t) => t && typeof t === 'object' && Array.isArray(t.items));
@@ -227,7 +227,7 @@ function userTemplates() {
 const mediaFiles = (items) => [...new Set(items.filter((it) => it && typeof it.file === 'string' && it.file).map((it) => it.file))];
 
 /** Copy items (and extra) with fresh ids everywhere and fresh copies of their media. */
-async function freshCopy(items, extra) {
+export async function freshCopy(items, extra) {
   const ids = new Map();
   for (const it of items) {
     ids.set(it.id, uid());
@@ -252,6 +252,7 @@ export async function saveAsTemplate(name) {
   const label = String(name || board.title || 'My template').trim().slice(0, 80) || 'My template';
   const src = JSON.parse(JSON.stringify(board.items.filter((i) => !(i.type === 'text' && !String(i.text || '').trim() && !i.html))));
   const extra = board.extra ? JSON.parse(JSON.stringify(board.extra)) : null;
+  if (extra) { delete extra.daily; delete extra.carried; } // a copy isn't that day's note (daily.js)
   if (JSON.stringify(src).length > 3e6) { toast('This board is too big to save as a template.'); return null; }
   const copy = await freshCopy(src, extra);
   const tpl = {
