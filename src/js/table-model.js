@@ -144,8 +144,8 @@ export function parseTSV(text) {
   return rows;
 }
 
-export const MAX_PASTE_ROWS = 1000;
-export const MAX_PASTE_COLS = 60;
+export const MAX_PASTE_ROWS = 500;
+export const MAX_PASTE_COLS = 40;
 
 /**
  * Turns clipboard data into a grid of cells, or null when it doesn't look
@@ -180,10 +180,12 @@ export function tableFromGrid(grid) {
     const vals = grid.map((r) => r[k]);
     const longest = vals.reduce((m, v) => Math.max(m, ...String(v).split('\n').map((l) => l.length)), 0);
     const body = vals.slice(1).filter((v) => String(v).trim());
-    const kind = body.length && body.every(looksNumeric) ? 'number' : 'text';
+    let kind = 'text';
+    if (body.length && body.every(looksNumeric)) kind = 'number';
+    else if (body.length && body.every((v) => /^\s*(true|false)\s*$/i.test(v))) kind = 'check'; // spreadsheet checkboxes
     cols.push(newCol(Math.min(280, Math.max(72, Math.round(longest * 7.4 + 22))), kind));
   }
-  const rows = grid.map((r) => newRow(cols, r.map(String)));
+  const rows = grid.map((r, i) => newRow(cols, r.map((v, k) => (i > 0 && cols[k].kind === 'check' ? toBool(v) : String(v)))));
   return { cols, rows, header: true, w: cols.reduce((s, c) => s + c.w, 0) + PAD_W };
 }
 

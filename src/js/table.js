@@ -5,7 +5,7 @@
 // row), Enter moves down (adding a row at the bottom), Shift+Enter is a line
 // break, and the arrow keys leave the cell when the caret is at its edge.
 
-import { h, autosize, clamp } from './dom.js';
+import { h, clamp } from './dom.js';
 import { icon } from './icons.js';
 import { openMenu, toast } from './ui.js';
 import { newItem } from './model.js';
@@ -68,8 +68,7 @@ export function tableWidget(it, c) {
       it.cols.map((col, ci) => cellEl(row, col, ri, ci)))));
     table.replaceChildren(h('colgroup', {}, cols), body);
     applyWidths();
-    autosizeAll();
-    requestAnimationFrame(() => { autosizeAll(); placeHandles(); });
+    requestAnimationFrame(placeHandles);
     if (focus) {
       const row = it.rows.find((r) => r.id === focus.r) || it.rows[0];
       const col = it.cols.find((cc) => cc.id === focus.c) || it.cols[0];
@@ -88,7 +87,7 @@ export function tableWidget(it, c) {
     if (kind === 'check') {
       const on = toBool(row.cells[col.id]);
       el = h('button', {
-        class: `tbl-check${on ? ' on' : ''}`, role: 'checkbox', 'aria-checked': String(on), 'aria-label': 'Done',
+        class: `tbl-check${on ? ' on' : ''}`, role: 'checkbox', 'aria-checked': String(on), 'aria-label': `Row ${ri + 1}, column ${ci + 1}`,
       }, icon('check', 12));
       el.addEventListener('click', () => {
         const v = !toBool(row.cells[col.id]);
@@ -103,7 +102,7 @@ export function tableWidget(it, c) {
         'aria-label': head ? `Column ${ci + 1} name` : `Row ${ri + 1}, column ${ci + 1}`,
       });
       el.value = cellStr(row.cells[col.id]);
-      el.addEventListener('input', () => { row.cells[col.id] = el.value; autosize(el); placeHandles(); c.change(); });
+      el.addEventListener('input', () => { row.cells[col.id] = el.value; placeHandles(); c.change(); });
       el.addEventListener('paste', (e) => onPaste(e, row, col));
     }
     el.addEventListener('keydown', (e) => onKey(e, el, row, col));
@@ -138,10 +137,6 @@ export function tableWidget(it, c) {
       const f = box.closest('.sitem');
       if (f && f.style.width !== `${it.w}px`) f.style.width = `${it.w}px`;
     }
-  }
-
-  function autosizeAll() {
-    for (const el of els.values()) if (el.tagName === 'TEXTAREA') autosize(el);
   }
 
   // ---------- hover handles ----------
@@ -229,6 +224,15 @@ export function tableWidget(it, c) {
       if (ri < lastR) go(ri + 1, ci, 'end');
       else addRow(lastR + 1, ci);
       return;
+    }
+    if (!ta && !mods) {
+      // A focused checkbox isn't a text field: keep Delete and letter keys away
+      // from the view's shortcuts (which would delete the table or switch tools).
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault();
+        if (row.cells[col.id] !== false) { row.cells[col.id] = false; done({ r: row.id, c: col.id }); }
+      }
+      if (e.key.length === 1 || e.key === 'Delete' || e.key === 'Backspace') e.stopPropagation();
     }
     if (mods || e.shiftKey || s !== en) return;
     let to = null;
@@ -346,14 +350,13 @@ export function tableWidget(it, c) {
     const move = (ev) => {
       col.w = clamp(Math.round(w0 + (ev.clientX - sx) / scale), MIN_COL_W, MAX_COL_W);
       applyWidths();
-      if (!raf) raf = requestAnimationFrame(() => { raf = 0; autosizeAll(); placeHandles(); });
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; placeHandles(); });
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       document.body.classList.remove('tbl-resizing');
       resizing = false;
-      autosizeAll();
       placeHandles();
       if (col.w !== w0) c.change();
     };
@@ -361,23 +364,34 @@ export function tableWidget(it, c) {
     window.addEventListener('pointerup', up);
   }
 
-  // Resizing the Space card scales the columns to fit it.
-  let ro = null;
+  // Resizing the Space card scales the columns to fit it. Watch the frame's
+  // style rather than its layout, so this works the moment the width is set.
+  let mo = null;
+  let base = null; // column widths when this resize began
+  let baseTimer = 0;
+  function fitToFrame(f) {
+    if (resizing) return;
+    const w = parseFloat(f.style.width);
+    if (!Number.isFinite(w)) return;
+    const target = Math.round(w) - PAD_W;
+    if (Math.abs(target - tableWidth(it)) <= 1) return;
+    if (!base || base.length !== it.cols.length) base = it.cols.map((col) => col.w);
+    clearTimeout(baseTimer);
+    baseTimer = setTimeout(() => { base = null; }, 600);
+    const sum0 = base.reduce((a, b) => a + b, 0) || 1;
+    it.cols.forEach((col, i) => { col.w = clamp(Math.round((base[i] * target) / sum0), MIN_COL_W, MAX_COL_W); });
+    const last = it.cols[it.cols.length - 1];
+    last.w = clamp(last.w + target - tableWidth(it), MIN_COL_W, MAX_COL_W);
+    applyWidths(); // if the columns can't get that narrow, this widens the card back
+    placeHandles();
+  }
   if (space) {
-    ro = new ResizeObserver(() => {
-      if (resizing || !box.isConnected || !box.offsetWidth) return;
-      const target = Math.round(box.offsetWidth) - PAD_W;
-      const sum = tableWidth(it);
-      if (Math.abs(target - sum) <= 1) return;
-      const f = target / sum;
-      it.cols.forEach((col) => { col.w = clamp(Math.round(col.w * f), MIN_COL_W, MAX_COL_W); });
-      const last = it.cols[it.cols.length - 1];
-      last.w = clamp(last.w + target - tableWidth(it), MIN_COL_W, MAX_COL_W);
-      applyWidths();
-      autosizeAll();
-      placeHandles();
+    queueMicrotask(() => {
+      const f = box.closest('.sitem');
+      if (!f) return;
+      mo = new MutationObserver(() => fitToFrame(f));
+      mo.observe(f, { attributes: true, attributeFilter: ['style'] });
     });
-    ro.observe(box);
   }
 
   // ---------- menus ----------
@@ -448,6 +462,6 @@ export function tableWidget(it, c) {
 
   draw();
   box.cnFocus = () => go(0, 0, 'end');
-  box.cnDestroy = () => { if (ro) ro.disconnect(); };
+  box.cnDestroy = () => { if (mo) mo.disconnect(); clearTimeout(baseTimer); };
   return box;
 }

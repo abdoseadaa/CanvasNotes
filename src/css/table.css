@@ -17,7 +17,10 @@
 .tbl-head .tbl-cell { background: var(--hover); }
 .tbl-cell:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
 
+/* Cells grow with their text through field-sizing. The !important height keeps the
+   app's textarea autosize (dom.js) from forcing a layout per cell, which is slow on big tables. */
 .tbl-tx {
+  field-sizing: content; height: auto !important;
   display: block; width: 100%; min-height: 33px; border: 0; outline: none; background: transparent; resize: none;
   overflow: hidden; padding: 6px 9px; margin: 0; font-size: 14px; line-height: 1.5; color: var(--text);
   overflow-wrap: anywhere;
