@@ -1,7 +1,7 @@
 /* Templates gallery (src/js/features/templates.js) */
 
 /* The small button that sits on the right of "New board" in the sidebar. */
-.tpl-side-btn { align-self: flex-end; margin: -46px 12px 14px 0; position: relative; }
+.tpl-side-btn { align-self: flex-end; margin: -43px 12px 15px 0; position: relative; }
 #sidebar .side-new { padding-right: 44px; }
 
 .tpl-backdrop {

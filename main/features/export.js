@@ -186,10 +186,13 @@ async function exportPng(_e, opts = {}) {
     const dbg = w.webContents.debugger;
     try {
       dbg.attach('1.3');
-      const r = await dbg.sendCommand('Page.captureScreenshot', {
-        format: 'png', fromSurface: true, captureBeyondViewport: true,
-        clip: { x: 0, y: 0, width: want.width, height: want.height, scale: 1 },
-      });
+      const r = await Promise.race([
+        dbg.sendCommand('Page.captureScreenshot', {
+          format: 'png', fromSurface: true, captureBeyondViewport: true,
+          clip: { x: 0, y: 0, width: want.width, height: want.height, scale: 1 },
+        }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('Capture timed out')), 30000)),
+      ]);
       img = nativeImage.createFromBuffer(Buffer.from(r.data, 'base64'));
     } catch (err) {
       console.error('export capture', err);

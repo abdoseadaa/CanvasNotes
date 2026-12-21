@@ -361,11 +361,14 @@ function preview(items, mode) {
 // ---------- gallery ----------
 
 let modal = null;
+let onDocKey = null;
 
 function closeGallery() {
   if (!modal) return;
   modal.remove();
   modal = null;
+  document.removeEventListener('keydown', onDocKey, true);
+  onDocKey = null;
 }
 
 export function openGallery() {
@@ -393,7 +396,10 @@ export function openGallery() {
     h('span', { class: 'tpl-mode' }, t.mode === 'space' ? 'Space' : 'Tidy')),
   isUser ? h('button', {
     class: 'ibtn tpl-del', title: 'Delete template', 'aria-label': `Delete template ${t.name}`,
-    onclick: async (e) => { e.stopPropagation(); if (await deleteTemplate(t)) drawMine(); },
+    onclick: async (e) => {
+      e.stopPropagation();
+      if (await deleteTemplate(t)) { drawMine(); const c = box.querySelector('.tpl-card'); if (c) c.focus(); }
+    },
   }, icon('trash-2', 15)) : null);
 
   for (const t of BUILT_IN) {
@@ -437,6 +443,12 @@ export function openGallery() {
     if (next) next.focus();
   });
   document.body.append(modal);
+  // Escape closes the gallery even when focus has left it (but not while naming a template).
+  onDocKey = (e) => {
+    if (e.key !== 'Escape' || document.querySelector('.tpl-ask') || document.querySelector('.pal-backdrop')) return;
+    if (modal && !modal.contains(document.activeElement)) { e.preventDefault(); e.stopPropagation(); close(); }
+  };
+  document.addEventListener('keydown', onDocKey, true);
   const first = box.querySelector('.tpl-card');
   if (first) first.focus();
 }

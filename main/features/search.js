@@ -355,7 +355,8 @@ function allTags(ids) {
 
 function register(c) {
   ctx = c;
-  loadItemText().then((fn) => { itemTextFn = fn; built = false; });
+  // Re-index once the app's own itemText() is loaded.
+  loadItemText().then((fn) => { itemTextFn = fn; index.clear(); built = false; });
   watch();
 
   ipcMain.handle('x:search:refresh', async (_e, opts = {}) => {

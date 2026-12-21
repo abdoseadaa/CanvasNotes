@@ -334,8 +334,9 @@ export function openPalette(initial = '') {
       if (r && r.el.classList.contains('tag')) { e.preventDefault(); r.run(); } else e.preventDefault();
     }
   });
-  // Keep keys from reaching the views underneath.
+  // Keep keys from reaching the views underneath, and keep typing in the box.
   box.addEventListener('keydown', (e) => e.stopPropagation());
+  box.addEventListener('mousedown', (e) => { if (e.target !== input) e.preventDefault(); });
 
   function close(restore = true) {
     if (!P) return;
