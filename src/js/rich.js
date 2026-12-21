@@ -266,13 +266,15 @@ function markEl(k, v, live) {
 function chipEl(s, live) {
   if (!live) return h('a', { 'data-board': s.id }, s.title);
   const meta = boardMeta(s.id);
+  // Pages without the library (the export page) can't tell, so keep the stored title.
+  const broken = !meta && !!api.library();
   const title = meta ? (meta.title || 'Untitled') : s.title;
   return h('a', {
-    class: `rt-board${meta ? '' : ' broken'}`,
+    class: `rt-board${broken ? ' broken' : ''}`,
     'data-board': s.id,
     contenteditable: 'false',
-    title: meta ? `Open "${title}"` : 'This board was deleted',
-  }, icon(meta ? 'file-text' : 'file-x', 13), h('span', {}, title));
+    title: broken ? 'This board was deleted' : `Open "${title}"`,
+  }, icon(broken ? 'file-x' : 'file-text', 13), h('span', {}, title));
 }
 
 function build(segs, live) {
