@@ -1,43 +1,76 @@
 # CanvasNotes
 
-A Windows desktop app for notes. A board can hold text, headings, lists, checklists, sticky notes, images, video links, voice notes and drawings. Every board has two views of the same content:
+A Windows desktop app for notes that don't fit in a list. Every board has two views of the same content: **Tidy** keeps everything in rows like a page, and **Space** puts it on a free canvas where anything can go anywhere.
 
-- **Tidy** shows everything in rows, top to bottom, like a page.
-- **Space** shows everything on a free canvas where you can put things anywhere.
+![A product roadmap in Space: frames, sticky notes, shapes and arrows](docs/space-dark.png)
 
-## Install
+![Switching a board from Tidy to Space, drawing on it and searching across boards](docs/demo.gif)
 
-Run `dist\CanvasNotes Setup 1.0.0.exe`. Windows may show a SmartScreen warning because the app isn't code-signed. Choose **More info**, then **Run anyway**.
+## Download
+
+Get the latest installer from [Releases](https://github.com/abdoseadaa/CanvasNotes/releases/latest). Windows may show a SmartScreen warning because the app isn't code-signed: choose **More info**, then **Run anyway**.
+
+The app updates itself. When a new version is ready, an **Update** button appears in the top bar.
+
+## What's in it
+
+| | |
+|---|---|
+| ![A trip plan in Tidy with a cover, a table and a checklist](docs/tidy-light.png) | ![The same trip plan in Space](docs/space-light.png) |
+| **Tidy**: rows like a page, with `/` to insert anything and Markdown shortcuts. | **Space**: the same board on a canvas, with pan, zoom and a minimap. |
+
+**Write**
+- Rich text: bold, italic, underline, strikethrough, code, highlight, colors and links. Select text for the toolbar, or use `Ctrl+B`, `Ctrl+I`, `Ctrl+U` and `Ctrl+K`.
+- Headings, bullets, quotes, checklists, sticky notes and dividers.
+- Tables with text, number and checkbox columns, sorting and resizable columns. Paste cells straight from Excel or Google Sheets.
+- `@` links to other boards and `#tags`.
+
+**Collect**
+- Paste or drop images, voice notes, videos and PDFs. Record voice notes in the app.
+- YouTube and Vimeo links play inline. Other links become cards with the page's title, description and picture.
+- Image viewer with zoom, plus crop, rotate and captions that never change the original file.
+- `Ctrl+Alt+S` snips part of the screen from any app and adds it to the open board.
+
+**Arrange (Space)**
+- Sticky notes, shapes, frames and arrows that follow the cards they connect.
+- Select several cards with `Shift`+drag or `Ctrl+A`, and move, color, lock, duplicate or delete them together. Cards snap to each other with guide lines.
+- Pen, highlighter and eraser, with pressure on pen tablets.
+
+**Find and organize**
+- `Ctrl+K` searches every board at once, including tables and tags, and runs commands.
+- Folders, pinned boards, emoji or icon per board, and cover banners.
+- Templates for planners, meeting notes, mood boards and more, or save your own.
+- Trash keeps deleted boards for 30 days.
+- Undo and redo for every change with `Ctrl+Z` and `Ctrl+Y`.
+- Export a board as Markdown, PDF or PNG.
+- Quick note from anywhere with `Ctrl+Alt+N`, and an optional tray icon.
+- Light and dark themes.
+
+![Searching every board for "tables"](docs/search-dark.png)
+
+## Shortcuts
+
+| Keys | Action |
+|---|---|
+| `Ctrl+K` | Search and commands |
+| `Ctrl+N` | New board |
+| `Ctrl+1` / `Ctrl+2` | Tidy / Space |
+| `Ctrl+Z` / `Ctrl+Y` | Undo / redo |
+| `Ctrl+\` | Show or hide the sidebar |
+| `Ctrl+Alt+N` | Quick note, from any app |
+| `Ctrl+Alt+S` | Screen snip, from any app |
+| `/` | Insert menu (Tidy) |
+| `V` `T` `N` `C` `B` `S` `F` `A` `D` | Space tools: select, text, sticky, checklist, table, shape, frame, arrow, draw |
 
 ## Where your notes are saved
 
-`Documents\CanvasNotes Library`
+Everything saves on its own to `Documents\CanvasNotes Library`, as plain files you own:
 
 - `boards\` has one `.json` file per board.
-- `media\` has your images, voice notes and video files.
+- `media\` has your images, voice notes, PDFs and video files.
+- `trash\` holds deleted boards for 30 days.
 
-Everything saves on its own. The sidebar has a button that opens this folder.
-
-## Using it
-
-**Tidy**
-- Type `/` on an empty line to insert anything.
-- Shortcuts at the start of a line: `# ` heading, `## ` smaller heading, `- ` bullet, `> ` quote, `[] ` checklist.
-- Drag the ⋮⋮ handle to reorder rows. Click it to change the style, duplicate the row or delete it.
-- Paste a YouTube or Vimeo link on an empty line to turn it into a video. Any other web link becomes a link card with the page's title, description and picture.
-
-**Space**
-- Click anywhere to type. Drag the background to move around. Use Ctrl + scroll to zoom.
-- Tools: `V` select, `T` text, `N` sticky note, `C` checklist, `I` image, `L` video link, `R` voice note, `D` draw. The `⋯` button adds web links, PDFs and screen snips.
-- Double-click a link card to open it in your browser.
-- Drag a card to move it, or use its handle. Drag the bottom-right corner to resize it. Press `Del` to delete the selected card and `Ctrl+D` to duplicate it.
-
-**Everywhere**
-- Paste images with `Ctrl+V`, or drag in images, audio, video or PDF files.
-- Double-click an image to view it full screen: scroll to zoom, drag to pan, arrow keys for the next image. Crop (`C`) and rotate (`R`) never change the original file, and Reset undoes both. Hover an image to add a caption.
-- PDFs show one page at a time. Open them in your PDF viewer with the button on the card.
-- `Ctrl+Alt+S` snips part of the screen, from any app, and adds it to the open board.
-- `Ctrl+N` new board · `Ctrl+1` Tidy · `Ctrl+2` Space · `Ctrl+\` show or hide the sidebar.
+The sidebar has a button that opens this folder.
 
 ## Development
 
@@ -45,6 +78,7 @@ Everything saves on its own. The sidebar has a button that opens this folder.
 npm install
 npm start          # run from source
 npm run dist       # build the installer into dist\
+npm run release    # build and publish a GitHub release (needs GH_TOKEN)
 ```
 
-The code is plain HTML, CSS and JavaScript modules in `src\`, with no build step. `main.js` is the Electron main process. It handles storage and the `app://` protocol, and `preload.js` is the bridge between the two.
+The code is plain HTML, CSS and JavaScript modules in `src\`, with no build step. `main.js` is the Electron main process, and `main\features\` holds its feature modules. [AGENTS.md](AGENTS.md) explains how the code fits together.

@@ -19,6 +19,14 @@ CanvasNotes is a Windows Electron app for boards of notes. The README covers wha
 - `src/js/history.js`: undo/redo. It snapshots `{title, items, extra}` after each `ctx.change()` once edits settle. **Anything you store on a board must live in `board.items` or `board.extra`**, or undo won't cover it. Never keep DOM nodes in board data.
 - `src/js/objects.js` and `src/js/space-objects.js`: shapes, frames and arrows. `objects.js` renders them (shapes and frames also show in Tidy; Tidy skips arrows). `space-objects.js` runs their tools and watches the world with a MutationObserver, so arrows follow any card that moves or grows and a dragged frame carries what's inside it. Arrows store `from`/`to` as `{ id }` or `{ x, y }`; shapes and frames keep their set height in `height`.
 - Space interaction modules: `space-snap.js` (snapping and rect helpers), `space-minimap.js`, `tints.js` (card colors: `it.color` and `applyTint`, shared with Tidy) and `strokes.js` (stroke rendering for pen, highlighter and pressure widths, the eraser hit test and the pen tool picker). Space selection is a set of ids; cards can carry `it.locked`.
+- Hooks for features:
+  - `tidyTopHooks` in `tidy.js` (things above the first row, such as covers).
+  - `f.cnSelTools` on a Space card frame: buttons shown in the selection toolbar when that card is selected alone.
+  - `registerInsert()` in `api.js` adds entries to the `/` menu and the Space "More" menu.
+  - `toast(text, ms, { label, onClick })` shows an action button.
+  - `api.deleteBoard(id)` moves a board to the trash and emits `board:trashed`.
+  - `featureCtx.closeToTray` and `keepAlive` in `main.js` let the window close without quitting.
+- Feature IPC channels in use: `x:search:*`, `x:export:*`, `x:templates:*`, `x:trash:*`, `x:quick:*`, `x:tray:*`, `x:link:*`, `x:snip:*`, `x:media:*` and `x:update:*`.
 - Other modules: `dom.js` (the `h()` element builder, `autosize`, `focusTA`, `iconBtn`), `icons.js` (`icon(name, size)` with Lucide names), `ui.js` (`toast`, `openMenu`, `promptLink`, `pickFiles`), `media.js`, `recorder.js` and `slash.js`.
 
 Both views show **the same `board.items` array**. Tidy uses array order. Space uses `x, y, w` (plus `z`, and `h` as measured). An item added in one view must make sense in the other: give new item types a reasonable look in both.
