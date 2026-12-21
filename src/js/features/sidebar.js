@@ -112,11 +112,14 @@ function boardRow(b, depth, activeId, pinnedRow) {
   return row;
 }
 
-function folderRow(f, depth) {
+function folderRow(f, depth, activeId) {
   const open = !f.collapsed;
   const count = lib().boards.filter((b) => b.folder === f.id).length + subfolders(f.id).length;
+  // A closed folder shows when the open board is somewhere inside it.
+  const active = boardById(activeId);
+  const holds = !open && !!active && (active.folder === f.id || subfolders(f.id).some((s) => s.id === active.folder));
   return h('div', {
-    class: `side-folder${open ? ' open' : ''}`,
+    class: `side-folder${open ? ' open' : ''}${holds ? ' holds-active' : ''}`,
     role: 'button',
     tabindex: '0',
     'aria-expanded': String(open),
@@ -172,7 +175,7 @@ export function renderSidebar() {
     if (key !== null && !kids.length) out.push(h('div', { class: 'side-empty', 'data-into': key, style: { paddingLeft: `${30 + depth * 16}px` } }, 'Empty'));
     for (const c of kids) {
       if (c.kind === 'board') { out.push(boardRow(c.ref, depth, activeId, false)); continue; }
-      out.push(folderRow(c.ref, depth));
+      out.push(folderRow(c.ref, depth, activeId));
       if (!c.ref.collapsed) walk(c.ref.id, depth + 1);
     }
   };
@@ -552,7 +555,7 @@ function openSettings(anchor) {
   const el = h('div', { class: 'popover settings-panel', role: 'dialog', 'aria-label': 'Settings' },
     h('div', { class: 'pop-title' }, 'Settings'),
     toggleRow('Keep running in the tray when the window is closed',
-      'Quick notes with Ctrl+Alt+N keep working. Quit from the tray icon.',
+      'Ctrl+Alt+N quick notes keep working. Quit from the tray icon.',
       settings().keepInTray === true, (v) => setKeepInTray(v)));
   document.body.append(el);
   const r = anchor.getBoundingClientRect();

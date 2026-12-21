@@ -161,3 +161,4 @@
 .side-folder:not(:hover):not(:focus-within) .side-add, .side-folder:not(:hover):not(:focus-within) .side-more { display: none; }
 .side-folder:hover .side-count, .side-folder:focus-within .side-count { display: none; }
 .page-actions:empty { height: 10px; }
+.side-folder.holds-active { color: var(--text); font-weight: 500; }
