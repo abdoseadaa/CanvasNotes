@@ -1,0 +1,317 @@
+'use strict';
+
+const { app, BrowserWindow, ipcMain, protocol, net, shell, session, nativeTheme, Menu } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const fsp = fs.promises;
+const crypto = require('crypto');
+const { Readable } = require('stream');
+
+// The app's pages and media are served from app://canvasnotes/... so that
+// ES modules, media seeking and a stable origin all work.
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
+]);
+
+if (process.env.CANVASNOTES_USERDATA) app.setPath('userData', process.env.CANVASNOTES_USERDATA);
+
+const SRC = path.join(__dirname, 'src');
+const VENDOR = {
+  'lucide.js': path.join(__dirname, 'node_modules', 'lucide', 'dist', 'umd', 'lucide.min.js'),
+};
+
+let LIB, BOARDS, MEDIA;
+let win = null;
+let quitting = false;
+
+const MIME = {
+  html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', css: 'text/css; charset=utf-8',
+  json: 'application/json', svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+  gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', avif: 'image/avif', ico: 'image/x-icon',
+  webm: 'video/webm', mp4: 'video/mp4', mov: 'video/quicktime', m4v: 'video/mp4', ogv: 'video/ogg',
+  mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac',
+};
+
+function setupLibrary() {
+  // CANVASNOTES_LIBRARY lets tests use a throwaway folder.
+  LIB = process.env.CANVASNOTES_LIBRARY || path.join(app.getPath('documents'), 'CanvasNotes Library');
+  BOARDS = path.join(LIB, 'boards');
+  MEDIA = path.join(LIB, 'media');
+  fs.mkdirSync(BOARDS, { recursive: true });
+  fs.mkdirSync(MEDIA, { recursive: true });
+}
+
+function isInside(base, p) {
+  const rel = path.relative(base, p);
+  return !!rel && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+const validId = (id) => typeof id === 'string' && /^[\w-]{1,64}$/.test(id);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------- file serving ----------
+
+async function serveFile(file, request) {
+  const stat = await fsp.stat(file);
+  const ext = path.extname(file).slice(1).toLowerCase();
+  const type = MIME[ext] || 'application/octet-stream';
+  const range = request.headers.get('range');
+  const base = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-cache' };
+  if (range && stat.size > 0) {
+    const m = /bytes=(\d*)-(\d*)/.exec(range);
+    if (m) {
+      let start = m[1] ? parseInt(m[1], 10) : 0;
+      let end = m[2] ? parseInt(m[2], 10) : stat.size - 1;
+      if (!m[1] && m[2]) { start = Math.max(0, stat.size - parseInt(m[2], 10)); end = stat.size - 1; }
+      end = Math.min(end, stat.size - 1);
+      if (start > end) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${stat.size}` } });
+      const stream = Readable.toWeb(fs.createReadStream(file, { start, end }));
+      return new Response(stream, {
+        status: 206,
+        headers: { ...base, 'Content-Range': `bytes ${start}-${end}/${stat.size}`, 'Content-Length': String(end - start + 1) },
+      });
+    }
+  }
+  return new Response(Readable.toWeb(fs.createReadStream(file)), { headers: { ...base, 'Content-Length': String(stat.size) } });
+}
+
+function registerAppProtocol() {
+  protocol.handle('app', async (request) => {
+    try {
+      const url = new URL(request.url);
+      let p = decodeURIComponent(url.pathname);
+      let file = null;
+      if (p.startsWith('/media/')) {
+        const candidate = path.join(MEDIA, path.basename(p));
+        if (isInside(MEDIA, candidate)) file = candidate;
+      } else if (p.startsWith('/vendor/')) {
+        file = VENDOR[path.basename(p)] || null;
+      } else {
+        if (p === '/' || p === '') p = '/index.html';
+        const candidate = path.join(SRC, p);
+        if (isInside(SRC, candidate)) file = candidate;
+      }
+      if (!file || !fs.existsSync(file)) return new Response('Not found', { status: 404 });
+      return await serveFile(file, request);
+    } catch (err) {
+      console.error(err);
+      return new Response('Error', { status: 500 });
+    }
+  });
+}
+
+// ---------- storage ----------
+
+const writeQueues = new Map();
+
+function writeAtomic(file, data) {
+  const prev = writeQueues.get(file) || Promise.resolve();
+  const next = prev.catch(() => {}).then(async () => {
+    const tmp = `${file}.tmp`;
+    await fsp.writeFile(tmp, data);
+    // OneDrive or antivirus can hold a file for a moment, so retry the swap.
+    for (let i = 0; i < 6; i++) {
+      try { await fsp.rename(tmp, file); return; } catch (err) { if (i === 5) break; await sleep(60 * (i + 1)); }
+    }
+    await fsp.writeFile(file, data);
+    await fsp.rm(tmp, { force: true });
+  });
+  writeQueues.set(file, next);
+  return next;
+}
+
+async function readJson(file) {
+  try { return JSON.parse(await fsp.readFile(file, 'utf8')); } catch { return null; }
+}
+
+async function loadLibrary() {
+  let lib = await readJson(path.join(LIB, 'library.json'));
+  if (!lib || !Array.isArray(lib.boards)) lib = { version: 1, boards: [], lastBoard: null, theme: 'system', sidebarCollapsed: false };
+  const files = (await fsp.readdir(BOARDS)).filter((n) => n.endsWith('.json'));
+  const ids = new Set(files.map((n) => n.slice(0, -5)));
+  lib.boards = lib.boards.filter((b) => b && ids.has(b.id));
+  for (const id of ids) {
+    if (lib.boards.some((b) => b.id === id)) continue;
+    const b = await readJson(path.join(BOARDS, `${id}.json`));
+    if (b) lib.boards.push({ id, title: b.title || 'Untitled', updatedAt: b.updatedAt || 0 });
+  }
+  return lib;
+}
+
+function registerIpc() {
+  ipcMain.handle('lib:load', () => loadLibrary());
+
+  ipcMain.handle('lib:save', async (_e, lib) => {
+    if (!lib || !Array.isArray(lib.boards)) throw new Error('Invalid library');
+    await writeAtomic(path.join(LIB, 'library.json'), JSON.stringify(lib, null, 2));
+    return true;
+  });
+
+  ipcMain.handle('board:load', async (_e, id) => {
+    if (!validId(id)) return null;
+    return readJson(path.join(BOARDS, `${id}.json`));
+  });
+
+  ipcMain.handle('board:save', async (_e, board) => {
+    if (!board || !validId(board.id)) throw new Error('Invalid board');
+    await writeAtomic(path.join(BOARDS, `${board.id}.json`), JSON.stringify(board));
+    return true;
+  });
+
+  ipcMain.handle('board:delete', async (_e, id) => {
+    if (!validId(id)) return false;
+    const file = path.join(BOARDS, `${id}.json`);
+    const board = await readJson(file);
+    if (board && Array.isArray(board.items)) {
+      for (const it of board.items) {
+        if (it && typeof it.file === 'string') {
+          const media = path.join(MEDIA, path.basename(it.file));
+          if (isInside(MEDIA, media)) await fsp.rm(media, { force: true }).catch(() => {});
+        }
+      }
+    }
+    await fsp.rm(file, { force: true });
+    return true;
+  });
+
+  ipcMain.handle('media:save', async (_e, bytes, ext) => {
+    const safeExt = typeof ext === 'string' && /^[a-z0-9]{1,8}$/i.test(ext) ? ext.toLowerCase() : 'bin';
+    const name = `${Date.now().toString(36)}-${crypto.randomBytes(5).toString('hex')}.${safeExt}`;
+    await fsp.writeFile(path.join(MEDIA, name), Buffer.from(bytes));
+    return name;
+  });
+
+  ipcMain.handle('open:external', (_e, url) => {
+    if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url);
+  });
+
+  ipcMain.handle('lib:reveal', () => shell.openPath(LIB));
+
+  ipcMain.handle('theme:set', (_e, t) => {
+    if (['system', 'light', 'dark'].includes(t)) nativeTheme.themeSource = t;
+  });
+
+  ipcMain.handle('video:info', async (_e, url) => {
+    try {
+      const u = new URL(url);
+      let api = null;
+      if (/(^|\.)youtube\.com$|(^|\.)youtu\.be$/i.test(u.hostname)) api = `https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(url)}`;
+      else if (/(^|\.)vimeo\.com$/i.test(u.hostname)) api = `https://vimeo.com/api/oembed.json?url=${encodeURIComponent(url)}`;
+      if (!api) return null;
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 6000);
+      const res = await net.fetch(api, { signal: ctrl.signal });
+      clearTimeout(t);
+      if (!res.ok) return null;
+      const j = await res.json();
+      return {
+        title: String(j.title || '').slice(0, 300),
+        thumbnail_url: typeof j.thumbnail_url === 'string' && j.thumbnail_url.startsWith('https://') ? j.thumbnail_url : null,
+      };
+    } catch {
+      return null;
+    }
+  });
+
+  ipcMain.on('app:flushed', () => {
+    quitting = true;
+    if (win && !win.isDestroyed()) win.close();
+  });
+}
+
+// ---------- window ----------
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1320,
+    height: 860,
+    minWidth: 820,
+    minHeight: 560,
+    title: 'CanvasNotes',
+    icon: path.join(__dirname, 'src', 'icon.png'),
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#191919' : '#ffffff',
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: true,
+    },
+  });
+
+  win.once('ready-to-show', () => win.show());
+  win.loadURL('app://canvasnotes/index.html');
+
+  if (process.env.CANVASNOTES_USERDATA) {
+    win.webContents.on('console-message', (e, level, message) => {
+      console.log(`[page:${e.level ?? level}] ${e.message ?? message}`);
+    });
+  }
+
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+
+  win.webContents.on('before-input-event', (_e, input) => {
+    if (input.type !== 'keyDown') return;
+    if (input.key === 'F12' || (input.control && input.shift && input.key.toLowerCase() === 'i')) win.webContents.toggleDevTools();
+  });
+
+  // Let the page save anything pending before the window closes.
+  win.on('close', (e) => {
+    if (quitting) return;
+    e.preventDefault();
+    win.webContents.send('app:flush');
+    setTimeout(() => { quitting = true; if (win && !win.isDestroyed()) win.close(); }, 2500);
+  });
+  win.on('closed', () => { win = null; });
+}
+
+function setupSession() {
+  const ses = session.defaultSession;
+  // Microphone for voice notes; nothing else is granted.
+  ses.setPermissionRequestHandler((_wc, permission, callback, details) => {
+    if (permission === 'media') {
+      const types = details.mediaTypes || [];
+      callback(types.every((t) => t === 'audio'));
+      return;
+    }
+    callback(permission === 'clipboard-sanitized-write' || permission === 'fullscreen');
+  });
+  ses.setPermissionCheckHandler((_wc, permission) => permission === 'media' || permission === 'clipboard-sanitized-write' || permission === 'fullscreen');
+
+  // YouTube's embedded player refuses to play without an http(s) referrer,
+  // which a desktop app page does not send on its own.
+  ses.webRequest.onBeforeSendHeaders(
+    { urls: ['https://www.youtube-nocookie.com/*', 'https://www.youtube.com/*'] },
+    (details, callback) => {
+      const headers = details.requestHeaders;
+      if (!headers.Referer && !headers.referer) headers.Referer = 'https://canvasnotes.app/';
+      callback({ requestHeaders: headers });
+    }
+  );
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+  });
+
+  app.whenReady().then(() => {
+    app.setAppUserModelId('com.canvasnotes.app');
+    Menu.setApplicationMenu(null);
+    setupLibrary();
+    setupSession();
+    registerAppProtocol();
+    registerIpc();
+    createWindow();
+  });
+
+  app.on('window-all-closed', () => app.quit());
+}

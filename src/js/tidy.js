@@ -1,0 +1,418 @@
+// Tidy view: the board's items as rows, top to bottom, like a page.
+
+import { h, autosize, autosizeIn } from './dom.js';
+import { icon } from './icons.js';
+import { newItem, placeBelow, parseVideo, uid } from './model.js';
+import { renderWidget, textWidget } from './widgets.js';
+import { openSlash } from './slash.js';
+import { openMenu, pickFiles, promptLink, toast } from './ui.js';
+import { importFile } from './media.js';
+import { recordVoice } from './recorder.js';
+
+const TEXT_STYLES = [
+  { key: 'p', label: 'Text', icon: 'type' },
+  { key: 'h1', label: 'Heading 1', icon: 'heading-1' },
+  { key: 'h2', label: 'Heading 2', icon: 'heading-2' },
+  { key: 'bullet', label: 'Bulleted list', icon: 'list' },
+  { key: 'quote', label: 'Quote', icon: 'quote' },
+];
+
+export function renderTidy(container, board, ctx) {
+  const scroller = h('div', { class: 'tidy-scroll' });
+  const col = h('div', { class: 'tidy' });
+  const tail = h('div', { class: 'tidy-tail', title: 'Click to add a line', onclick: onTail });
+  scroller.append(col);
+  container.append(scroller);
+
+  const rows = new Map(); // item id -> row element
+  let slash = null; // { it, menu }
+  const idxOf = (id) => board.items.findIndex((i) => i.id === id);
+
+  // ---------- building rows ----------
+
+  function makeText(text = '', style = 'p') {
+    const it = newItem('text', { text, style });
+    Object.assign(it, placeBelow(board));
+    return it;
+  }
+
+  function build() {
+    closeSlash();
+    rows.forEach((r) => r.cnDestroy && r.cnDestroy());
+    rows.clear();
+    col.replaceChildren();
+    if (!board.items.length) board.items.push(makeText());
+    for (const it of board.items) col.append(makeRow(it));
+    col.append(tail);
+    autosizeIn(col);
+    requestAnimationFrame(() => autosizeIn(col));
+  }
+
+  function makeRow(it) {
+    const body = it.type === 'text'
+      ? textBody(it)
+      : renderWidget(it, { mode: 'tidy', change: ctx.change, remove: () => removeBlock(it) });
+    const plus = h('button', {
+      class: 'g-btn', title: 'Add below', 'aria-label': 'Add a block below',
+      onclick: () => { const n = makeText('/'); insertAfter(it, n, 'end'); checkSlash(n, rows.get(n.id).querySelector('textarea')); },
+    }, icon('plus', 16));
+    const grip = h('button', { class: 'g-btn grip', title: 'Drag to move, click for options', 'aria-label': 'Block options' }, icon('grip-vertical', 16));
+    const row = h('div', {
+      class: `blk b-${it.type}${it.type === 'text' ? ` s-${it.style || 'p'}` : ''}`,
+      'data-id': it.id,
+    }, h('div', { class: 'gutter' }, plus, grip), h('div', { class: 'blk-body' }, body));
+    grip.addEventListener('pointerdown', (e) => startReorder(e, it, row, grip));
+    row.cnFocus = (where) => body.cnFocus && body.cnFocus(where);
+    row.cnDestroy = () => body.cnDestroy && body.cnDestroy();
+    rows.set(it.id, row);
+    return row;
+  }
+
+  function textBody(it) {
+    const w = textWidget(it, { mode: 'tidy', change: ctx.change });
+    const ta = w.cnTA;
+    ta.addEventListener('input', () => {
+      if (applyMarkdown(it, ta)) return;
+      checkSlash(it, ta);
+    });
+    ta.addEventListener('keydown', (e) => onTextKey(e, it, ta));
+    ta.addEventListener('blur', () => setTimeout(() => {
+      if (slash && slash.it === it && document.activeElement !== ta) closeSlash();
+    }, 120));
+    return w;
+  }
+
+  // ---------- row operations ----------
+
+  function mount(row) {
+    autosizeIn(row);
+    requestAnimationFrame(() => autosizeIn(row));
+  }
+
+  function insertAfter(ref, it, where = 'start') {
+    const i = ref ? idxOf(ref.id) : -1;
+    board.items.splice(i + 1, 0, it);
+    const row = makeRow(it);
+    if (ref && rows.get(ref.id)) rows.get(ref.id).after(row);
+    else col.prepend(row);
+    mount(row);
+    if (where) row.cnFocus(where);
+    ctx.change();
+    return row;
+  }
+
+  function removeBlock(it, save = true) {
+    const i = idxOf(it.id);
+    if (i < 0) return;
+    board.items.splice(i, 1);
+    const row = rows.get(it.id);
+    if (row) { row.cnDestroy && row.cnDestroy(); row.remove(); }
+    rows.delete(it.id);
+    if (!board.items.length) build();
+    if (save) ctx.change();
+  }
+
+  function replaceBlock(old, items) {
+    const i = idxOf(old.id);
+    if (i < 0) return;
+    items.forEach((n, k) => {
+      if (k === 0) { n.x = old.x; n.y = old.y; if (old.auto) n.auto = true; } else Object.assign(n, placeBelow(board));
+    });
+    board.items.splice(i, 1, ...items);
+    const oldRow = rows.get(old.id);
+    const newRows = items.map(makeRow);
+    oldRow.replaceWith(...newRows);
+    rows.delete(old.id);
+    newRows.forEach(mount);
+    ctx.change();
+  }
+
+  function restyle(it, caret = 0) {
+    const old = rows.get(it.id);
+    const row = makeRow(it);
+    old.replaceWith(row);
+    mount(row);
+    row.cnFocus(caret);
+    ctx.change();
+  }
+
+  function neighborText(it, dir) {
+    for (let i = idxOf(it.id) + dir; i >= 0 && i < board.items.length; i += dir) {
+      if (board.items[i].type === 'text') return board.items[i];
+    }
+    return null;
+  }
+
+  function onTail() {
+    const last = board.items[board.items.length - 1];
+    if (last && last.type === 'text' && !last.text) { rows.get(last.id).cnFocus('end'); return; }
+    const n = makeText();
+    board.items.push(n);
+    const row = makeRow(n);
+    tail.before(row);
+    mount(row);
+    row.cnFocus('start');
+    ctx.change();
+  }
+
+  // ---------- typing ----------
+
+  function applyMarkdown(it, ta) {
+    if ((it.style || 'p') !== 'p') return false;
+    const m = ta.value.match(/^(#{1,2}|[-*]|>|\[\s?\])\s/);
+    if (!m || ta.selectionStart !== m[0].length) return false;
+    closeSlash();
+    const tok = m[1];
+    const rest = ta.value.slice(m[0].length);
+    if (tok.startsWith('[')) {
+      const n = newItem('checklist', { rows: [{ id: uid(), text: rest, done: false }] });
+      replaceBlock(it, [n]);
+      rows.get(n.id).cnFocus('row');
+      return true;
+    }
+    it.style = tok === '#' ? 'h1' : tok === '##' ? 'h2' : tok === '>' ? 'quote' : 'bullet';
+    it.text = rest;
+    restyle(it, 0);
+    return true;
+  }
+
+  function onTextKey(e, it, ta) {
+    if (slash && slash.it === it) {
+      if (slash.menu.handleKey(e)) { e.preventDefault(); return; }
+    }
+    if (e.isComposing) return;
+    const s = ta.selectionStart;
+    const en = ta.selectionEnd;
+    const style = it.style || 'p';
+
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if ((style === 'bullet' || style === 'quote') && it.text === '') { it.style = 'p'; restyle(it, 0); return; }
+      const before = ta.value.slice(0, s);
+      const after = ta.value.slice(en);
+      it.text = before;
+      ta.value = before;
+      autosize(ta);
+      insertAfter(it, makeText(after, style === 'bullet' ? 'bullet' : 'p'), 'start');
+      return;
+    }
+
+    if (e.key === 'Backspace' && s === 0 && en === 0) {
+      if (style !== 'p') { e.preventDefault(); it.style = 'p'; restyle(it, 0); return; }
+      const i = idxOf(it.id);
+      const prev = board.items[i - 1];
+      if (prev && prev.type === 'text') {
+        e.preventDefault();
+        const caret = prev.text.length;
+        prev.text += it.text;
+        removeBlock(it, false);
+        const prow = rows.get(prev.id);
+        const pta = prow.querySelector('textarea');
+        pta.value = prev.text;
+        autosize(pta);
+        prow.cnFocus(caret);
+        ctx.change();
+        return;
+      }
+      if (it.text === '' && board.items.length > 1) {
+        e.preventDefault();
+        const next = neighborText(it, 1);
+        removeBlock(it);
+        if (next) rows.get(next.id).cnFocus('start');
+      }
+      return;
+    }
+
+    if (e.key === 'ArrowUp' && s === 0 && en === 0) {
+      const p = neighborText(it, -1);
+      if (p) { e.preventDefault(); rows.get(p.id).cnFocus('end'); }
+      return;
+    }
+    if (e.key === 'ArrowDown' && en === ta.value.length) {
+      const n = neighborText(it, 1);
+      if (n) { e.preventDefault(); rows.get(n.id).cnFocus('start'); }
+    }
+  }
+
+  // ---------- slash menu ----------
+
+  function checkSlash(it, ta) {
+    const m = ta.value.match(/^\/([^\n/]{0,30})$/);
+    if (m && ta.selectionStart === ta.value.length) {
+      if (!slash || slash.it !== it) {
+        closeSlash();
+        const anchor = rows.get(it.id).querySelector('.blk-body');
+        const menu = openSlash(anchor, (key) => pickSlash(it, key), () => { if (slash && slash.menu === menu) slash = null; });
+        slash = { it, menu };
+      }
+      slash.menu.update(m[1]);
+    } else {
+      closeSlash();
+    }
+  }
+
+  function closeSlash() {
+    if (slash) { const s = slash; slash = null; s.menu.close(); }
+  }
+
+  async function pickSlash(it, key) {
+    closeSlash();
+    const row = rows.get(it.id);
+    const ta = row && row.querySelector('textarea');
+    it.text = '';
+    if (ta) { ta.value = ''; autosize(ta); }
+
+    if (TEXT_STYLES.some((t) => t.key === key)) { it.style = key; restyle(it, 0); return; }
+
+    if (key === 'image') {
+      const files = await pickFiles('image/*', true);
+      const items = [];
+      for (const f of files) {
+        try { const n = await importFile(f); if (n) items.push(n); } catch (err) { console.error(err); toast(`Couldn't add ${f.name}.`); }
+      }
+      if (items.length && board.items.includes(it)) replaceBlock(it, items);
+      else if (ta) ta.focus();
+      return;
+    }
+    if (key === 'video') {
+      const url = await promptLink(row.getBoundingClientRect(), 'below');
+      const v = url && parseVideo(url);
+      if (v && board.items.includes(it)) replaceBlock(it, [newItem('video', v)]);
+      else if (ta) ta.focus();
+      return;
+    }
+    if (key === 'audio') {
+      const n = await recordVoice();
+      if (n && board.items.includes(it)) replaceBlock(it, [n]);
+      else if (ta) ta.focus();
+      return;
+    }
+
+    const n = newItem(key);
+    replaceBlock(it, [n]);
+    if (key === 'divider' || key === 'drawing') {
+      const t = makeText();
+      insertAfter(n, t, 'start');
+    } else {
+      rows.get(n.id).cnFocus(key === 'checklist' ? 'title' : 'end');
+    }
+  }
+
+  // ---------- reorder and block menu ----------
+
+  function startReorder(e, it, row, grip) {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const sy = e.clientY;
+    let dragging = false;
+    let target = null;
+    const line = h('div', { class: 'drop-line' });
+    const blocks = () => [...col.querySelectorAll(':scope > .blk')];
+
+    const move = (ev) => {
+      if (!dragging) {
+        if (Math.abs(ev.clientY - sy) < 4) return;
+        dragging = true;
+        row.classList.add('dragging');
+        col.append(line);
+        document.body.classList.add('grabbing');
+      }
+      const list = blocks();
+      target = list.length;
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i].getBoundingClientRect();
+        if (ev.clientY < r.top + r.height / 2) { target = i; break; }
+      }
+      const ref = list[target];
+      const last = list[list.length - 1];
+      line.style.top = `${ref ? ref.offsetTop - 2 : last.offsetTop + last.offsetHeight + 1}px`;
+      const sr = scroller.getBoundingClientRect();
+      if (ev.clientY < sr.top + 48) scroller.scrollTop -= 14;
+      else if (ev.clientY > sr.bottom - 48) scroller.scrollTop += 14;
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      document.body.classList.remove('grabbing');
+      if (!dragging) { blockMenu(it, grip); return; }
+      row.classList.remove('dragging');
+      line.remove();
+      const from = idxOf(it.id);
+      let to = target;
+      if (to > from) to -= 1;
+      if (to == null || to === from) return;
+      board.items.splice(from, 1);
+      board.items.splice(to, 0, it);
+      const others = blocks().filter((r) => r !== row);
+      if (others[to]) others[to].before(row); else tail.before(row);
+      ctx.change();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
+  function blockMenu(it, anchor) {
+    const r = anchor.getBoundingClientRect();
+    const entries = [];
+    if (it.type === 'text') {
+      entries.push({ heading: 'Turn into' });
+      for (const t of TEXT_STYLES) {
+        entries.push({
+          label: t.label, icon: t.icon, active: (it.style || 'p') === t.key,
+          onClick: () => { it.style = t.key; restyle(it, it.text.length); },
+        });
+      }
+      entries.push('sep');
+    }
+    entries.push({ label: 'Duplicate', icon: 'copy', onClick: () => duplicate(it) });
+    entries.push({ label: 'Delete', icon: 'trash-2', danger: true, onClick: () => removeBlock(it) });
+    openMenu({ x: r.left, y: r.bottom + 4, flipY: r.top }, entries);
+  }
+
+  function duplicate(it) {
+    const copy = structuredClone(it);
+    copy.id = uid();
+    if (Array.isArray(copy.rows)) copy.rows.forEach((r) => { r.id = uid(); });
+    Object.assign(copy, placeBelow(board));
+    insertAfter(it, copy, null);
+  }
+
+  // ---------- keep text wrapped when the window resizes ----------
+
+  let lastW = 0;
+  const ro = new ResizeObserver(() => {
+    const w = scroller.clientWidth;
+    if (w !== lastW) { lastW = w; autosizeIn(col); }
+  });
+  ro.observe(scroller);
+
+  build();
+  const first = board.items[0];
+  if (board.items.length === 1 && first.type === 'text' && !first.text) rows.get(first.id).cnFocus('start');
+
+  return {
+    destroy() {
+      ro.disconnect();
+      closeSlash();
+      rows.forEach((r) => r.cnDestroy && r.cnDestroy());
+    },
+    /** Pasted or dropped things go after the line you're on, or at the end. */
+    insertItems(items) {
+      if (!items.length) return;
+      const active = document.activeElement && document.activeElement.closest && document.activeElement.closest('.blk');
+      const cur = active ? board.items[idxOf(active.dataset.id)] : null;
+      if (cur && cur.type === 'text' && !cur.text) {
+        replaceBlock(cur, items);
+      } else {
+        let ref = cur || board.items[board.items.length - 1];
+        for (const n of items) {
+          Object.assign(n, placeBelow(board));
+          insertAfter(ref, n, null);
+          ref = n;
+        }
+      }
+      const lastRow = rows.get(items[items.length - 1].id);
+      if (lastRow) lastRow.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    },
+  };
+}

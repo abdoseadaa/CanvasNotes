@@ -1,0 +1,175 @@
+// Data model shared by both views.
+//
+// A board holds one ordered list of items. Tidy shows them top to bottom in
+// that order; Space shows the same items at their x/y positions. Every item
+// therefore always has an order (its index) and a position.
+
+export const uid = () => crypto.randomUUID();
+
+export const STICKY_COLORS = ['yellow', 'pink', 'blue', 'green', 'purple'];
+export const PEN_COLORS = ['ink', 'red', 'blue', 'green', 'orange'];
+export const PEN_SIZES = [2, 4, 8];
+
+/** The pen used by both the Space draw tool and Tidy drawing pads. */
+export const pen = { color: 'ink', size: 4 };
+export const penVar = (c) => `var(--pen-${PEN_COLORS.includes(c) ? c : 'ink'})`;
+
+export const DEFAULT_W = {
+  text: 300, sticky: 220, checklist: 260, image: 360, video: 400, audio: 320, drawing: 640, divider: 320,
+};
+
+export function newItem(type, props = {}) {
+  const base = { id: uid(), type, x: 0, y: 0, w: DEFAULT_W[type] || 300 };
+  switch (type) {
+    case 'text': Object.assign(base, { text: '', style: 'p' }); break;
+    case 'sticky': Object.assign(base, { text: '', color: 'yellow' }); break;
+    case 'checklist': Object.assign(base, { title: '', rows: [{ id: uid(), text: '', done: false }] }); break;
+    case 'drawing': Object.assign(base, { vw: 640, vh: 280, strokes: [] }); break;
+    default: break;
+  }
+  return Object.assign(base, props);
+}
+
+export function newBoard(title = 'Untitled') {
+  const now = Date.now();
+  return { id: uid(), title, mode: 'tidy', createdAt: now, updatedAt: now, items: [] };
+}
+
+/** Rough height of an item on the canvas, for placing new things below it. */
+export function estimateH(it) {
+  if (it.h) return it.h;
+  const lines = (text, width, charW) => String(text || '').split('\n')
+    .reduce((n, p) => n + Math.max(1, Math.ceil((p.length * charW) / Math.max(40, width))), 0);
+  switch (it.type) {
+    case 'text': {
+      const big = it.style === 'h1' ? [17, 38, 20] : it.style === 'h2' ? [12, 28, 14] : [8, 24, 0];
+      return big[2] + lines(it.text, it.w, big[0]) * big[1] + 6;
+    }
+    case 'sticky': return Math.max(96, 34 + lines(it.text, it.w - 28, 7.6) * 23);
+    case 'checklist': return 70 + (it.rows || []).reduce((n, r) => n + lines(r.text, it.w - 50, 7.6) * 23 + 5, 0);
+    case 'image': return it.iw ? (it.w * it.ih) / it.iw : 240;
+    case 'video': return (it.w * 9) / 16 + 44;
+    case 'audio': return 84;
+    case 'drawing': return (it.w * it.vh) / it.vw;
+    default: return 40;
+  }
+}
+
+/**
+ * Where to put an item added from Tidy so it lands under everything in Space.
+ * `auto` marks it as placed for you: Space may nudge it down once it knows
+ * real heights, until you move it yourself.
+ */
+export function placeBelow(board) {
+  if (!board.items.length) return { x: 80, y: 60, auto: true };
+  let maxY = 0;
+  let minX = Infinity;
+  for (const it of board.items) {
+    maxY = Math.max(maxY, (it.y || 0) + estimateH(it));
+    minX = Math.min(minX, it.x || 0);
+  }
+  return { x: Number.isFinite(minX) ? Math.round(minX) : 80, y: Math.round(maxY + 24), auto: true };
+}
+
+// ---------- video links ----------
+
+function parseStart(t) {
+  if (!t) return 0;
+  if (/^\d+$/.test(t)) return +t;
+  const m = t.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/);
+  return m ? (+(m[1] || 0)) * 3600 + (+(m[2] || 0)) * 60 + (+(m[3] || 0)) : 0;
+}
+
+/**
+ * Turns a pasted link into video data:
+ * { kind: 'youtube' | 'vimeo' | 'remote' | 'link', url, vid?, start? } or null.
+ */
+export function parseVideo(raw) {
+  let s = String(raw || '').trim();
+  if (!s || /\s/.test(s)) return null;
+  if (!/^https?:\/\//i.test(s)) {
+    if (/^(www\.|m\.)?(youtube\.com|youtu\.be|vimeo\.com)\//i.test(s)) s = `https://${s}`;
+    else return null;
+  }
+  let u;
+  try { u = new URL(s); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol)) return null;
+  const host = u.hostname.replace(/^(www\.|m\.|music\.)/, '');
+  let id = null;
+  if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    if (u.pathname === '/watch') id = u.searchParams.get('v');
+    else {
+      const m = u.pathname.match(/^\/(shorts|embed|live|v)\/([\w-]{6,})/);
+      if (m) id = m[2];
+    }
+  }
+  if (id && /^[\w-]{6,20}$/.test(id)) {
+    return { kind: 'youtube', vid: id, url: u.href, start: parseStart(u.searchParams.get('t') || u.searchParams.get('start')) };
+  }
+  if (host === 'vimeo.com' || host === 'player.vimeo.com') {
+    const m = u.pathname.match(/\/(?:video\/)?(\d{5,})/);
+    if (m) return { kind: 'vimeo', vid: m[1], url: u.href };
+  }
+  if (/\.(mp4|webm|mov|m4v|ogv)$/i.test(u.pathname)) return { kind: 'remote', url: u.href };
+  return { kind: 'link', url: u.href };
+}
+
+export function embedUrl(it) {
+  if (it.kind === 'youtube') return `https://www.youtube-nocookie.com/embed/${it.vid}?autoplay=1&rel=0${it.start ? `&start=${it.start}` : ''}`;
+  if (it.kind === 'vimeo') return `https://player.vimeo.com/video/${it.vid}?autoplay=1`;
+  return null;
+}
+
+export function hostOf(url) {
+  try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; }
+}
+
+export const mediaUrl = (file) => `app://canvasnotes/media/${encodeURIComponent(file || '')}`;
+
+// ---------- drawing ----------
+
+/** Smooth SVG path through the points of a stroke. */
+export function strokePath(pts) {
+  if (!pts.length) return '';
+  if (pts.length === 1) { const [x, y] = pts[0]; return `M${x} ${y} L${x + 0.1} ${y + 0.1}`; }
+  let d = `M${pts[0][0]} ${pts[0][1]}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = (pts[i][0] + pts[i + 1][0]) / 2;
+    const my = (pts[i][1] + pts[i + 1][1]) / 2;
+    d += ` Q${pts[i][0]} ${pts[i][1]} ${mx.toFixed(1)} ${my.toFixed(1)}`;
+  }
+  const l = pts[pts.length - 1];
+  d += ` L${l[0]} ${l[1]}`;
+  return d;
+}
+
+// ---------- first run ----------
+
+export function welcomeBoard() {
+  const b = newBoard('Welcome');
+  b.items = [
+    newItem('text', { text: 'Welcome to CanvasNotes', style: 'h1', x: 80, y: 60, w: 460 }),
+    newItem('text', {
+      text: 'Every board has two views. Tidy (where you are now) keeps everything in neat rows like a page. Space puts the same things on a free canvas where you can place anything anywhere. Switch at the top right.',
+      x: 80, y: 130, w: 460,
+    }),
+    newItem('checklist', {
+      title: 'Try it out',
+      x: 80, y: 260, w: 400,
+      rows: [
+        'Click the empty space below and type / to insert something',
+        'Paste an image with Ctrl+V',
+        'Paste a YouTube link into an empty line',
+        'Record a voice note',
+        'Switch to Space and click anywhere to type',
+        'Draw something in Space with the pencil',
+      ].map((text) => ({ id: uid(), text, done: false })),
+    }),
+    newItem('sticky', {
+      text: 'Everything saves on its own. Your boards live in Documents\\CanvasNotes Library.',
+      x: 600, y: 70, w: 230, color: 'yellow',
+    }),
+  ];
+  return b;
+}

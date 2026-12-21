@@ -1,0 +1,36 @@
+{
+  "name": "canvasnotes",
+  "productName": "CanvasNotes",
+  "version": "1.0.0",
+  "description": "Boards for notes, images, videos, voice notes and drawings, in a tidy or free-form view.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.canvasnotes.app",
+    "productName": "CanvasNotes",
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    }
+  },
+  "dependencies": {
+    "lucide": "^1.94.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

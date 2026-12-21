@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://i.ytimg.com https://i.vimeocdn.com; media-src 'self' blob: https:; frame-src https://www.youtube-nocookie.com https://www.youtube.com https://player.vimeo.com; connect-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>CanvasNotes</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <div class="side-head">
+        <div class="brand"><span class="brand-mark" aria-hidden="true"></span>CanvasNotes</div>
+        <button class="ibtn" id="collapse-btn" title="Hide sidebar (Ctrl+\)" aria-label="Hide sidebar"></button>
+      </div>
+      <button class="side-new" id="new-board" title="New board (Ctrl+N)"></button>
+      <div class="side-label">Boards</div>
+      <nav id="board-list" aria-label="Boards"></nav>
+      <div class="side-foot">
+        <button class="side-foot-btn" id="theme-btn"></button>
+        <button class="side-foot-btn" id="folder-btn"></button>
+      </div>
+    </aside>
+    <main id="main">
+      <header id="topbar">
+        <button class="ibtn" id="expand-btn" title="Show sidebar (Ctrl+\)" aria-label="Show sidebar"></button>
+        <input id="board-title" spellcheck="false" aria-label="Board title" placeholder="Untitled" maxlength="200">
+        <span id="save-status" aria-live="polite"></span>
+        <div class="seg" role="tablist" aria-label="View">
+          <button data-mode="tidy" role="tab" title="Tidy view (Ctrl+1)"></button>
+          <button data-mode="space" role="tab" title="Space view (Ctrl+2)"></button>
+        </div>
+      </header>
+      <div id="view"></div>
+    </main>
+  </div>
+  <script src="vendor/lucide.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
