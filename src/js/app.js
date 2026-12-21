@@ -149,6 +149,7 @@ async function openBoard(id, opts = {}) {
   document.title = `${b.title || 'Untitled'} · CanvasNotes`;
   renderSidebar();
   renderView();
+  absorbRenderChanges();
   updateHistoryButtons();
   setStatus('saved');
   emit('board:opened', b);
@@ -182,7 +183,9 @@ function setMode(mode) {
   S.board.items = S.board.items.filter((i) => !(i.type === 'text' && !String(i.text || '').trim()));
   S.board.mode = mode;
   scheduleSave(S.board);
+  if (S.history) S.history.commit();
   renderView();
+  absorbRenderChanges();
 }
 
 async function createBoard(opts = {}) {
@@ -247,9 +250,21 @@ function restoreFromHistory(fn) {
   if (meta) meta.title = S.board.title;
   renderSidebar();
   renderView();
+  absorbRenderChanges();
   scheduleSave(S.board);
   updateHistoryButtons();
   emit('board:changed', S.board);
+}
+
+/**
+ * A view may adjust the board while it renders and on the next frames (Space
+ * settles cards Tidy placed). Those adjustments aren't undo steps.
+ */
+function absorbRenderChanges() {
+  const hist = S.history;
+  if (!hist) return;
+  hist.absorb();
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (S.history === hist) hist.absorb(); }));
 }
 
 function undo() { restoreFromHistory(S.history.undo); }

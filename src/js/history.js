@@ -45,11 +45,21 @@ export function createHistory(board) {
     },
     /** Snapshot right now, e.g. just before a big change like a delete. */
     commit,
-    canUndo: () => undoStack.length > 0 || snapshot(board) !== current,
+    /**
+     * Takes in changes a view makes on its own while it renders (like Space
+     * nudging cards down once it knows their heights) without making an undo
+     * step. Otherwise undoing to a state the view adjusts again would get stuck.
+     */
+    absorb() {
+      clearTimeout(timer);
+      timer = null;
+      current = snapshot(board);
+    },
+    canUndo: () => undoStack.length > 0 || !!timer,
     canRedo: () => redoStack.length > 0,
     /** Returns true if something changed. */
     undo() {
-      commit();
+      if (timer) commit();
       if (!undoStack.length) return false;
       redoStack.push(current);
       current = undoStack.pop();
@@ -57,7 +67,7 @@ export function createHistory(board) {
       return true;
     },
     redo() {
-      commit();
+      if (timer) commit();
       if (!redoStack.length) return false;
       undoStack.push(current);
       current = redoStack.pop();
