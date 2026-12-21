@@ -26,9 +26,13 @@ export const TEXT_PLACEHOLDER = {
   p: "Type '/' for commands", h1: 'Heading 1', h2: 'Heading 2', bullet: 'List item', quote: 'Quote',
 };
 
+/** Features can add to a finished widget: fn(it, el, c). */
+export const widgetExtras = [];
+
 export function renderWidget(it, c) {
   const el = widgetFor(it, c);
   applyTint(el, it);
+  for (const fn of widgetExtras) { try { fn(it, el, c); } catch (err) { console.error(err); } }
   return el;
 }
 
