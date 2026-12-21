@@ -30,9 +30,18 @@ $tag = "v$version"
 # ---- token ----
 $token = $env:GH_TOKEN
 if (-not $token) {
-  $out = "protocol=https`nhost=github.com`n`n" | git -c credential.interactive=false credential fill 2>$null
-  if ($out) { $token = (($out | Select-String '^password=').Line) -replace '^password=', '' }
-  Remove-Variable out -ErrorAction SilentlyContinue
+  # Windows PowerShell puts a byte-order mark in front of text it pipes to a
+  # program, and git then can't read the request. So the request (no secret
+  # in it) goes in a plain ASCII file that cmd feeds to git.
+  $req = [IO.Path]::GetTempFileName()
+  try {
+    [IO.File]::WriteAllText($req, "protocol=https`nhost=github.com`n`n", [Text.Encoding]::ASCII)
+    $env:GIT_TERMINAL_PROMPT = '0'
+    $out = cmd /c "git -c credential.interactive=false credential fill < `"$req`" 2>nul"
+    $line = $out | Where-Object { $_ -like 'password=*' } | Select-Object -First 1
+    if ($line) { $token = $line.Substring(9) }
+  } catch { } finally { Remove-Item $req -ErrorAction SilentlyContinue }
+  Remove-Variable out, line -ErrorAction SilentlyContinue
 }
 if (-not $token) {
   $secure = Read-Host -AsSecureString 'GitHub token (input hidden)'
