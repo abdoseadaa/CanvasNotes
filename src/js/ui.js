@@ -23,7 +23,7 @@ export function toast(msg, ms = 4200, action = null) {
 
 let openM = null;
 
-function placeFloating(el, at) {
+export function placeFloating(el, at) {
   const r = el.getBoundingClientRect();
   let x = at.x;
   let y = at.y;

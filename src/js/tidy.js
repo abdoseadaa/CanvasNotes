@@ -11,6 +11,8 @@ import { importFile } from './media.js';
 import { recordVoice } from './recorder.js';
 import { getInserts, getItemActions } from './api.js';
 import { setupBlockSelect } from './tidy-select.js';
+import { paintDue } from './due.js';
+import { moveTask } from './due-core.js';
 
 const TEXT_STYLES = [
   { key: 'p', label: 'Text', icon: 'type' },
@@ -181,6 +183,7 @@ export function renderTidy(container, board, ctx) {
     if (tok.startsWith('[')) {
       const row = { id: uid(), text: '', done: false };
       setRich(row, rest);
+      moveTask(it, row);
       const n = newItem('checklist', { rows: [row] });
       replaceBlock(it, [n]);
       rows.get(n.id).cnFocus('row');
@@ -208,7 +211,9 @@ export function renderTidy(container, board, ctx) {
       // Formatting on either side of the caret carries over.
       const parts = ed.splitAt(s, en);
       setRich(it, parts.before);
-      insertAfter(it, makeText(parts.after, style === 'bullet' ? 'bullet' : 'p'), 'start');
+      const below = makeText(parts.after, style === 'bullet' ? 'bullet' : 'p');
+      if (!it.text && below.text) { moveTask(it, below); paintDue(); } // the due date goes with the text
+      insertAfter(it, below, 'start');
       return;
     }
 
@@ -219,6 +224,7 @@ export function renderTidy(container, board, ctx) {
       if (prev && prev.type === 'text') {
         e.preventDefault();
         const caret = (prev.text || '').length;
+        if (!prev.text) { moveTask(it, prev); paintDue(); }
         setRich(prev, joinContent(prev, it));
         removeBlock(it, false);
         const prow = rows.get(prev.id);

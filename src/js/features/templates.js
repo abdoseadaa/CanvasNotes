@@ -224,6 +224,7 @@ function userTemplates() {
   return s.templates.filter((t) => t && typeof t === 'object' && Array.isArray(t.items));
 }
 
+const MODES = { tidy: 'Tidy', space: 'Space', kanban: 'Kanban', calendar: 'Calendar' };
 const mediaFiles = (items) => [...new Set(items.filter((it) => it && typeof it.file === 'string' && it.file).map((it) => it.file))];
 
 /** Copy items (and extra) with fresh ids everywhere and fresh copies of their media. */
@@ -255,7 +256,7 @@ export async function saveAsTemplate(name) {
   if (JSON.stringify(src).length > 3e6) { toast('This board is too big to save as a template.'); return null; }
   const copy = await freshCopy(src, extra);
   const tpl = {
-    id: uid(), name: label, title: board.title || label, mode: board.mode === 'space' ? 'space' : 'tidy',
+    id: uid(), name: label, title: board.title || label, mode: board.mode,
     items: copy.items, extra: copy.extra || undefined, media: mediaFiles(copy.items), createdAt: Date.now(),
   };
   const s = settings();
@@ -286,7 +287,7 @@ export async function useTemplate(t) {
     opts = { title: built.title || tpl.name, items: built.items, mode: tpl.mode };
   } else {
     const copy = await freshCopy(t.items || [], t.extra);
-    opts = { title: t.title || t.name, items: copy.items, mode: t.mode === 'space' ? 'space' : 'tidy' };
+    opts = { title: t.title || t.name, items: copy.items, mode: MODES[t.mode] ? t.mode : 'tidy' };
     if (copy.extra) opts.extra = copy.extra;
   }
   // Space opens fitted to the whole layout when the board has no saved view.
@@ -385,7 +386,7 @@ export function openGallery() {
   };
 
   const card = (t, items, isUser) => h('div', {
-    class: 'tpl-card', role: 'button', tabindex: '0', 'aria-label': `${t.name}, ${t.mode === 'space' ? 'Space' : 'Tidy'}`,
+    class: 'tpl-card', role: 'button', tabindex: '0', 'aria-label': `${t.name}, ${MODES[t.mode] || 'Tidy'}`,
     onclick: () => pick(t),
     onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(t); } },
   },
@@ -393,7 +394,7 @@ export function openGallery() {
   h('div', { class: 'tpl-info' },
     h('div', { class: 'tpl-name' }, icon(t.icon || (isUser ? 'bookmark' : 'file-text'), 15), h('span', {}, t.name)),
     h('div', { class: 'tpl-desc' }, t.desc || (isUser ? `Saved ${new Date(t.createdAt || Date.now()).toLocaleDateString()}` : '')),
-    h('span', { class: 'tpl-mode' }, t.mode === 'space' ? 'Space' : 'Tidy')),
+    h('span', { class: 'tpl-mode' }, MODES[t.mode] || 'Tidy')),
   isUser ? h('button', {
     class: 'ibtn tpl-del', title: 'Delete template', 'aria-label': `Delete template ${t.name}`,
     onclick: async (e) => {

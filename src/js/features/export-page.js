@@ -9,6 +9,7 @@ import { itemText, mediaUrl, hostOf } from '../model.js';
 import { renderSpace } from '../space.js';
 import { drawingSvg, sanitizedNodes, fmtDuration, videoThumb } from './export-common.js';
 import { cellStr } from '../table-model.js';
+import { dueNote } from '../due-core.js';
 
 const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -131,6 +132,7 @@ function textBlock(it) {
   const el = h(tag, { class: `xp-text s-${style}` });
   if (typeof it.html === 'string' && it.html.trim()) el.append(sanitizedNodes(it.html));
   else el.textContent = itemText(it);
+  el.append(dueNote(it));
   return el;
 }
 
@@ -138,6 +140,7 @@ function richOrPlain(it) {
   const el = h('div', { class: 'xp-rich' });
   if (typeof it.html === 'string' && it.html.trim()) el.append(sanitizedNodes(it.html));
   else el.textContent = itemText(it);
+  el.append(dueNote(it));
   return el;
 }
 
@@ -176,7 +179,7 @@ function itemBlock(it) {
       return h('div', { class: 'xp-check' },
         it.title ? h('div', { class: 'xp-check-t' }, it.title) : null,
         rows.map((r) => h('div', { class: `xp-row${r.done ? ' done' : ''}` },
-          h('span', { class: 'xp-box' }, r.done ? icon('check', 11) : null), h('span', {}, r.text))));
+          h('span', { class: 'xp-box' }, r.done ? icon('check', 11) : null), h('span', {}, r.text, dueNote(r)))));
     }
     case 'image':
       if (!it.file) return null;
