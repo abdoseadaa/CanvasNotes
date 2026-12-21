@@ -1,10 +1,21 @@
 // Table data, with no DOM. Used by model.js (new items, text, height) and table.js.
 //
 // A table item looks like:
-//   { type: 'table', cols: [{ id, w, kind: 'text'|'number'|'check' }],
-//     rows: [{ id, cells: { [colId]: string|boolean } }], header: true }
+//   { type: 'table', cols: [{ id, w, kind: 'text'|'number'|'check', sum? }],
+//     rows: [{ id, cells: { [colId]: string|boolean } }], header: true,
+//     summary?: true, filters?: [{ col, op, value }] }
 // When `header` is true the first row is the header. Header cells are always text.
+// `sum` is what the summary row shows for a column (SUMS). Filters only hide rows.
+//
+// A cell starting with "=" holds a formula (formula.js). To show or read cells,
+// use calcTable(it) or tableReader(it), which give results; `row.cells` has what
+// was typed. Wrap anything that adds, removes or reorders rows or columns in
+// restructure(it, fn), so formulas keep pointing at the right cells.
 // The item's `w` is kept equal to the columns' total width plus the card's padding.
+
+import {
+  evaluateGrid, isFormula, parseNumber, literalValue, valueText, numbers, formatNumber, positions, remapFormula,
+} from './formula.js';
 
 export const COL_W = 146;
 export const MIN_COL_W = 48;
@@ -45,7 +56,8 @@ export function normalizeTable(it) {
     while (seen.has(id)) id = newColId();
     seen.add(id);
     const w = Number.isFinite(c.w) ? Math.min(MAX_COL_W, Math.max(MIN_COL_W, Math.round(c.w))) : COL_W;
-    return { id, w, kind: KINDS.includes(c.kind) ? c.kind : 'text' };
+    const kind = KINDS.includes(c.kind) ? c.kind : 'text';
+    return { id, w, kind, ...(sumsFor(kind).includes(c.sum) ? { sum: c.sum } : {}) };
   });
   if (!it.cols.length) it.cols = [newCol()];
   if (!Array.isArray(it.rows)) it.rows = [];
@@ -55,6 +67,11 @@ export function normalizeTable(it) {
   }));
   if (!it.rows.length) it.rows = [newRow(it.cols)];
   it.header = it.header !== false;
+  if (it.filters) {
+    const ok = (Array.isArray(it.filters) ? it.filters : []).filter((f) => f && typeof f === 'object'
+      && it.cols.some((c) => c.id === f.col && filterOps(c.kind).includes(f.op)));
+    if (ok.length) it.filters = ok.map((f) => ({ col: f.col, op: f.op, value: String(f.value ?? '') })); else delete it.filters;
+  }
   return it;
 }
 
@@ -71,11 +88,43 @@ export function cellValue(it, col, rowIdx, text) {
   return String(text ?? '');
 }
 
+// ---------- reading cells ----------
+
+/**
+ * The table's cells with formulas worked out:
+ *   text(row, col)   what the cell shows ("✓" or "" for a checkbox)
+ *   value(row, col)  { v, f, s } or { err: { code, msg } }, see formula.js
+ *   isFormula(row, col), hasFormulas
+ * It's a snapshot: get a new one after a change.
+ */
+export function calcTable(it) {
+  const cols = it.cols || [];
+  const rows = it.rows || [];
+  const raw = (r, c) => { const cells = rows[r].cells; return cells ? cells[cols[c].id] : ''; };
+  const rowAt = new Map(rows.map((r, i) => [r, i]));
+  const colAt = new Map(cols.map((c, i) => [c, i]));
+  const grid = evaluateGrid({ rows: rows.length, cols: cols.length, header: it.header !== false, raw, name: (c) => cellStr(raw(0, c)) });
+  const isFx = (row, col) => grid.hasFormulas && grid.isFormulaAt(rowAt.get(row), colAt.get(col));
+  const value = (row, col) => grid.value(rowAt.get(row), colAt.get(col));
+  return {
+    hasFormulas: grid.hasFormulas,
+    isFormula: isFx,
+    value,
+    text: (row, col) => (isFx(row, col) ? valueText(value(row, col)) : cellStr(row.cells && row.cells[col.id])),
+  };
+}
+
+/** (row, col) => the text a cell shows. For export, search, copy and AI. */
+export function tableReader(it) {
+  return calcTable(it).text;
+}
+
 /** Cells as tab-separated lines, for search and export. */
 export function tableText(it) {
   const cols = it.cols || [];
+  const read = tableReader(it);
   return (it.rows || [])
-    .map((r) => cols.map((c) => cellStr(r.cells && r.cells[c.id]).replace(/[\t\n]+/g, ' ')).join('\t'))
+    .map((r) => cols.map((c) => read(r, c).replace(/[\t\n]+/g, ' ')).join('\t'))
     .filter((line) => line.trim())
     .join('\n');
 }
@@ -83,17 +132,128 @@ export function tableText(it) {
 /** Rough height on the canvas. */
 export function tableHeight(it) {
   const cols = it.cols || [];
-  const rowsH = (it.rows || []).reduce((sum, r) => {
+  const calc = calcTable(it);
+  const rowsH = shownRows(it, calc).reduce((sum, r) => {
     let lines = 1;
     for (const c of cols) {
-      const text = cellStr(r.cells && r.cells[c.id]);
+      const text = calc.text(r, c);
       const per = Math.max(1, Math.floor((c.w - 18) / 7.4));
       const n = text.split('\n').reduce((k, p) => k + Math.max(1, Math.ceil(p.length / per)), 0);
       lines = Math.max(lines, n);
     }
     return sum + lines * 21 + 13;
   }, 0);
-  return 14 + 1 + rowsH + 26 + 2;
+  return 14 + 1 + rowsH + 26 + 2 + (it.summary ? 31 : 0) + (activeFilters(it).length ? 34 : 0);
+}
+
+// ---------- filters ----------
+
+/** op -> [label, needs a value] */
+export const FILTERS = {
+  contains: ['contains', true],
+  is: ['is', true],
+  isnt: ['is not', true],
+  gt: ['is greater than', true],
+  lt: ['is less than', true],
+  empty: ['is empty', false],
+  filled: ['is not empty', false],
+  checked: ['is checked', false],
+  unchecked: ['is not checked', false],
+};
+export function filterOps(kind) {
+  if (kind === 'check') return ['checked', 'unchecked'];
+  if (kind === 'number') return ['is', 'isnt', 'gt', 'lt', 'empty', 'filled', 'contains'];
+  return ['contains', 'is', 'isnt', 'gt', 'lt', 'empty', 'filled'];
+}
+
+/** Filters that do something: one still waiting for its value doesn't hide anything. */
+export const activeFilters = (it) => (Array.isArray(it.filters) ? it.filters : [])
+  .filter((f) => FILTERS[f.op] && (!FILTERS[f.op][1] || String(f.value).trim()) && (it.cols || []).some((c) => c.id === f.col));
+
+function passes(f, value, text) {
+  const want = String(f.value ?? '').trim();
+  const same = () => {
+    const w = literalValue(want).v;
+    if (typeof value.v === 'number' && typeof w === 'number') return value.v === w;
+    return text.trim().toLowerCase() === want.toLowerCase();
+  };
+  switch (f.op) {
+    case 'contains': return text.toLowerCase().includes(want.toLowerCase());
+    case 'is': return same();
+    case 'isnt': return !same();
+    case 'empty': return !text.trim();
+    case 'filled': return !!text.trim();
+    case 'checked': return value.v === true || (typeof value.v === 'string' && toBool(value.v));
+    case 'unchecked': return !(value.v === true || (typeof value.v === 'string' && toBool(value.v)));
+    default: {
+      if (!text.trim() || value.err) return false;
+      const w = literalValue(want).v;
+      let d;
+      if (typeof w === 'number') { if (typeof value.v !== 'number') return false; d = value.v - w; } else d = text.localeCompare(want, undefined, { numeric: true, sensitivity: 'base' });
+      return f.op === 'gt' ? d > 0 : d < 0;
+    }
+  }
+}
+
+/** The rows to show: the header row and the rows that pass every filter. */
+export function shownRows(it, calc = null) {
+  const rows = it.rows || [];
+  const filters = activeFilters(it);
+  if (!filters.length) return rows;
+  const c = calc || calcTable(it);
+  const pairs = filters.map((f) => [f, it.cols.find((x) => x.id === f.col)]);
+  return rows.filter((r, i) => isHeader(it, i) || pairs.every(([f, col]) => passes(f, c.value(r, col), c.text(r, col))));
+}
+
+// ---------- summary row ----------
+
+export const SUMS = { sum: 'Sum', avg: 'Average', min: 'Min', max: 'Max', count: 'Count', filled: 'Filled', checked: 'Checked' };
+export const sumsFor = (kind) => (kind === 'check' ? ['checked', 'count'] : ['sum', 'avg', 'min', 'max', 'count', 'filled']);
+
+/** What the summary row shows for a column over `rows` (body rows): { label, text, error }, or null. */
+export function summarize(col, rows, calc) {
+  if (!SUMS[col.sum] || !sumsFor(col.kind).includes(col.sum)) return null;
+  const label = SUMS[col.sum];
+  const vals = rows.map((r) => calc.value(r, col));
+  if (col.sum === 'count') return { label, text: formatNumber(rows.length, { group: true }) };
+  if (col.sum === 'filled') return { label, text: formatNumber(rows.filter((r) => calc.text(r, col).trim()).length, { group: true }) };
+  if (col.sum === 'checked') return { label, text: rows.length ? `${Math.round((vals.filter((x) => x.v === true).length / rows.length) * 100)}%` : '–' };
+  const bad = vals.find((x) => x.err);
+  if (bad) return { label, text: bad.err.code, error: bad.err.msg };
+  if (!vals.some((x) => typeof x.v === 'number')) return { label, text: '–' };
+  try {
+    return { label, text: valueText(numbers({ sum: 'SUM', avg: 'AVERAGE', min: 'MIN', max: 'MAX' }[col.sum], vals)) };
+  } catch (e) { return { label, text: e.code || '–', error: e.message }; }
+}
+
+/** The summary row over all rows as [text per column], for export. Null when it's off or empty. */
+export function summaryTexts(it) {
+  if (!it.summary) return null;
+  const calc = calcTable(it);
+  const body = it.header ? it.rows.slice(1) : it.rows;
+  const out = it.cols.map((c) => { const s = summarize(c, body, calc); return s ? `${s.label}: ${s.text}` : ''; });
+  return out.some(Boolean) ? out : null;
+}
+
+// ---------- changing the shape ----------
+
+/** Runs fn, which adds, removes or reorders rows or columns, and updates the references in formulas. */
+export function restructure(it, fn) {
+  const rows = it.rows.slice();
+  const cols = it.cols.slice();
+  fn();
+  const moved = (a, b) => a.length !== b.length || a.some((x, i) => x !== b[i]);
+  const rm = moved(rows, it.rows) ? positions(rows, it.rows) : null;
+  const cm = moved(cols, it.cols) ? positions(cols, it.cols) : null;
+  if (rm || cm) editFormulas(it, (text) => remapFormula(text, rm, cm));
+}
+
+/** Replaces the text of every formula with fn(text). */
+export function editFormulas(it, fn) {
+  it.rows.forEach((r, i) => {
+    if (isHeader(it, i)) return;
+    for (const c of it.cols) if (isFormula(r.cells[c.id])) r.cells[c.id] = fn(r.cells[c.id]);
+  });
 }
 
 // ---------- tab-separated text ----------
@@ -168,9 +328,7 @@ export function gridFromClipboard(dt, minCols = 1) {
   return grid;
 }
 
-const NUM_RE = /^\s*[-+]?[$€£¥]?\s*[-+]?(\d{1,3}(,\d{3})+|\d+)?(\.\d+)?\s*%?\s*$/;
-export const looksNumeric = (v) => typeof v === 'string' && /\d/.test(v) && NUM_RE.test(v);
-export const toNumber = (v) => parseFloat(String(v).replace(/[,$€£¥%\s]/g, ''));
+export const looksNumeric = (v) => typeof v === 'string' && !!parseNumber(v);
 
 /** Table item data built from a pasted grid. The first row becomes the header. */
 export function tableFromGrid(grid) {
@@ -181,7 +339,7 @@ export function tableFromGrid(grid) {
     const longest = vals.reduce((m, v) => Math.max(m, ...String(v).split('\n').map((l) => l.length)), 0);
     const body = vals.slice(1).filter((v) => String(v).trim());
     let kind = 'text';
-    if (body.length && body.every(looksNumeric)) kind = 'number';
+    if (body.some(looksNumeric) && body.every((v) => looksNumeric(v) || isFormula(v))) kind = 'number';
     else if (body.length && body.every((v) => /^\s*(true|false)\s*$/i.test(v))) kind = 'check'; // spreadsheet checkboxes
     cols.push(newCol(Math.min(280, Math.max(72, Math.round(longest * 7.4 + 22))), kind));
   }
@@ -189,28 +347,25 @@ export function tableFromGrid(grid) {
   return { cols, rows, header: true, w: cols.reduce((s, c) => s + c.w, 0) + PAD_W };
 }
 
-/** Sort body rows (not the header) by a column. dir is 1 or -1. Empty cells go last. */
+/** Sort body rows (not the header) by a column's results. dir is 1 or -1. Empty cells and errors go last. */
 export function sortRows(it, colId, dir) {
   const col = it.cols.find((c) => c.id === colId);
   if (!col) return;
+  const calc = calcTable(it);
   const head = it.header ? it.rows.slice(0, 1) : [];
   const body = it.header ? it.rows.slice(1) : it.rows.slice();
   const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
   const key = (r) => {
-    const v = r.cells[colId];
-    if (col.kind === 'check') return { empty: false, n: toBool(v) ? 1 : 0 };
-    const s = cellStr(v).trim();
-    if (!s) return { empty: true };
-    if (col.kind === 'number') {
-      const n = toNumber(s);
-      return Number.isFinite(n) ? { empty: false, n } : { empty: false, s };
-    }
-    return { empty: false, s };
+    const x = calc.value(r, col);
+    if (col.kind === 'check') return { n: x.v === true || (typeof x.v === 'string' && toBool(x.v)) ? 1 : 0 };
+    if (x.err) return { last: 1 };
+    if (typeof x.v === 'number') return { n: x.v };
+    const s = typeof x.v === 'boolean' ? valueText(x) : x.v.trim();
+    return s ? { s } : { last: 2 };
   };
   const decorated = body.map((r, i) => ({ r, i, k: key(r) }));
   decorated.sort((a, b) => {
-    if (a.k.empty !== b.k.empty) return a.k.empty ? 1 : -1;
-    if (a.k.empty) return a.i - b.i;
+    if (a.k.last || b.k.last) return (a.k.last || 0) - (b.k.last || 0) || a.i - b.i;
     let d;
     if (a.k.n != null && b.k.n != null) d = a.k.n - b.k.n;
     else if (a.k.n != null) d = -1;
@@ -218,18 +373,26 @@ export function sortRows(it, colId, dir) {
     else d = coll.compare(a.k.s, b.k.s);
     return d * dir || a.i - b.i;
   });
-  it.rows = [...head, ...decorated.map((d) => d.r)];
+  restructure(it, () => { it.rows = [...head, ...decorated.map((d) => d.r)]; });
 }
 
 /** Change a column's kind, converting its body cells. */
 export function setColKind(it, colId, kind) {
   const col = it.cols.find((c) => c.id === colId);
   if (!col || !KINDS.includes(kind) || col.kind === kind) return;
+  const calc = kind === 'check' ? calcTable(it) : null; // checkboxes keep a formula's result
+  const values = calc && it.rows.map((r) => calc.text(r, col));
   it.rows.forEach((r, i) => {
     if (isHeader(it, i)) return;
     const v = r.cells[colId];
-    if (kind === 'check') r.cells[colId] = toBool(v);
+    if (kind === 'check') r.cells[colId] = toBool(values[i]);
     else if (typeof v === 'boolean') r.cells[colId] = v ? 'Yes' : '';
   });
   col.kind = kind;
+  if (!sumsFor(kind).includes(col.sum)) delete col.sum;
+  setFilters(it, (it.filters || []).filter((f) => f.col !== colId || filterOps(kind).includes(f.op)));
+}
+
+export function setFilters(it, list) {
+  if (list.length) it.filters = list; else delete it.filters;
 }

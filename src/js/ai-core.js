@@ -13,7 +13,7 @@ import { api } from './api.js';
 import { toast } from './ui.js';
 import { newItem, estimateH, itemText, uid } from './model.js';
 import { sanitizeHTML, htmlToText, joinContent } from './rich.js';
-import { tableFromGrid, cellStr } from './table-model.js';
+import { tableFromGrid, tableReader } from './table-model.js';
 
 const TEXTUAL = ['text', 'sticky', 'checklist', 'table'];
 export const isTextual = (items) => items.length > 0 && items.every((it) => TEXTUAL.includes(it.type));
@@ -54,7 +54,8 @@ export function sourceText(items) {
       return [it.title ? `${it.title}:` : '', ...(it.rows || []).map((r) => `- [${r.done ? 'x' : ' '}] ${r.text || ''}`)].filter(Boolean).join('\n');
     }
     if (it.type === 'table') {
-      return (it.rows || []).map((r) => (it.cols || []).map((c) => cellStr(r.cells ? r.cells[c.id] : '')).join('\t')).join('\n');
+      const read = tableReader(it); // formulas as their results
+      return (it.rows || []).map((r) => (it.cols || []).map((c) => read(r, c)).join('\t')).join('\n');
     }
     return itemText(it);
   }).filter((s) => s.trim()).join('\n\n');

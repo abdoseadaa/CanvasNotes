@@ -8,7 +8,7 @@ import { icon } from '../icons.js';
 import { itemText, mediaUrl, hostOf } from '../model.js';
 import { renderSpace } from '../space.js';
 import { drawingSvg, sanitizedNodes, fmtDuration, videoThumb } from './export-common.js';
-import { cellStr } from '../table-model.js';
+import { tableReader, summaryTexts } from '../table-model.js';
 
 const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -188,10 +188,13 @@ function itemBlock(it) {
       const cols = it.cols || [];
       const rows = it.rows || [];
       if (!cols.length || !rows.length) return null;
+      const read = tableReader(it);
+      const sums = summaryTexts(it);
+      const foot = sums ? h('tfoot', { style: { display: 'table-row-group' } }, h('tr', {}, sums.map((s, i) => h('td', { class: cols[i].kind === 'number' ? 'num' : null, style: { fontWeight: '600' } }, s)))) : null;
       return h('table', { class: 'xp-table' }, h('tbody', {}, rows.map((r, ri) => h('tr', {}, cols.map((c) => {
         const head = !!it.header && ri === 0;
-        return h(head ? 'th' : 'td', { class: !head && c.kind === 'number' ? 'num' : null }, cellStr(r.cells && r.cells[c.id]));
-      })))));
+        return h(head ? 'th' : 'td', { class: !head && c.kind === 'number' ? 'num' : null }, read(r, c));
+      })))), foot);
     }
     case 'audio': {
       const d = fmtDuration(it.duration);

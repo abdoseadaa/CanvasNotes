@@ -11,7 +11,7 @@ import { openMenu, toast } from '../ui.js';
 import { flush } from '../store.js';
 import { itemText } from '../model.js';
 import { drawingSvg, itemMarkdownText, fmtDuration } from './export-common.js';
-import { cellStr } from '../table-model.js';
+import { tableReader, summaryTexts } from '../table-model.js';
 
 // ---------- markdown ----------
 
@@ -105,8 +105,11 @@ export function boardToMarkdown(board) {
         break;
       case 'table': {
         const cols = it.cols || [];
-        const rows = (it.rows || []).map((r) => cols.map((c) => cellStr(r.cells && r.cells[c.id])
-          .replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim()));
+        const read = tableReader(it);
+        const esc = (s) => s.replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim();
+        const rows = (it.rows || []).map((r) => cols.map((c) => esc(read(r, c))));
+        const sums = summaryTexts(it);
+        if (sums && rows.length) rows.push(sums.map((s) => (s ? `**${esc(s)}**` : '')));
         if (!cols.length || !rows.length) break;
         const row = (cells) => `| ${cells.join(' | ')} |`;
         const head = it.header ? rows.shift() : cols.map(() => '');
