@@ -97,6 +97,11 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; user-select: none;
   color: var(--text-2); flex-shrink: 0;
 }
 .ibtn:hover { background: var(--hover); color: var(--text); }
+.ibtn.dim { opacity: 0.4; }
+#topbar-tools, #history-btns { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+#history-btns { margin-right: 6px; }
+.reveal-flash { animation: reveal-flash 1.6s ease-out; }
+@keyframes reveal-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--accent); border-radius: 10px; } 100% { box-shadow: 0 0 0 3px transparent; } }
 
 .btn {
   height: 34px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--border-2);

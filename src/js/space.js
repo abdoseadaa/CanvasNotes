@@ -570,6 +570,21 @@ export function renderSpace(container, board, ctx) {
   });
 
   return {
+    /** Center the view on an item, select it and flash it. */
+    reveal(id) {
+      const it = board.items.find((i) => i.id === id);
+      const f = frames.get(id);
+      if (!it || !f) return;
+      const r = root.getBoundingClientRect();
+      view.x = r.width / 2 - (it.x + it.w / 2) * view.z;
+      view.y = r.height / 2 - (it.y + f.offsetHeight / 2) * view.z;
+      applyView();
+      saveViewSoon();
+      select(it);
+      f.classList.remove('reveal-flash');
+      void f.offsetWidth;
+      f.classList.add('reveal-flash');
+    },
     destroy() {
       window.removeEventListener('keydown', onKey);
       clearTimeout(viewTimer);

@@ -1,0 +1,76 @@
+// Shared app API so features can work together without reaching into app.js.
+//
+// app.js fills in the functions on `api` at startup. Feature modules import
+// `api` and call it, e.g. api.openBoard(id, { reveal: itemId }).
+//
+// Commands are actions with a name, shown in the command palette (Ctrl+K)
+// and optionally bound to a shortcut. Register them from any module:
+//   registerCommand({ id: 'export.pdf', label: 'Export board as PDF', icon: 'file-down', run: () => ... })
+
+export const api = {
+  /** The library: { boards: [{ id, title, updatedAt, ... }], settings, ... } */
+  library: () => null,
+  /** The open board object (live; mutate it and call api.change()). */
+  board: () => null,
+  /** Current view: 'tidy' | 'space'. */
+  mode: () => 'tidy',
+  /** Mark the open board as changed (saves and records undo). */
+  change: () => {},
+  /** Re-render the current view from the board data. */
+  rerender: () => {},
+  /** Open a board. opts.reveal = item id to scroll to and highlight. */
+  openBoard: async (_id, _opts) => {},
+  /** Create a board. opts: { title, items, mode, open = true }. Returns the board. */
+  createBoard: async (_opts) => null,
+  /** Load any board's data without opening it (read-only use). */
+  loadBoard: async (_id) => null,
+  /** Switch view of the open board. */
+  setMode: (_mode) => {},
+  /** Re-draw the sidebar (after changing library metadata). */
+  refreshSidebar: () => {},
+  /** Save library metadata (boards list, settings). */
+  saveLibrary: async () => {},
+  /** Insert items into the current view at the usual place. */
+  insertItems: (_items, _clientPoint) => {},
+  undo: () => {},
+  redo: () => {},
+};
+
+const commands = new Map();
+const listeners = new Set();
+
+export function registerCommand(cmd) {
+  commands.set(cmd.id, cmd);
+  listeners.forEach((fn) => fn());
+}
+
+export function getCommands() {
+  return [...commands.values()];
+}
+
+export function onCommandsChanged(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+/** App-wide settings live in library.settings. */
+export function settings() {
+  const lib = api.library();
+  if (!lib) return {};
+  if (!lib.settings || typeof lib.settings !== 'object') lib.settings = {};
+  return lib.settings;
+}
+
+// Simple event bus for cross-feature notifications.
+// Events used so far: 'board:opened' (board), 'board:changed' (board),
+// 'library:changed' (library), 'view:rendered' ({ mode, board })
+const bus = new Map();
+export function on(event, fn) {
+  if (!bus.has(event)) bus.set(event, new Set());
+  bus.get(event).add(fn);
+  return () => bus.get(event).delete(fn);
+}
+export function emit(event, data) {
+  const set = bus.get(event);
+  if (set) set.forEach((fn) => { try { fn(data); } catch (err) { console.error(err); } });
+}

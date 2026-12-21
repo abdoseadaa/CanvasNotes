@@ -1,6 +1,9 @@
 'use strict';
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+// Feature channels all start with "x:" (see main/features/).
+const isFeatureChannel = (c) => typeof c === 'string' && c.startsWith('x:');
 
 contextBridge.exposeInMainWorld('cn', {
   loadLibrary: () => ipcRenderer.invoke('lib:load'),
@@ -19,4 +22,19 @@ contextBridge.exposeInMainWorld('cn', {
       ipcRenderer.send('app:flushed');
     });
   },
+
+  /** Call a feature handler in the main process. */
+  invoke: (channel, ...args) => {
+    if (!isFeatureChannel(channel)) return Promise.reject(new Error(`Not a feature channel: ${channel}`));
+    return ipcRenderer.invoke(channel, ...args);
+  },
+  /** Listen for a feature event from the main process. Returns an unsubscribe function. */
+  on: (channel, cb) => {
+    if (!isFeatureChannel(channel)) return () => {};
+    const fn = (_e, ...args) => cb(...args);
+    ipcRenderer.on(channel, fn);
+    return () => ipcRenderer.removeListener(channel, fn);
+  },
+  /** Real path of a dropped/picked File (empty string if none). */
+  pathForFile: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
 });

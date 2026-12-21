@@ -1,0 +1,19 @@
+# Launches CanvasNotes for testing with a throwaway library and DevTools on a port.
+#   powershell -File tools\run-test.ps1 -Port 9340 -Name mytest [-FakeMic] [-Fresh]
+# Then drive it with: node tools\cdp.mjs <port> eval "..." | shot file.png | click x y | drag ... | type "..." | key Enter [ctrl]
+# Page console output is printed to this process's output as [page:level] lines.
+param(
+  [int]$Port = 9340,
+  [string]$Name = 'test',
+  [switch]$FakeMic,
+  [switch]$Fresh
+)
+$root = Split-Path -Parent $PSScriptRoot
+$base = Join-Path $env:TEMP "canvasnotes-test\$Name"
+if ($Fresh -and (Test-Path $base)) { Remove-Item -Recurse -Force $base }
+$env:CANVASNOTES_LIBRARY = Join-Path $base 'lib'
+$env:CANVASNOTES_USERDATA = Join-Path $base 'userdata'
+$args = @('.', "--remote-debugging-port=$Port")
+if ($FakeMic) { $args += '--use-fake-device-for-media-stream'; $args += '--use-fake-ui-for-media-stream' }
+Set-Location $root
+& (Join-Path $root 'node_modules\.bin\electron.cmd') @args 2>&1

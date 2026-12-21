@@ -15,6 +15,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "main/**/*",
       "src/**/*"
     ],
     "win": {

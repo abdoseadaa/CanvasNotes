@@ -219,6 +219,42 @@ function registerIpc() {
   });
 }
 
+// ---------- feature modules ----------
+//
+// Each file in main/features/ exports register(ctx). ctx gives the paths and
+// helpers below. Features talk to the page with channels named "x:<feature>:...":
+// ipcMain.handle('x:search:index', ...) in main, window.cn.invoke('x:search:index')
+// in the page, and ctx.send('x:capture:done', data) / window.cn.on(...) for events.
+
+const featureCtx = {
+  get paths() { return { LIB, BOARDS, MEDIA, SRC, ROOT: __dirname }; },
+  getWindow: () => win,
+  send: (channel, ...args) => { if (win && !win.isDestroyed()) win.webContents.send(channel, ...args); },
+  showWindow: () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); },
+  isQuitting: () => quitting,
+  setQuitting: (v) => { quitting = v; },
+  readJson,
+  writeAtomic,
+  isInside,
+  validId,
+  // Hooks other features can set:
+  onWindowCreated: [], // fns(win)
+  onBeforeQuit: [], // fns()
+};
+
+function loadMainFeatures() {
+  const dir = path.join(__dirname, 'main', 'features');
+  if (!fs.existsSync(dir)) return;
+  for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('.js')).sort()) {
+    try {
+      const mod = require(path.join(dir, name));
+      if (typeof mod.register === 'function') mod.register(featureCtx);
+    } catch (err) {
+      console.error(`Feature ${name} failed to load`, err);
+    }
+  }
+}
+
 // ---------- window ----------
 
 function createWindow() {
@@ -243,6 +279,7 @@ function createWindow() {
 
   win.once('ready-to-show', () => win.show());
   win.loadURL('app://canvasnotes/index.html');
+  for (const fn of featureCtx.onWindowCreated) { try { fn(win); } catch (err) { console.error(err); } }
 
   if (process.env.CANVASNOTES_USERDATA) {
     win.webContents.on('console-message', (e, level, message) => {
@@ -310,8 +347,14 @@ if (!app.requestSingleInstanceLock()) {
     setupSession();
     registerAppProtocol();
     registerIpc();
+    loadMainFeatures();
     createWindow();
   });
 
-  app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', () => {
+    for (const fn of featureCtx.onBeforeQuit) { try { fn(); } catch (err) { console.error(err); } }
+  });
+
+  // A feature (such as a tray icon) may keep the app running with no window.
+  app.on('window-all-closed', () => { if (!featureCtx.keepAlive) app.quit(); });
 }

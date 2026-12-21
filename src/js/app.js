@@ -1,4 +1,4 @@
-import { h } from './dom.js';
+import { h, iconBtn } from './dom.js';
 import { icon } from './icons.js';
 import { newBoard, newItem, parseVideo, welcomeBoard } from './model.js';
 import { initStore, scheduleSave, flush, saveLibrary } from './store.js';
@@ -6,8 +6,11 @@ import { renderTidy } from './tidy.js';
 import { renderSpace } from './space.js';
 import { importFile } from './media.js';
 import { openMenu, toast, closeMenu } from './ui.js';
+import { createHistory } from './history.js';
+import { api, emit, registerCommand } from './api.js';
+import { loadFeatures } from './features/index.js';
 
-const S = { lib: null, board: null, view: null };
+const S = { lib: null, board: null, view: null, history: null };
 const $ = (sel) => document.querySelector(sel);
 
 const appEl = $('#app');
@@ -18,6 +21,8 @@ const statusEl = $('#save-status');
 const modeBtns = [...document.querySelectorAll('.seg button')];
 const themeBtn = $('#theme-btn');
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+let undoBtn = null;
+let redoBtn = null;
 
 // ---------- theme ----------
 
@@ -63,9 +68,13 @@ function setupChrome() {
   modeBtns[0].append(icon('layout-list', 15), h('span', {}, 'Tidy'));
   modeBtns[1].append(icon('layout-grid', 15), h('span', {}, 'Space'));
 
+  undoBtn = iconBtn('undo-2', 'Undo (Ctrl+Z)', () => undo());
+  redoBtn = iconBtn('redo-2', 'Redo (Ctrl+Y)', () => redo());
+  $('#history-btns').append(undoBtn, redoBtn);
+
   $('#collapse-btn').addEventListener('click', () => setCollapsed(true));
   $('#expand-btn').addEventListener('click', () => setCollapsed(false));
-  $('#new-board').addEventListener('click', createBoard);
+  $('#new-board').addEventListener('click', () => createBoard());
   $('#folder-btn').addEventListener('click', () => window.cn.revealLibrary());
   themeBtn.addEventListener('click', cycleTheme);
   modeBtns.forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
@@ -78,7 +87,7 @@ function setupChrome() {
     const el = listEl.querySelector(`[data-id="${S.board.id}"] .side-title`);
     if (el) el.textContent = S.board.title || 'Untitled';
     document.title = `${S.board.title || 'Untitled'} · CanvasNotes`;
-    scheduleSave(S.board);
+    boardChanged();
   });
   titleInput.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === 'Escape') {
@@ -86,7 +95,7 @@ function setupChrome() {
       titleInput.blur();
       // Enter goes straight to writing on the board.
       if (e.key === 'Enter' && S.board && S.board.mode === 'tidy') {
-        const first = viewEl.querySelector('.blk textarea');
+        const first = viewEl.querySelector('.blk textarea, .blk [contenteditable="true"]');
         if (first) first.focus();
       }
     }
@@ -94,6 +103,13 @@ function setupChrome() {
 
   appEl.classList.toggle('collapsed', !!S.lib.sidebarCollapsed);
   darkQuery.addEventListener('change', applyTheme);
+}
+
+function updateHistoryButtons() {
+  if (!undoBtn || !S.history) return;
+  undoBtn.disabled = false;
+  undoBtn.classList.toggle('dim', !S.history.canUndo());
+  redoBtn.classList.toggle('dim', !S.history.canRedo());
 }
 
 function renderSidebar() {
@@ -135,8 +151,20 @@ function boardMenu(b, at) {
 
 // ---------- boards ----------
 
-async function openBoard(id) {
-  if (S.board && S.board.id === id && S.view) return;
+/** Every change to the open board comes through here. */
+function boardChanged() {
+  if (!S.board) return;
+  scheduleSave(S.board);
+  if (S.history) S.history.record();
+  setTimeout(updateHistoryButtons, 520);
+  emit('board:changed', S.board);
+}
+
+async function openBoard(id, opts = {}) {
+  if (S.board && S.board.id === id && S.view) {
+    if (opts.reveal && S.view.reveal) S.view.reveal(opts.reveal);
+    return;
+  }
   await flush();
   const b = await window.cn.loadBoard(id);
   if (!b) {
@@ -148,14 +176,19 @@ async function openBoard(id) {
   }
   b.items = Array.isArray(b.items) ? b.items.filter((i) => i && i.id && i.type) : [];
   b.mode = b.mode === 'space' ? 'space' : 'tidy';
+  if (S.history) S.history.dispose();
   S.board = b;
+  S.history = createHistory(b);
   S.lib.lastBoard = id;
   saveLibrary();
   titleInput.value = b.title || '';
   document.title = `${b.title || 'Untitled'} · CanvasNotes`;
   renderSidebar();
   renderView();
+  updateHistoryButtons();
   setStatus('saved');
+  emit('board:opened', b);
+  if (opts.reveal && S.view && S.view.reveal) requestAnimationFrame(() => S.view.reveal(opts.reveal));
 }
 
 function renderView() {
@@ -163,13 +196,19 @@ function renderView() {
   if (S.view) S.view.destroy();
   viewEl.replaceChildren();
   const board = S.board;
-  const ctx = { change: () => scheduleSave(board) };
+  const ctx = {
+    change: () => {
+      if (board === S.board) boardChanged();
+      else scheduleSave(board);
+    },
+  };
   S.view = board.mode === 'space' ? renderSpace(viewEl, board, ctx) : renderTidy(viewEl, board, ctx);
   modeBtns.forEach((b) => {
     const on = b.dataset.mode === board.mode;
     b.classList.toggle('on', on);
     b.setAttribute('aria-selected', String(on));
   });
+  emit('view:rendered', { mode: board.mode, board });
 }
 
 function setMode(mode) {
@@ -182,16 +221,22 @@ function setMode(mode) {
   renderView();
 }
 
-async function createBoard() {
+async function createBoard(opts = {}) {
   await flush();
-  const b = newBoard('Untitled');
-  b.mode = S.board ? S.board.mode : 'tidy';
+  const b = newBoard(opts.title || 'Untitled');
+  b.mode = opts.mode || (S.board ? S.board.mode : 'tidy');
+  if (Array.isArray(opts.items)) b.items = opts.items;
+  if (opts.extra) b.extra = opts.extra;
   await window.cn.saveBoard(b);
   S.lib.boards.unshift({ id: b.id, title: b.title, updatedAt: b.updatedAt });
   await saveLibrary();
+  if (opts.open === false) { renderSidebar(); return b; }
   await openBoard(b.id);
-  titleInput.focus();
-  titleInput.select();
+  if (!opts.title) {
+    titleInput.focus();
+    titleInput.select();
+  }
+  return b;
 }
 
 async function deleteBoard(id) {
@@ -215,6 +260,28 @@ async function deleteBoard(id) {
   toast('Board deleted');
 }
 
+// ---------- undo / redo ----------
+
+function isTextField(el) {
+  return !!el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable);
+}
+
+function restoreFromHistory(fn) {
+  if (!S.history || !S.board) return;
+  if (!fn()) { toast(fn === S.history.undo ? 'Nothing to undo' : 'Nothing to redo', 1500); return; }
+  titleInput.value = S.board.title || '';
+  const meta = S.lib.boards.find((m) => m.id === S.board.id);
+  if (meta) meta.title = S.board.title;
+  renderSidebar();
+  renderView();
+  scheduleSave(S.board);
+  updateHistoryButtons();
+  emit('board:changed', S.board);
+}
+
+function undo() { restoreFromHistory(S.history.undo); }
+function redo() { restoreFromHistory(S.history.redo); }
+
 // ---------- paste and drop ----------
 
 async function insertFiles(files, at) {
@@ -234,9 +301,10 @@ async function insertFiles(files, at) {
 
 function setupPasteAndDrop() {
   document.addEventListener('paste', (e) => {
+    if (e.defaultPrevented) return;
     if (!S.view || !S.board) return;
     const ae = document.activeElement;
-    if (ae === titleInput || (ae && ae.closest && ae.closest('.popover'))) return;
+    if (ae === titleInput || (ae && ae.closest && ae.closest('.popover, .modal, .palette'))) return;
     const dt = e.clipboardData;
     if (!dt) return;
     const files = [...dt.files].filter((f) => /^(image|audio|video)\//.test(f.type));
@@ -246,11 +314,11 @@ function setupPasteAndDrop() {
     if (!text) return;
     const v = parseVideo(text);
     const isVideo = v && v.kind !== 'link';
-    const editing = ae && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT');
+    const editing = isTextField(ae);
 
     if (S.board.mode === 'tidy') {
       // A video link pasted on an empty line becomes a video.
-      if (isVideo && ae && ae.tagName === 'TEXTAREA' && ae.closest('.b-text') && !ae.value.trim()) {
+      if (isVideo && ae && ae.closest && ae.closest('.b-text') && !(ae.value ?? ae.textContent).trim()) {
         e.preventDefault();
         S.view.insertItems([newItem('video', v)]);
       }
@@ -278,11 +346,11 @@ function setupPasteAndDrop() {
   });
   viewEl.addEventListener('drop', (e) => {
     viewEl.classList.remove('drop-on');
-    if (!S.view) return;
+    if (e.defaultPrevented || !S.view) return;
     const at = { x: e.clientX, y: e.clientY };
     const files = [...e.dataTransfer.files];
     if (files.length) { e.preventDefault(); insertFiles(files, at); return; }
-    if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
+    if (isTextField(e.target)) return;
     const url = (e.dataTransfer.getData('text/uri-list') || '').split('\n').find((l) => l && !l.startsWith('#'));
     if (url) {
       e.preventDefault();
@@ -296,8 +364,15 @@ function setupPasteAndDrop() {
 
 function setupKeys() {
   window.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented) return;
     if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
     const k = e.key.toLowerCase();
+    // Inside a text field, Ctrl+Z undoes typing; elsewhere it undoes board changes.
+    if ((k === 'z' || k === 'y') && !isTextField(document.activeElement)) {
+      e.preventDefault();
+      if (k === 'y' || e.shiftKey) redo(); else undo();
+      return;
+    }
     if (k === 'n' && !e.shiftKey) { e.preventDefault(); createBoard(); }
     else if (k === '\\') { e.preventDefault(); setCollapsed(!S.lib.sidebarCollapsed); }
     else if (k === '1') { e.preventDefault(); setMode('tidy'); }
@@ -306,16 +381,48 @@ function setupKeys() {
   });
 }
 
+// ---------- shared API for feature modules ----------
+
+function setupApi() {
+  Object.assign(api, {
+    library: () => S.lib,
+    board: () => S.board,
+    mode: () => (S.board ? S.board.mode : 'tidy'),
+    change: () => boardChanged(),
+    rerender: () => { if (S.board) renderView(); },
+    openBoard,
+    createBoard,
+    loadBoard: async (id) => (S.board && S.board.id === id ? S.board : window.cn.loadBoard(id)),
+    setMode,
+    refreshSidebar: () => renderSidebar(),
+    saveLibrary: () => saveLibrary(),
+    insertItems: (items, at) => { if (S.view) S.view.insertItems(items, at); },
+    undo,
+    redo,
+  });
+
+  registerCommand({ id: 'board.new', label: 'New board', icon: 'plus', keys: 'Ctrl+N', run: () => createBoard() });
+  registerCommand({ id: 'view.tidy', label: 'Switch to Tidy view', icon: 'layout-list', keys: 'Ctrl+1', run: () => setMode('tidy') });
+  registerCommand({ id: 'view.space', label: 'Switch to Space view', icon: 'layout-grid', keys: 'Ctrl+2', run: () => setMode('space') });
+  registerCommand({ id: 'edit.undo', label: 'Undo', icon: 'undo-2', keys: 'Ctrl+Z', run: undo });
+  registerCommand({ id: 'edit.redo', label: 'Redo', icon: 'redo-2', keys: 'Ctrl+Y', run: redo });
+  registerCommand({ id: 'app.theme', label: 'Change theme', icon: 'sun-moon', run: cycleTheme });
+  registerCommand({ id: 'app.sidebar', label: 'Show or hide sidebar', icon: 'panel-left', keys: 'Ctrl+\\', run: () => setCollapsed(!S.lib.sidebarCollapsed) });
+  registerCommand({ id: 'app.library', label: 'Open library folder', icon: 'folder-open', run: () => window.cn.revealLibrary() });
+}
+
 // ---------- start ----------
 
 async function init() {
   S.lib = await window.cn.loadLibrary();
   initStore(S.lib, setStatus);
+  setupApi();
   setupChrome();
   applyTheme();
   setupPasteAndDrop();
   setupKeys();
   window.cn.onFlushRequest(() => flush());
+  await loadFeatures();
 
   if (!S.lib.boards.length) {
     const b = welcomeBoard();

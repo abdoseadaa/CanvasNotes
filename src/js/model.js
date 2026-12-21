@@ -71,6 +71,41 @@ export function placeBelow(board) {
   return { x: Number.isFinite(minX) ? Math.round(minX) : 80, y: Math.round(maxY + 24), auto: true };
 }
 
+// ---------- text of any item (search, export, previews) ----------
+
+/**
+ * Plain text of an item, for search, export and previews.
+ * If you change how an item stores its text (e.g. rich text), update this.
+ */
+export function itemText(it) {
+  if (!it) return '';
+  switch (it.type) {
+    case 'text':
+    case 'sticky':
+      return String(it.text || '');
+    case 'checklist':
+      return [it.title || '', ...(it.rows || []).map((r) => r.text || '')].filter(Boolean).join('\n');
+    case 'video':
+      return [it.title || '', it.url || ''].filter(Boolean).join('\n');
+    case 'audio':
+      return String(it.name || 'Voice note');
+    case 'image':
+      return String(it.caption || '');
+    default:
+      return String(it.text || it.title || '');
+  }
+}
+
+/** #tags in an item's text, lower-cased, without the '#'. */
+export function itemTags(it) {
+  const out = new Set();
+  const re = /(^|[\s(])#([\p{L}\p{N}_-]{1,40})/gu;
+  let m;
+  const text = itemText(it);
+  while ((m = re.exec(text))) out.add(m[2].toLowerCase());
+  return [...out];
+}
+
 // ---------- video links ----------
 
 function parseStart(t) {

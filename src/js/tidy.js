@@ -391,6 +391,15 @@ export function renderTidy(container, board, ctx) {
   if (board.items.length === 1 && first.type === 'text' && !first.text) rows.get(first.id).cnFocus('start');
 
   return {
+    /** Scroll to an item and flash it. */
+    reveal(id) {
+      const row = rows.get(id);
+      if (!row) return;
+      row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      row.classList.remove('reveal-flash');
+      void row.offsetWidth;
+      row.classList.add('reveal-flash');
+    },
     destroy() {
       ro.disconnect();
       closeSlash();
