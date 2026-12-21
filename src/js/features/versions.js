@@ -5,6 +5,7 @@
 // The preview draws items itself instead of using the widgets, because those
 // save, play and fetch things. It only ever loads media files from the library.
 
+import { mathForPrint } from './math.js';
 import { h, svgEl, fmtTime } from '../dom.js';
 import { icon } from '../icons.js';
 import { api, on, registerBoardMenu, registerCommand } from '../api.js';
@@ -61,6 +62,9 @@ function drawItem(it, missing) {
       return h('div', { class: 'ver-table' }, h('table', {}, t.rows.map((r, i) => h('tr', {},
         t.cols.map((c) => h(it.header && i === 0 ? 'th' : 'td', { dir: 'auto' }, read(r, c)))))));
     }
+    case 'code': return h('div', { class: 'ver-card' }, it.name ? h('div', { class: 'ver-cl-title' }, it.name) : null, h('pre', { class: 'ver-code', dir: 'ltr' }, String(it.text || '')));
+    case 'math': return mathForPrint(it) || h('div', { class: 'ver-card' }, 'Empty equation');
+    case 'soundpin': return fileCard('map-pin', it.label || 'Sound pin', sub(fmtTime(it.duration)));
     case 'divider': return h('div', { class: 'ver-line' });
     case 'frame': return h('div', { class: 'ver-frame', style: { minHeight: `${+it.height || 0}px` } }, it.title || 'Frame');
     case 'shape': return h('div', { class: 'ver-card ver-shape', style: { minHeight: `${+it.height || 0}px` } }, rich(it));

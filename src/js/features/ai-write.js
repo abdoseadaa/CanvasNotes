@@ -12,7 +12,7 @@ import { toast, openMenu } from '../ui.js';
 import { newItem, itemText, uid } from '../model.js';
 import { setRich, joinContent, createEditor } from '../rich.js';
 import {
-  registerAiAction, isTextual, expandList, sourceText, runAi, ensureAi, holdItems, buildItems, STYLE_MARK,
+  registerAiAction, isTextual, hasVerbatim, expandList, sourceText, runAi, ensureAi, holdItems, buildItems, STYLE_MARK,
 } from '../ai-core.js';
 import { commit, addNear, addOnTop } from './ai-write-place.js';
 import { runUnits, cleanInline } from './ai-write-units.js';
@@ -64,7 +64,7 @@ const source = (items, info) => {
 /** The items with text, for actions that change each one where it is. */
 const each = (items, info) => {
   if (info.part) return true;
-  const list = withText(items);
+  const list = withText(items).filter((it) => !hasVerbatim([it])); // code and equations stay as they are
   return list.length ? list : false;
 };
 

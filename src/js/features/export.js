@@ -14,6 +14,7 @@ import { drawingSvg, itemMarkdownText, fmtDuration } from './export-common.js';
 import { cardsMarkdown } from '../cards.js';
 import { tableReader, summaryTexts } from '../table-model.js';
 import { dueNote } from '../due-core.js';
+import { codeFence, mathFence } from '../code-text.js';
 
 // ---------- markdown ----------
 
@@ -121,6 +122,8 @@ export function boardToMarkdown(board) {
       case 'cards':
         push(cardsMarkdown(it));
         break;
+      case 'code': push(codeFence(it)); break;
+      case 'math': push(mathFence(it)); break;
       default: {
         // Item types added later still export their text.
         const t = itemText(it);

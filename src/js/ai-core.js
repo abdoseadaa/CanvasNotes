@@ -15,9 +15,17 @@ import { newItem, estimateH, itemText, uid } from './model.js';
 import { sanitizeHTML, htmlToText, joinContent } from './rich.js';
 import { tableFromGrid, tableReader } from './table-model.js';
 import { moveTask } from './due-core.js';
+import { codeFence, mathFence } from './code-text.js';
 
-const TEXTUAL = ['text', 'sticky', 'checklist', 'table'];
+const TEXTUAL = ['text', 'sticky', 'checklist', 'table', 'code', 'math'];
 export const isTextual = (items) => items.length > 0 && items.every((it) => TEXTUAL.includes(it.type));
+
+/**
+ * Code and equations are only read, never rewritten: runOnItems() puts a result
+ * after them instead of in their place. Actions that edit wording can use this
+ * in `when` to stay off them.
+ */
+export const hasVerbatim = (items) => items.some((it) => it.type === 'code' || it.type === 'math');
 
 // ---------- state ----------
 
@@ -58,6 +66,8 @@ export function sourceText(items) {
       const read = tableReader(it); // formulas as their results
       return (it.rows || []).map((r) => (it.cols || []).map((c) => read(r, c)).join('\t')).join('\n');
     }
+    if (it.type === 'code') return codeFence(it);
+    if (it.type === 'math') return mathFence(it);
     return itemText(it);
   }).filter((s) => s.trim()).join('\n\n');
 }
@@ -280,6 +290,7 @@ export function holdItems(items) {
  */
 export async function runOnItems(task, items, { part = null, where = 'replace', build: make = buildItems, options = {}, text, image = null, label, done = 'Done' } = {}) {
   if (!items.length || !(await ensureAi())) return null;
+  if (where === 'replace' && !part && hasVerbatim(items)) where = 'after';
   const held = holdItems(items);
   if (text == null) text = part ? (items[0].type === 'text' ? STYLE_MARK[items[0].style] || '' : '') + part.mid.text : sourceText(items);
   const result = await runAi(task, { text, options, image, label });

@@ -23,6 +23,8 @@ export const DEFAULT_W = {
 };
 DEFAULT_W.table = 480;
 DEFAULT_W.cards = 420;
+DEFAULT_W.code = 480;
+DEFAULT_W.math = 340;
 
 export function newItem(type, props = {}) {
   const base = { id: uid(), type, x: 0, y: 0, w: DEFAULT_W[type] || 300, createdAt: Date.now() };
@@ -37,6 +39,9 @@ export function newItem(type, props = {}) {
     case 'arrow': Object.assign(base, { from: { x: 0, y: 0 }, to: { x: 120, y: 0 }, text: '', style: { line: 'curved', dash: 'solid', head: 'end', color: 'ink' } }); break;
     case 'table': Object.assign(base, newTable()); break;
     case 'cards': Object.assign(base, newDeck()); break;
+    // Code: lang is a highlight.js name, or '' to detect it. Optional: nums (line numbers), full (long code opened).
+    case 'code': Object.assign(base, { text: '', lang: '', wrap: false, name: '' }); break;
+    case 'math': Object.assign(base, { tex: '' }); break; // LaTeX
     default: break;
   }
   return Object.assign(base, props);
@@ -71,6 +76,11 @@ export function estimateH(it) {
     case 'shape': case 'frame': return it.height || 100;
     case 'table': return tableHeight(it);
     case 'cards': return cardsHeight(it);
+    case 'code': {
+      const n = it.wrap ? lines(it.text, it.w - 30, 7.6) : String(it.text || '').split('\n').length;
+      return 58 + (it.full ? n : Math.min(n, 30)) * 20;
+    }
+    case 'math': return 58 + (String(it.tex || '').split('\\\\').length - 1) * 28;
     default: return 40;
   }
 }
@@ -152,6 +162,10 @@ export function itemText(it) {
       return tableText(it);
     case 'cards':
       return cardsText(it);
+    case 'code':
+      return [it.name || '', it.text || ''].filter(Boolean).join('\n');
+    case 'math':
+      return String(it.tex || '');
     default:
       return String(it.text || it.title || '');
   }
@@ -160,6 +174,7 @@ export function itemText(it) {
 /** #tags in an item's text, lower-cased, without the '#'. */
 export function itemTags(it) {
   const out = new Set();
+  if (it && (it.type === 'code' || it.type === 'math')) return []; // #include and #fff aren't tags
   const re = /(^|[\s(])#([\p{L}\p{N}_-]{1,40})/gu;
   let m;
   const text = itemText(it);

@@ -5,7 +5,7 @@ import { h, iconBtn } from '../dom.js';
 import { icon } from '../icons.js';
 import { api, on } from '../api.js';
 import { toast, closeMenu } from '../ui.js';
-import { ensureAi, holdItems, runAi, buildItems, applyToPart, place, sourceText, STYLE_MARK } from '../ai-core.js';
+import { ensureAi, holdItems, runAi, buildItems, applyToPart, place, sourceText, STYLE_MARK, hasVerbatim } from '../ai-core.js';
 import { sanitizedNodes } from './export-common.js';
 import { itemText } from '../model.js';
 import { tableReader } from '../table-model.js';
@@ -142,6 +142,7 @@ export async function openAsk(items, info, prefs) {
   const out = h('div', { class: 'aiw-out', tabindex: '-1', role: 'region', 'aria-label': 'Preview' });
   const replaceBtn = h('button', { class: 'btn primary', onclick: () => apply('replace') }, 'Replace');
   const again = iconBtn('refresh-cw', 'Try again', () => ask(p.input.value.trim(), true));
+  if (!part && hasVerbatim(items)) replaceBtn.hidden = true; // code and equations are never replaced
   const actions = h('div', { class: 'aiw-actions' }, replaceBtn,
     h('button', { class: 'btn', onclick: () => apply('after') }, 'Add below'),
     h('button', { class: 'btn', onclick: () => p.close() }, 'Discard'), again);
@@ -181,7 +182,7 @@ export async function openAsk(items, info, prefs) {
       out.scrollTop = 0;
     }
     draw();
-    if (r) replaceBtn.focus(); else p.input.focus();
+    if (r) (replaceBtn.hidden ? replaceBtn.nextElementSibling : replaceBtn).focus(); else p.input.focus();
   }
 
   function apply(where) {

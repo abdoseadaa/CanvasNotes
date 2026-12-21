@@ -9,7 +9,7 @@ import { setRich, joinContent } from './rich.js';
 import { openMenu, pickFiles, promptLink, toast } from './ui.js';
 import { importFile } from './media.js';
 import { recordVoice } from './recorder.js';
-import { getInserts, getItemActions } from './api.js';
+import { getInserts, getItemActions, lineShortcut } from './api.js';
 import { setupBlockSelect } from './tidy-select.js';
 import { paintDue } from './due.js';
 import { moveTask } from './due-core.js';
@@ -65,7 +65,7 @@ export function renderTidy(container, board, ctx) {
   function makeRow(it) {
     const body = it.type === 'text'
       ? textBody(it)
-      : renderWidget(it, { mode: 'tidy', change: ctx.change, remove: () => removeBlock(it) });
+      : renderWidget(it, { mode: 'tidy', change: ctx.change, remove: () => removeBlock(it), leave: (dir) => leaveBlock(it, dir) });
     const plus = h('button', {
       class: 'g-btn', title: 'Add below', 'aria-label': 'Add a block below',
       onclick: () => { const n = makeText('/'); insertAfter(it, n, 'end'); checkSlash(n, edOf(n.id)); },
@@ -87,7 +87,7 @@ export function renderTidy(container, board, ctx) {
     const ed = w.cnEd;
     const ta = ed.root;
     ta.addEventListener('input', () => {
-      if (applyMarkdown(it, ed)) return;
+      if (applyMarkdown(it, ed) || applyLineShortcut(it, ed, 'input')) return;
       checkSlash(it, ed);
     });
     ta.addEventListener('keydown', (e) => onTextKey(e, it, ed));
@@ -159,6 +159,27 @@ export function renderTidy(container, board, ctx) {
     return null;
   }
 
+  /** Moves the caret from a block to the text above or below it (below: adds a line if there is none). */
+  function leaveBlock(it, dir) {
+    if (!dir) { insertAfter(it, makeText(), 'start'); removeBlock(it); return; } // an empty block becomes a line again
+    const next = board.items[idxOf(it.id) + dir];
+    if (next && next.type === 'text') rows.get(next.id).cnFocus(dir > 0 ? 'start' : 'end');
+    else if (dir > 0) insertAfter(it, makeText(), 'start');
+  }
+
+  /** Shortcuts features register, such as ``` for a code block. */
+  function applyLineShortcut(it, ed, how) {
+    const text = ed.getText();
+    const sel = ed.caret();
+    if ((it.style || 'p') !== 'p' || !sel || sel.start !== text.length) return false;
+    const items = lineShortcut(text, how);
+    if (!items) return false;
+    closeSlash();
+    replaceBlock(it, items);
+    rows.get(items[0].id).cnFocus('end');
+    return true;
+  }
+
   function onTail() {
     const last = board.items[board.items.length - 1];
     if (last && last.type === 'text' && !last.text) { rows.get(last.id).cnFocus('end'); return; }
@@ -208,6 +229,7 @@ export function renderTidy(container, board, ctx) {
 
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
+      if (applyLineShortcut(it, ed, 'enter')) return;
       if ((style === 'bullet' || style === 'quote') && !it.text) { it.style = 'p'; restyle(it, 0); return; }
       // Formatting on either side of the caret carries over.
       const parts = ed.splitAt(s, en);
@@ -297,8 +319,10 @@ export function renderTidy(container, board, ctx) {
     const ins = getInserts('slash').find((x) => `x:${x.id}` === key);
     if (ins) {
       const items = await ins.run({ rect: row.getBoundingClientRect(), mode: 'tidy' });
-      if (items && items.length && board.items.includes(it)) replaceBlock(it, items);
-      else if (ta) ta.focus();
+      if (items && items.length && board.items.includes(it)) {
+        replaceBlock(it, items);
+        if (ins.focus) rows.get(items[0].id).cnFocus('end');
+      } else if (ta) ta.focus();
       return;
     }
 

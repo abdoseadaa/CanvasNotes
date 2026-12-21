@@ -15,6 +15,8 @@ import { createEditor, setRich, joinContent } from './rich.js';
 import { imageWidget } from './features/images.js';
 import { linkWidget } from './features/links.js';
 import { pdfWidget } from './features/pdf.js';
+import { codeWidget } from './features/code.js';
+import { mathWidget } from './features/math.js';
 import { objectWidget } from './objects.js';
 import { applyTint } from './tints.js';
 import { dueSlot, tick } from './due.js';
@@ -52,6 +54,8 @@ function widgetFor(it, c) {
     case 'drawing': return drawingWidget(it, c);
     case 'table': return tableWidget(it, c);
     case 'cards': return cardsWidget(it, c);
+    case 'code': return codeWidget(it, c);
+    case 'math': return mathWidget(it, c);
     case 'divider': return h('div', { class: 'divider-wrap' }, h('div', { class: 'divider' }));
     case 'shape': case 'frame': case 'arrow': return objectWidget(it, c);
     default: return h('div', { class: 'unknown' }, `Unknown item: ${it.type}`);

@@ -1,1 +1,103 @@
-/* code */
+/* Code blocks (src/js/features/code.js).
+   The colors mix the theme's own pen, sticky and text colors, so every theme
+   gets a set that fits it and stays readable on its cards. */
+
+:root {
+  --code-bg: color-mix(in oklab, var(--text) 3%, var(--card));
+  --code-text: var(--text);
+  --code-comment: var(--text-2);
+  --code-keyword: color-mix(in oklab, var(--st-purple-d) 52%, var(--st-purple-t));
+  --code-string: color-mix(in oklab, var(--pen-green) 62%, var(--st-green-t));
+  --code-number: color-mix(in oklab, var(--pen-orange) 48%, var(--st-yellow-t));
+  --code-title: color-mix(in oklab, var(--pen-blue) 82%, var(--text));
+  --code-type: color-mix(in oklab, var(--st-blue-d) 45%, var(--st-green-t));
+  --code-attr: color-mix(in oklab, var(--pen-red) 72%, var(--text));
+  --code-meta: color-mix(in oklab, var(--st-pink-d) 45%, var(--st-pink-t));
+}
+
+.cb { background: var(--code-bg); overflow: hidden; }
+.cb-head { display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 5px 0 6px; }
+.cb-lang {
+  display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: 6px; flex-shrink: 0;
+  font-size: 12.5px; color: var(--text-2);
+}
+.cb-lang:hover { background: var(--hover); color: var(--text); }
+.cb-name {
+  flex: 0 1 auto; field-sizing: content; min-width: 70px; height: 26px; padding: 0 6px; border: 0; border-radius: 6px; outline: none; background: none;
+  font-size: 12.5px; color: var(--text); text-overflow: ellipsis;
+}
+.cb-name::placeholder { color: transparent; }
+.cb:hover .cb-name::placeholder, .cb:focus-within .cb-name::placeholder { color: var(--text-3); }
+.cb-name:focus { background: var(--hover); }
+.cb-btns { display: flex; gap: 1px; flex-shrink: 0; margin-left: auto; }
+.cb-btns .ibtn { width: 26px; height: 26px; opacity: 0; transition: opacity 0.12s; }
+.cb:hover .cb-btns .ibtn, .cb:focus-within .cb-btns .ibtn { opacity: 1; }
+.cb-btns .ibtn.on { color: var(--accent); }
+
+/* The field and its colored copy must break lines at the same places: every
+   property that affects layout is set here, for both. */
+.cb-layer, .cb-ta, .cb-nums {
+  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-size: 13px; line-height: 20px; font-weight: 400; font-style: normal;
+  letter-spacing: 0; word-spacing: 0; font-variant-ligatures: none; font-kerning: none; tab-size: 4; text-align: left; direction: ltr; text-indent: 0;
+}
+.cb-layer, .cb-ta { margin: 0; border: 0; padding: 4px 14px 14px var(--cb-left); white-space: pre; }
+.cb { --cb-left: 14px; }
+.cb.nums { --cb-left: calc(var(--cb-digits, 1) * 7.6px + 32px); }
+.cb-scroll { overflow-x: auto; overflow-y: hidden; }
+.cb.long .cb-scroll { max-height: 618px; overflow-y: auto; }
+.cb-in { position: relative; width: max-content; min-width: 100%; }
+.cb-layer { color: var(--code-text); padding-right: 28px; }
+.cb-l { min-height: 20px; }
+.cb-ta {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100% !important; resize: none; outline: none; overflow: hidden; border-radius: 0;
+  background: none; color: transparent; caret-color: var(--text);
+}
+.cb-ta::placeholder { color: var(--text-3); }
+.cb-ta::selection { background: color-mix(in oklab, var(--accent) 28%, transparent); color: transparent; }
+
+.cb.wrap .cb-in { width: auto; }
+.cb.wrap .cb-layer, .cb.wrap .cb-ta { white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; padding-right: 14px; }
+
+/* Line numbers: one column that stays put while long lines scroll... */
+.cb-nums { display: none; }
+.cb.nums:not(.wrap) .cb-nums {
+  display: block; position: sticky; left: 0; width: calc(var(--cb-left) - 10px); padding: 4px 10px 14px 0; pointer-events: none;
+  white-space: pre; text-align: right; color: var(--text-3); background: var(--code-bg);
+}
+.cb.nums:not(.wrap) .cb-in { display: grid; }
+.cb.nums:not(.wrap) .cb-layer, .cb.nums:not(.wrap) .cb-nums { grid-area: 1 / 1; }
+/* ...or one per line when lines wrap. */
+.cb.nums.wrap .cb-layer { counter-reset: line; }
+.cb.nums.wrap .cb-l { position: relative; counter-increment: line; }
+.cb.nums.wrap .cb-l::before {
+  content: counter(line); position: absolute; right: 100%; margin-right: 12px; color: var(--text-3); white-space: pre;
+}
+
+.cb-more { display: block; width: 100%; height: 30px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--text-2); }
+.cb-more[hidden] { display: none; }
+.cb-more:hover { background: var(--hover); color: var(--text); }
+
+.c-k { color: var(--code-keyword); }
+.c-s { color: var(--code-string); }
+.c-n { color: var(--code-number); }
+.c-c { color: var(--code-comment); }
+.c-f { color: var(--code-title); }
+.c-t { color: var(--code-type); }
+.c-a, .c-v { color: var(--code-attr); }
+.c-m { color: var(--code-meta); }
+.c-add { color: var(--code-string); background: color-mix(in oklab, var(--pen-green) 14%, transparent); }
+.c-del { color: var(--code-attr); background: color-mix(in oklab, var(--pen-red) 14%, transparent); }
+
+.sitem.t-code .cb { cursor: default; }
+.sitem.t-code .cb-ta { cursor: text; }
+
+/* language picker */
+.cb-langs { width: 240px; padding: 6px; }
+.cb-langs .pop-input { width: 100%; height: 32px; }
+.cb-list { max-height: 270px; overflow-y: auto; margin-top: 6px; }
+.cb-list .menu-item { justify-content: space-between; padding: 6px 10px; }
+
+/* exported image: the card without its controls */
+.xp-view .cb-btns, .xp-view .cb-more, .xp-view .cb-lang .ic { display: none !important; }
+.xp-view .cb-name::placeholder { color: transparent; }
+.xp-view .cb-scroll::-webkit-scrollbar { display: none; }

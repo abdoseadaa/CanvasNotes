@@ -11,6 +11,8 @@ import { drawingSvg, sanitizedNodes, fmtDuration, videoThumb } from './export-co
 import { cardsPrint } from '../cards.js';
 import { tableReader, summaryTexts } from '../table-model.js';
 import { dueNote } from '../due-core.js';
+import { codeForPrint } from './code.js';
+import { mathForPrint, fitMath } from './math.js';
 
 const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -37,6 +39,8 @@ async function mediaSettled(root, ms = 8000) {
   if (root.querySelector('.pdf-msg')) {
     waits.push(waitFor(() => [...root.querySelectorAll('.pdf-msg')].every((m) => m.hidden || m.classList.contains('err')), ms));
   }
+  // Code colors and equations arrive a moment after their blocks.
+  if (root.querySelector('[data-pending]')) waits.push(waitFor(() => !root.querySelector('[data-pending]'), ms));
   await Promise.race([Promise.all(waits), sleep(ms)]);
   if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, sleep(2000)]);
 }
@@ -214,6 +218,8 @@ function itemBlock(it) {
     }
     case 'cards': return cardsPrint(it);
     case 'divider': return h('hr', { class: 'xp-hr' });
+    case 'code': return codeForPrint(it);
+    case 'math': return mathForPrint(it);
     default: {
       const t = itemText(it);
       return t.trim() ? h('p', { class: 'xp-text s-p', dir: 'auto' }, t) : null;
@@ -253,6 +259,7 @@ async function renderPdf(job) {
   }
   document.body.append(doc);
   await mediaSettled(doc, 10000);
+  fitMath(doc);
   await frames(2);
   await window.cn.invoke('x:export:ready', {});
 }
