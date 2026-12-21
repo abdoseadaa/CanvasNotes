@@ -196,7 +196,7 @@ export function setup() {
   // Reopening a board starts with nothing loaded.
   on('board:opened', () => loaded.clear());
   registerInsert({
-    id: 'embed', label: 'Embed a web page', icon: 'app-window', kw: 'iframe live website figma google docs codepen spotify loom map',
+    id: 'embed', label: 'Embed a web page', icon: 'app-window', kw: 'embed iframe live website figma google docs codepen spotify loom map',
     run: async ({ rect, mode }) => { const it = await askEmbed(rect, mode === 'space' ? 'right' : 'below'); return it ? [it] : null; },
   });
   registerCommand({

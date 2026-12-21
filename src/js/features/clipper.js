@@ -282,7 +282,7 @@ function currentLine() {
 
 export function setup() {
   registerInsert({
-    id: 'clip', label: 'Clip a web page', icon: 'newspaper', kw: 'article read save summary web page url website link',
+    id: 'clip', label: 'Clip a web page', icon: 'newspaper', kw: 'clip article read save summary web page url website link',
     run: async ({ rect, mode }) => {
       const anchor = mode === 'tidy' ? currentLine() : null;
       const r = await askClip(rect, mode === 'space' ? 'right' : 'below');
