@@ -16,6 +16,7 @@ export const penVar = (c) => `var(--pen-${PEN_COLORS.includes(c) ? c : 'ink'})`;
 
 export const DEFAULT_W = {
   text: 300, sticky: 220, checklist: 260, image: 360, video: 400, audio: 320, drawing: 640, divider: 320,
+  shape: 160, frame: 480, arrow: 120,
 };
 
 export function newItem(type, props = {}) {
@@ -25,6 +26,10 @@ export function newItem(type, props = {}) {
     case 'sticky': Object.assign(base, { text: '', color: 'yellow' }); break;
     case 'checklist': Object.assign(base, { title: '', rows: [{ id: uid(), text: '', done: false }] }); break;
     case 'drawing': Object.assign(base, { vw: 640, vh: 280, strokes: [] }); break;
+    // Shapes and frames keep the height you give them in `height` (`h` is measured).
+    case 'shape': Object.assign(base, { kind: 'rounded', text: '', height: 100, fill: 'white', stroke: 'ink' }); break;
+    case 'frame': Object.assign(base, { title: '', height: 320 }); break;
+    case 'arrow': Object.assign(base, { from: { x: 0, y: 0 }, to: { x: 120, y: 0 }, text: '', style: { line: 'curved', dash: 'solid', head: 'end', color: 'ink' } }); break;
     default: break;
   }
   return Object.assign(base, props);
@@ -51,6 +56,7 @@ export function estimateH(it) {
     case 'video': return (it.w * 9) / 16 + 44;
     case 'audio': return 84;
     case 'drawing': return (it.w * it.vh) / it.vw;
+    case 'shape': case 'frame': return it.height || 100;
     default: return 40;
   }
 }
