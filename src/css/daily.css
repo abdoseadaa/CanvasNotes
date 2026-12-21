@@ -1,1 +1,38 @@
-/* daily */
+/* Daily notes: the bar on top of the page and the month calendar. */
+
+.daily-nav { max-width: 780px; margin: 0 auto; padding: 20px 66px 0; }
+.daily-nav:empty { display: none; }
+.daily-nav + .tidy { padding-top: 16px; }
+.daily-nav.floating {
+  position: absolute; left: 50%; top: 12px; transform: translateX(-50%); z-index: 6; padding: 4px; margin: 0;
+  background: var(--card); border: 1px solid var(--border-2); border-radius: 12px; box-shadow: var(--shadow);
+}
+.daily-row { display: flex; align-items: center; gap: 2px; }
+.daily-row .ibtn:disabled { opacity: 0.35; cursor: default; background: none; }
+.daily-date { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 9px; border-radius: 6px; font-size: 13px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
+.daily-date:hover { background: var(--hover); color: var(--text); }
+.daily-date .ic { color: var(--text-3); }
+.daily-today { height: 26px; padding: 0 10px; margin-left: 6px; border-radius: 6px; color: var(--accent); font-size: 13px; font-weight: 500; white-space: nowrap; }
+.daily-today:hover { background: var(--accent-bg); }
+.daily-offer { display: flex; align-items: center; gap: 8px; margin: 10px 6px 0; padding: 7px 8px 7px 13px; border: 1px solid var(--border-2); border-radius: 10px; font-size: 13px; color: var(--text-2); }
+.daily-offer span { flex: 1; }
+.floating .daily-offer { margin: 4px 0 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; padding: 6px 4px 2px 9px; }
+.daily-carry { height: 26px; padding: 0 10px; border-radius: 6px; color: var(--accent); font-weight: 500; white-space: nowrap; }
+.daily-carry:hover { background: var(--accent-bg); }
+
+.daily-cal { width: 276px; padding: 12px; }
+.cal-head { display: flex; align-items: center; margin-bottom: 6px; }
+.cal-month { flex: 1; font-weight: 600; padding-left: 6px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; justify-items: center; }
+.cal-wd { font-size: 11px; color: var(--text-3); height: 24px; line-height: 24px; overflow: hidden; }
+.cal-day { width: 34px; height: 34px; border-radius: 8px; font-size: 13px; color: var(--text-2); position: relative; padding-bottom: 3px; font-variant-numeric: tabular-nums; }
+.cal-day:hover { background: var(--hover); }
+.cal-day.has { color: var(--text); font-weight: 500; }
+.cal-day.has::after { content: ''; position: absolute; left: 50%; bottom: 5px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--accent); }
+.cal-day.today { box-shadow: inset 0 0 0 1.5px var(--border-strong); }
+.cal-day.on { background: var(--accent-bg); color: var(--accent); }
+.cal-today { width: 100%; height: 30px; margin-top: 8px; border-radius: 8px; font-size: 13px; color: var(--text-2); }
+.cal-today:hover { background: var(--hover); color: var(--text); }
+
+.daily-set { cursor: default; }
+.daily-tpl { flex: 0 0 150px; height: 30px; font-size: 13px; }
