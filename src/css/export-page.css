@@ -37,6 +37,13 @@ blockquote.xp-text { border-left: 3px solid #1f1f1e; padding-left: 12px; margin:
 .xp-ul li { margin: 1px 0; white-space: pre-wrap; }
 .xp-hr { border: 0; border-top: 1px solid rgba(0, 0, 0, 0.14); margin: 14px 0; }
 
+.xp-table { border-collapse: collapse; margin: 10px 0; }
+.xp-table th, .xp-table td { border: 1px solid rgba(0, 0, 0, 0.14); padding: 4px 10px; text-align: left; vertical-align: top; white-space: pre-wrap; }
+.xp-table th { font-weight: 600; background: rgba(0, 0, 0, 0.04); }
+.xp-table td.num { text-align: right; }
+.xp-table td:empty::after { content: '\00a0'; }
+.xp-table tr { break-inside: avoid; }
+
 .xp-sticky, .xp-check, .xp-card, .xp-img, .xp-drawing { break-inside: avoid; margin: 10px 0; }
 .xp-sticky { border-radius: 8px; padding: 10px 14px; }
 .xp-sticky.c-yellow { background: #fdf2c3; color: #5a4800; }

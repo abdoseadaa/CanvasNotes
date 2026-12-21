@@ -8,6 +8,7 @@ import { icon } from '../icons.js';
 import { itemText, mediaUrl, hostOf } from '../model.js';
 import { renderSpace } from '../space.js';
 import { drawingSvg, sanitizedNodes, fmtDuration, videoThumb } from './export-common.js';
+import { cellStr } from '../table-model.js';
 
 const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -30,6 +31,10 @@ async function mediaSettled(root, ms = 8000) {
     v.preload = 'auto';
     waits.push(new Promise((r) => { v.addEventListener('loadeddata', r, { once: true }); v.addEventListener('error', r, { once: true }); }));
   });
+  // PDF cards draw their page with pdf.js; wait until each one is drawn or failed.
+  if (root.querySelector('.pdf-msg')) {
+    waits.push(waitFor(() => [...root.querySelectorAll('.pdf-msg')].every((m) => m.hidden || m.classList.contains('err')), ms));
+  }
   await Promise.race([Promise.all(waits), sleep(ms)]);
   if (document.fonts && document.fonts.ready) await Promise.race([document.fonts.ready, sleep(2000)]);
 }
@@ -108,6 +113,11 @@ async function renderPng(job) {
   board.view = { x: -(b.x1 - pad) * scale, y: -(b.y1 - pad) * scale, z: scale };
   view = renderSpace(host, board, ctx);
   await mediaSettled(host);
+  // Canvas pixels (PDF pages) come out blank in the capture, so show them as images.
+  host.querySelectorAll('canvas').forEach((cv) => {
+    try { cv.replaceWith(h('img', { class: cv.className, src: cv.toDataURL('image/png'), alt: '' })); } catch { /* keep the canvas */ }
+  });
+  await mediaSettled(host);
   await frames(4);
   await sleep(120);
   await window.cn.invoke('x:export:ready', { width, height, scale });
@@ -174,6 +184,15 @@ function itemBlock(it) {
         h('img', { src: mediaUrl(it.file), alt: it.caption || '', style: it.iw ? { maxWidth: `${Math.max(120, it.iw)}px` } : null }),
         it.caption ? h('figcaption', {}, it.caption) : null);
     case 'video': return videoBlock(it);
+    case 'table': {
+      const cols = it.cols || [];
+      const rows = it.rows || [];
+      if (!cols.length || !rows.length) return null;
+      return h('table', { class: 'xp-table' }, h('tbody', {}, rows.map((r, ri) => h('tr', {}, cols.map((c) => {
+        const head = !!it.header && ri === 0;
+        return h(head ? 'th' : 'td', { class: !head && c.kind === 'number' ? 'num' : null }, cellStr(r.cells && r.cells[c.id]));
+      })))));
+    }
     case 'audio': {
       const d = fmtDuration(it.duration);
       return h('div', { class: 'xp-card xp-audio' }, icon('mic', 15),
