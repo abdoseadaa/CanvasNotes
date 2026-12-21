@@ -208,7 +208,7 @@ export function setupBlockSelect(opts) {
       return;
     }
 
-    if (!sel.size || inTextField(ae)) return;
+    if (!sel.size || inTextField(ae) || document.querySelector('.modal, .ai-page')) return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clear(); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSelected(); return; }
     if (mod && (k === 'c' || k === 'x')) { e.preventDefault(); copy(k === 'x'); return; }

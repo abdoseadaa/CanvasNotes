@@ -1,1 +1,32 @@
-/* lock */
+/* Boards with a password: the password screen, dialogs and sidebar icon. */
+
+.side-lock { display: inline-flex; color: var(--text-3); flex-shrink: 0; }
+
+/* Nothing to act on while the board is locked, except search. */
+#app.is-locked #topbar-tools > :not(#search-btn),
+#app.is-locked #history-btns,
+#app.is-locked #topbar .seg,
+#app.is-locked #board-icon { display: none; }
+#app.is-locked #save-status { visibility: hidden; }
+#board-title:disabled { color: var(--text); -webkit-text-fill-color: currentColor; opacity: 1; }
+
+.lock-screen { height: 100%; display: grid; place-items: center; padding: 24px; background: var(--bg); overflow-y: auto; }
+.lock-card { width: min(360px, 100%); margin-bottom: 8vh; text-align: center; }
+.lock-mark { width: 48px; height: 48px; margin: 0 auto 16px; border-radius: 14px; display: grid; place-items: center; background: var(--hover); color: var(--text-2); }
+.lock-title { font-size: 20px; font-weight: 600; margin: 0 0 6px; }
+.lock-sub { margin: 0 0 18px; color: var(--text-2); }
+.lock-card .pop-err { text-align: left; }
+
+.lock-backdrop { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 24px; background: rgba(0, 0, 0, 0.3); overflow-y: auto; }
+.lock-dialog { width: min(440px, 100%); padding: 20px; background: var(--popover); border: 1px solid var(--border-2); border-radius: 14px; box-shadow: var(--shadow-lg); }
+.lock-dialog-title { font-size: 16px; font-weight: 600; margin-bottom: 10px; overflow-wrap: anywhere; }
+.lock-note { margin: 0 0 8px; color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
+.lock-fields { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.lock-fields .pop-input { flex: none; }
+.lock-check { display: flex; align-items: flex-start; gap: 9px; margin-top: 4px; font-size: 13.5px; line-height: 1.45; cursor: pointer; }
+.lock-check input { margin: 3px 0 0; accent-color: var(--accent); }
+.lock-dialog-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.lock-dialog .btn:disabled, .lock-card .btn:disabled { opacity: 0.55; cursor: default; }
+
+.lock-set-row { cursor: default; }
+.lock-idle { flex: none; width: 150px; }

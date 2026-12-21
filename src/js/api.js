@@ -20,9 +20,19 @@ export const api = {
   rerender: () => {},
   /** Open a board. opts.reveal = item id to scroll to and highlight. */
   openBoard: async (_id, _opts) => {},
+  /** Id of the board on screen, also when it's locked and board() is null. */
+  openId: () => null,
+  /** Save a board with a password and put it away until it's unlocked. False if it couldn't be saved. */
+  lockBoard: async (_id) => false,
+  /** Swap the open board's { title, items, extra } as one undo step. */
+  replaceContent: (_content) => {},
   /** Create a board. opts: { title, items, mode, open = true }. Returns the board. */
   createBoard: async (_opts) => null,
-  /** Load any board's data without opening it (read-only use). */
+  /**
+   * Load any board's data without opening it (read-only use). board.locked is
+   * set for a board with a password: don't store its notes anywhere else. While
+   * it's locked there are no items.
+   */
   loadBoard: async (_id) => null,
   /** Switch view of the open board. */
   setMode: (_mode) => {},
@@ -84,7 +94,8 @@ export function settings() {
 // Events used so far: 'board:opened' (board), 'board:changed' (board),
 // 'library:changed' (library), 'view:rendered' ({ mode, board }),
 // 'tag:clicked' (tag, lower-cased without '#'; from rich.js),
-// 'board:trashed' ({ id, meta, wasOpen })
+// 'board:trashed' ({ id, meta, wasOpen }),
+// 'board:locked' ({ id }): the open board was put away; close anything that shows its notes
 const bus = new Map();
 export function on(event, fn) {
   if (!bus.has(event)) bus.set(event, new Set());
@@ -112,6 +123,14 @@ export function getItemActions(items, info = {}) {
     try { return fn(items, info) || []; } catch (err) { console.error(err); return []; }
   });
 }
+
+const boardMenu = [];
+
+/** fn(meta) => menu entries for a board (its library entry), shown in the sidebar's board menu. */
+export function registerBoardMenu(fn) { boardMenu.push(fn); }
+export const getBoardMenu = (meta) => boardMenu.flatMap((fn) => {
+  try { return fn(meta) || []; } catch (err) { console.error(err); return []; }
+});
 
 const settingsRows = [];
 

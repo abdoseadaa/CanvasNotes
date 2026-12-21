@@ -125,7 +125,8 @@ function tagsIn(text) {
 function indexBoard(b, stat) {
   if (!b || !ctx.validId(b.id)) return null;
   const entries = [];
-  const items = Array.isArray(b.items) ? b.items : [];
+  // Boards with a password are found by title only, even while they're open.
+  const items = Array.isArray(b.items) && !b.locked ? b.items : [];
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     if (!it || typeof it.id !== 'string' || typeof it.type !== 'string') continue;
@@ -305,6 +306,9 @@ function wordStart(n, t) {
   return at === 0 || (at > 0 && /[^\p{L}\p{N}]/u.test(n[at - 1]));
 }
 
+/** Nothing for a board that got a password after it was indexed. */
+const entriesOf = (b) => (ctx && ctx.boards.isLocked(b.id) ? [] : b.entries);
+
 const PER_BOARD = 6;
 const MAX_GROUPS = 40;
 
@@ -321,7 +325,7 @@ function query({ q, ids } = {}) {
     const titleHit = !tags.length && terms.length && terms.every((t) => b.titleN.includes(t));
     const items = [];
     let score = 0;
-    for (const e of b.entries) {
+    for (const e of entriesOf(b)) {
       if (tags.length && !tags.every((f) => tagOk(e.tags, f))) continue;
       if (terms.length && !terms.every((t) => e.n.includes(t))) continue;
       const needles = terms.length ? terms : tags.map((f) => `#${f.t}`);
@@ -358,7 +362,7 @@ function allTags(ids) {
   for (const id of allowed) {
     const b = index.get(id);
     if (!b) continue;
-    for (const e of b.entries) for (const t of e.tags) counts.set(t, (counts.get(t) || 0) + 1);
+    for (const e of entriesOf(b)) for (const t of e.tags) counts.set(t, (counts.get(t) || 0) + 1);
   }
   return [...counts].map(([tag, count]) => ({ tag, count }))
     .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag)).slice(0, 300);
@@ -371,6 +375,7 @@ function register(c) {
   // Re-index once the app's own itemText() is loaded.
   loadItemText().then((fn) => { itemTextFn = fn; index.clear(); built = false; });
   watch();
+  ctx.boards.onLockChange((id) => { index.delete(id); dirty.add(id); });
 
   ipcMain.handle('x:search:refresh', async (_e, opts = {}) => {
     await refreshAll();

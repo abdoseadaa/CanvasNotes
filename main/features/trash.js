@@ -1,7 +1,7 @@
 'use strict';
 
 // Trash: "Delete board" moves the board file into <library>/trash/ and keeps
-// its media, so it can be restored. "Delete forever" removes the file and any
+// its media and version history, so it can be restored. "Delete forever" removes the file and any
 // media no other board uses. Boards older than 30 days are purged at startup.
 //
 // trash/<id>.json       the board file, as it was
@@ -15,8 +15,8 @@ const KEEP_DAYS = 30;
 
 function register(ctx) {
   const dirs = () => {
-    const { LIB, BOARDS, MEDIA } = ctx.paths;
-    return { TRASH: path.join(LIB, 'trash'), BOARDS, MEDIA };
+    const { LIB, BOARDS } = ctx.paths;
+    return { TRASH: path.join(LIB, 'trash'), BOARDS };
   };
   const exists = (f) => fsp.access(f).then(() => true, () => false);
 
@@ -26,43 +26,6 @@ function register(ctx) {
         if (i === 5) throw err;
         await new Promise((r) => setTimeout(r, 60 * (i + 1)));
       }
-    }
-  }
-
-  /** Every media file name a board refers to (any "file" field, anywhere). */
-  function mediaOf(board) {
-    const out = new Set();
-    const walk = (v, depth) => {
-      if (!v || typeof v !== 'object' || depth > 8) return;
-      if (Array.isArray(v)) { v.forEach((x) => walk(x, depth + 1)); return; }
-      for (const [k, x] of Object.entries(v)) {
-        if (k === 'file' && typeof x === 'string' && x) out.add(path.basename(x));
-        else walk(x, depth + 1);
-      }
-    };
-    walk(board, 0);
-    return out;
-  }
-
-  /** Removes a board's media unless another board (live or in trash) still uses it. */
-  async function removeMedia(board, selfFile) {
-    const { TRASH, BOARDS, MEDIA } = dirs();
-    const names = mediaOf(board);
-    if (!names.size) return;
-    const others = [];
-    for (const dir of [BOARDS, TRASH]) {
-      const files = await fsp.readdir(dir).catch(() => []);
-      for (const n of files) {
-        if (!n.endsWith('.json') || n.endsWith('.meta.json')) continue;
-        const f = path.join(dir, n);
-        if (f === selfFile) continue;
-        others.push(await fsp.readFile(f, 'utf8').catch(() => ''));
-      }
-    }
-    for (const name of names) {
-      if (others.some((t) => t.includes(name))) continue;
-      const file = path.join(MEDIA, name);
-      if (ctx.isInside(MEDIA, file)) await fsp.rm(file, { force: true }).catch(() => {});
     }
   }
 
@@ -89,11 +52,9 @@ function register(ctx) {
   async function deleteForever(id) {
     if (!ctx.validId(id)) return false;
     const { TRASH } = dirs();
-    const file = path.join(TRASH, `${id}.json`);
-    const board = await ctx.readJson(file);
-    await fsp.rm(file, { force: true });
+    // Also deletes its version history, and media nothing else uses.
+    await ctx.boards.removeForever(id, { trash: true });
     await fsp.rm(path.join(TRASH, `${id}.meta.json`), { force: true });
-    if (board) await removeMedia(board, file);
     return true;
   }
 
@@ -122,7 +83,8 @@ function register(ctx) {
     await ctx.writeAtomic(path.join(TRASH, `${id}.meta.json`), JSON.stringify(info));
     // The page flushes its saves and drops the board from the library first,
     // so nothing writes this file while it moves.
-    await move(src, path.join(TRASH, `${id}.json`));
+    await ctx.boards.exclusive(id, () => move(src, path.join(TRASH, `${id}.json`)));
+    await ctx.boards.lock(id); // a board with a password asks for it again after a restore
     return true;
   });
 
@@ -136,11 +98,13 @@ function register(ctx) {
     if (!(await exists(src)) || (await exists(dst))) return null;
     const info = (await ctx.readJson(path.join(TRASH, `${id}.meta.json`))) || {};
     const board = await ctx.readJson(src);
-    await move(src, dst);
+    await ctx.boards.exclusive(id, () => move(src, dst));
     await fsp.rm(path.join(TRASH, `${id}.meta.json`), { force: true });
     const meta = info.meta && typeof info.meta === 'object' ? info.meta : {};
+    delete meta.locked;
     return {
       ...meta,
+      ...((await ctx.boards.checkLocked(id)) ? { locked: true } : {}),
       id,
       title: (board && board.title) || meta.title || 'Untitled',
       updatedAt: (board && board.updatedAt) || meta.updatedAt || Date.now(),

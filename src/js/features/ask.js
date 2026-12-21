@@ -182,6 +182,7 @@ function submit(text) {
   const before = mode === 'past' ? beforeDay() : null;
   if (mode === 'past' && !before) { toast('Pick a date first.'); P.pick.focus(); return; }
   const b = scope === 'board' ? api.board() : null;
+  if (scope === 'board' && !b) { toast('Unlock this board first, or ask all boards.'); return; }
   if (text == null) { P.input.value = ''; grow(); }
   const turn = { mode, q, board: b ? b.id : null, before, where: b ? b.title || 'Untitled' : '' };
   talks[mode].push(turn);

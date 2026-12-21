@@ -8,7 +8,7 @@
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, emit, settings, registerCommand, getSettingsRows, getCommands } from '../api.js';
+import { api, emit, settings, registerCommand, getSettingsRows, getCommands, getBoardMenu } from '../api.js';
 import { openMenu, closeMenu, toast } from '../ui.js';
 import { boardIconEl, pickIcon } from './boardlook.js';
 
@@ -95,6 +95,7 @@ function boardRow(b, depth, activeId, pinnedRow) {
   },
   boardIconEl(b.icon, 16),
   h('span', { class: 'side-title', dir: 'auto' }, b.title || 'Untitled'),
+  b.locked ? h('span', { class: 'side-lock', title: 'Has a password', 'aria-label': 'Has a password' }, icon('lock', 13)) : null,
   h('button', {
     class: `ibtn side-star${pinned ? ' on' : ''}`,
     'aria-label': pinned ? 'Unpin' : 'Pin to top',
@@ -157,7 +158,7 @@ export function renderSidebar() {
   const l = lib();
   if (!el || !l) return;
   if (normalize()) api.saveLibrary();
-  const activeId = api.board() ? api.board().id : null;
+  const activeId = api.openId();
   const out = [];
 
   const pinned = l.boards.filter((b) => b.pinned).sort((a, b) => a.pinned - b.pinned);
@@ -337,6 +338,7 @@ function boardMenu(b, at) {
       },
     },
     { label: 'Move to folder', icon: 'folder-input', onClick: () => setTimeout(() => folderPicker(b, at)) },
+    ...getBoardMenu(b),
     'sep',
     { label: 'Move to trash', icon: 'trash-2', danger: true, onClick: () => api.deleteBoard(b.id) },
   ]);

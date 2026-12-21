@@ -231,6 +231,7 @@ export function setup() {
   on('board:opened', (b) => { title = b.title; refreshSoon(0); });
   on('board:changed', (b) => { if (b.title !== title) { title = b.title; refreshSoon(700); } });
   on('board:trashed', () => refreshSoon());
+  on('board:locked', () => { closePop(); section = null; paint(); });
   window.cn.on('x:backlinks:changed', (ids) => {
     const b = api.board();
     if (b && Array.isArray(ids) && ids.some((id) => id !== b.id)) refreshSoon();

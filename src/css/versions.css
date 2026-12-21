@@ -1,1 +1,56 @@
-/* versions */
+/* Version history page. The page frame itself is .ai-page (ai.css). */
+
+.ver-page { outline: none; }
+.ver-head { margin-left: 6px; color: var(--text-3); font-size: 13.5px; }
+.ver-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px minmax(0, 1fr); }
+.ver-list { overflow-y: auto; padding: 12px 8px; border-right: 1px solid var(--border); background: var(--bg-side); }
+.ver-day { padding: 14px 10px 4px; font-size: 11.5px; font-weight: 500; color: var(--text-3); }
+.ver-item { display: flex; flex-direction: column; gap: 1px; width: 100%; padding: 6px 10px; border-radius: 7px; text-align: left; color: var(--text-2); }
+.ver-item:hover { background: var(--hover); }
+.ver-item.on { background: var(--active); color: var(--text); font-weight: 500; }
+.ver-sub, .ver-foot { font-size: 12px; font-weight: 400; color: var(--text-3); }
+.ver-foot { padding: 16px 10px 4px; line-height: 1.45; }
+
+.ver-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ver-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 14px 24px; border-bottom: 1px solid var(--border); }
+.ver-top-text { min-width: 0; }
+.ver-when { font-weight: 600; margin-bottom: 3px; }
+.ver-note { font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.ver-warn { color: var(--danger); }
+.ver-btns { display: flex; gap: 8px; flex-shrink: 0; }
+.ver-scroll { flex: 1; overflow-y: auto; }
+.ver-paper { max-width: 780px; margin: 0 auto; padding: 28px 32px 64px; }
+.ver-title { display: flex; align-items: center; gap: 10px; font-size: 24px; font-weight: 700; margin-bottom: 18px; overflow-wrap: anywhere; }
+.ver-none { color: var(--text-3); }
+
+.ver-row { margin-bottom: 8px; }
+.ver-rich { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.ver-rich a { color: var(--accent); cursor: default; }
+.ver-text { display: flex; gap: 8px; font-size: 15px; }
+.ver-text.s-h1 { font-size: 26px; font-weight: 700; margin-top: 10px; }
+.ver-text.s-h2 { font-size: 20px; font-weight: 600; margin-top: 8px; }
+.ver-text.s-quote { padding-left: 12px; border-left: 3px solid var(--border-strong); color: var(--text-2); }
+.ver-sticky { padding: 12px 14px; border-radius: 10px; max-width: 320px; min-height: 60px; }
+.ver-card { padding: 12px 14px; border: 1px solid var(--border-2); border-radius: 10px; background: var(--card); }
+.ver-cl-title { font-weight: 600; margin-bottom: 6px; }
+.ver-cl-row { display: flex; gap: 8px; padding: 2px 0; }
+.ver-cl-row .ic { margin-top: 3px; color: var(--text-3); }
+.ver-cl-row.done .ver-rich { color: var(--text-3); text-decoration: line-through; }
+.ver-file { display: flex; align-items: center; gap: 10px; }
+.ver-file > .ic { color: var(--text-3); }
+.ver-file-text { min-width: 0; }
+.ver-file-name, .ver-file-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ver-file-sub { font-size: 12px; color: var(--text-3); }
+.ver-img { display: block; max-width: 100%; max-height: 420px; border-radius: 8px; }
+.ver-draw { display: block; width: 100%; }
+.ver-table { overflow-x: auto; }
+.ver-table table { border-collapse: collapse; font-size: 13.5px; }
+.ver-table td, .ver-table th { min-width: 56px; height: 30px; border: 1px solid var(--border-2); padding: 5px 9px; text-align: left; vertical-align: top; white-space: pre-wrap; }
+.ver-table th { background: var(--hover); font-weight: 600; }
+.ver-line { height: 1px; margin: 14px 0; background: var(--border-2); }
+.ver-frame { padding: 8px 12px; border: 1px solid var(--border-2); border-radius: 12px; color: var(--text-3); font-size: 12.5px; }
+.ver-shape { display: grid; place-items: center; text-align: center; }
+.ver-space { position: relative; overflow: hidden; }
+.ver-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.ver-at { position: absolute; }
+.ver-at .ver-sticky { max-width: none; }

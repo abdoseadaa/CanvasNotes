@@ -160,7 +160,7 @@ export async function exportBoard(kind, opts = {}) {
       const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
       res = await window.cn.invoke('x:export:png', { title, board: snapshot(board), theme, testPath: opts.testPath });
     }
-    if (res && res.file) toast(`Exported ${baseName(res.file)}`);
+    if (res && res.file) toast(`Exported ${baseName(res.file)}${board.locked ? '. The exported file isn\'t encrypted.' : ''}`);
     return res;
   } catch (err) {
     console.error(err);
