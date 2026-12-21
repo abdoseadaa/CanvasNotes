@@ -12,7 +12,7 @@ import { toast } from '../ui.js';
 import { flush } from '../store.js';
 import { itemText, estimateH, hostOf, mediaUrl, STICKY_COLORS } from '../model.js';
 import { strokeEl } from '../strokes.js';
-import { cellStr } from '../table-model.js';
+import { tableReader } from '../table-model.js';
 import { sanitizedNodes } from './export-common.js';
 import { boardIconEl } from './boardlook.js';
 import { noteUnlocked } from './lock.js';
@@ -55,8 +55,12 @@ function drawItem(it, missing) {
       s.append(...arr(it.strokes).filter((x) => x && Array.isArray(x.pts) && x.pts.length).map(strokeEl));
       return s;
     }
-    case 'table': return h('div', { class: 'ver-table' }, h('table', {}, arr(it.rows).filter(Boolean).map((r, i) => h('tr', {},
-      arr(it.cols).map((c) => h(it.header && i === 0 ? 'th' : 'td', {}, cellStr(r.cells && r.cells[c.id])))))));
+    case 'table': {
+      const t = { ...it, rows: arr(it.rows).filter(Boolean), cols: arr(it.cols).filter(Boolean) };
+      const read = tableReader(t);
+      return h('div', { class: 'ver-table' }, h('table', {}, t.rows.map((r, i) => h('tr', {},
+        t.cols.map((c) => h(it.header && i === 0 ? 'th' : 'td', { dir: 'auto' }, read(r, c)))))));
+    }
     case 'divider': return h('div', { class: 'ver-line' });
     case 'frame': return h('div', { class: 'ver-frame', style: { minHeight: `${+it.height || 0}px` } }, it.title || 'Frame');
     case 'shape': return h('div', { class: 'ver-card ver-shape', style: { minHeight: `${+it.height || 0}px` } }, rich(it));

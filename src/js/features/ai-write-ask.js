@@ -8,7 +8,7 @@ import { toast, closeMenu } from '../ui.js';
 import { ensureAi, holdItems, runAi, buildItems, applyToPart, place, sourceText, STYLE_MARK } from '../ai-core.js';
 import { sanitizedNodes } from './export-common.js';
 import { itemText } from '../model.js';
-import { cellStr } from '../table-model.js';
+import { tableReader } from '../table-model.js';
 import { commit, addNear } from './ai-write-place.js';
 import { cleanInline, replaceInline } from './ai-write-units.js';
 
@@ -109,8 +109,9 @@ function preview(result) {
           h('span', { class: `cl-check${r.done ? ' on' : ''}`, 'aria-hidden': 'true' }, icon('check', 12)), h('span', {}, r.text))));
     }
     if (it.type === 'table') {
+      const read = tableReader(it);
       return h('table', { class: 'aiw-table' }, h('tbody', {}, it.rows.map((r, i) => h('tr', {},
-        it.cols.map((c) => h(i ? 'td' : 'th', { dir: 'auto' }, cellStr(r.cells[c.id])))))));
+        it.cols.map((c) => h(i ? 'td' : 'th', { dir: 'auto' }, read(r, c)))))));
     }
     const body = h('div', { class: 'aiw-tx' });
     if (it.html) body.append(sanitizedNodes(it.html)); else body.textContent = it.text;

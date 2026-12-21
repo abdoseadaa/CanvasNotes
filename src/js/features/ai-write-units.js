@@ -7,7 +7,8 @@
 import { toast } from '../ui.js';
 import { newItem, uid } from '../model.js';
 import { sanitizeHTML, htmlToText, contentSegs, toStored, setRich, joinContent, createEditor } from '../rich.js';
-import { cellStr, isHeader } from '../table-model.js';
+import { cellStr, isHeader, editFormulas } from '../table-model.js';
+import { isFormula, renameInFormula } from '../formula.js';
 import { ensureAi, holdItems, runAi, busyPill } from '../ai-core.js';
 import { commit, addCopies } from './ai-write-place.js';
 
@@ -52,8 +53,13 @@ function fieldsOf(items) {
     } else if (it.type === 'table') {
       (it.rows || []).forEach((r, i) => (it.cols || []).forEach((c) => {
         const v = r.cells ? r.cells[c.id] : '';
-        if (typeof v === 'boolean') return;
-        plain(isHeader(it, i) ? 'column name' : 'cell', cellStr(v), (t) => { r.cells[c.id] = t; delete it.h; });
+        const head = isHeader(it, i);
+        if (typeof v === 'boolean' || (!head && isFormula(v))) return; // formulas stay as they are
+        plain(head ? 'column name' : 'cell', cellStr(v), (t) => {
+          r.cells[c.id] = t;
+          if (head) editFormulas(it, (text) => renameInFormula(text, cellStr(v), t)); // [Price] follows its column
+          delete it.h;
+        });
       }));
     }
   }

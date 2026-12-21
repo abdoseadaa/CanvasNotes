@@ -75,3 +75,64 @@ body.tbl-resizing, body.tbl-resizing * { cursor: col-resize !important; user-sel
 .sitem.dragging .tbl-in { cursor: grabbing; }
 .space.tool-table { cursor: copy; }
 .menu.tbl-menu { max-height: calc(100vh - 16px); }
+
+/* Formulas */
+.tbl-num .tbl-tx:not(:focus) { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl-err .tbl-tx:not(:focus) { color: var(--danger); }
+.tbl-cell.tbl-ref { background: var(--accent-bg); }
+/* While a formula is edited, column letters and row numbers take the handles' place. */
+.tbl-fxs { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.tbl-fxs button { position: absolute; display: flex; align-items: center; justify-content: center; color: var(--text-2); pointer-events: auto; border-radius: 3px; font-size: 9.5px; line-height: 1; font-variant-numeric: tabular-nums; }
+.tbl-fxs button:hover { background: var(--hover); color: var(--text); }
+.tbl-fx-c { top: -13px; height: 13px; }
+.tbl-fx-r { left: -14px; width: 14px; letter-spacing: -0.3px; }
+.tbl.tbl-fxmode .tbl-h { display: none; }
+
+/* Sort button in the header cells */
+.tbl-sort {
+  position: absolute; top: 6px; right: 5px; width: 21px; height: 21px; border-radius: 5px; display: flex; align-items: center; justify-content: center;
+  background: var(--card); border: 1px solid var(--border-2); color: var(--text-3); opacity: 0; pointer-events: none;
+}
+.tbl-cell:hover > .tbl-sort, .tbl-sort.on { opacity: 1; pointer-events: auto; }
+.tbl-sort:hover, .tbl-sort.on { color: var(--text); }
+.tbl-cell > .tbl-tx:focus ~ .tbl-sort:not(.on) { opacity: 0; pointer-events: none; }
+
+/* Summary row */
+.tbl-foot { padding: 0; border-right: 1px solid var(--border-2); border-bottom: 1px solid var(--border-2); }
+.tbl-sum {
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 0 6px; width: 100%; min-height: 30px; padding: 6px 9px;
+  font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); overflow-wrap: anywhere;
+}
+.tbl-sum:hover { background: var(--hover); }
+.tbl-sum-l { font-size: 11.5px; font-weight: 400; color: var(--text-3); }
+.tbl-sum-err { color: var(--danger); }
+.tbl-sum.none { font-weight: 400; font-size: 12px; color: transparent; }
+.tbl-sum.none:hover, .tbl-sum.none:focus-visible { color: var(--text-3); }
+
+/* Filters */
+.tbl-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 9px 14px 0; width: 0; min-width: 100%; cursor: default; }
+.tbl-bar[hidden] { display: none; }
+.tbl-chip {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 24px; max-width: 100%; padding: 2px 9px; border-radius: 12px;
+  border: 1px solid var(--border-2); color: var(--text-2); font-size: 12px; text-align: left; overflow-wrap: anywhere;
+}
+.tbl-chip:hover { background: var(--hover); color: var(--text); }
+.tbl-chip .ic { flex-shrink: 0; }
+.tbl-chip.on { background: var(--accent-bg); border-color: transparent; color: var(--text); font-variant-numeric: tabular-nums; }
+.tbl-none td { padding: 9px; text-align: center; color: var(--text-3); font-size: 13px; border-right: 1px solid var(--border-2); border-bottom: 1px solid var(--border-2); }
+
+.popover.tbl-pop { width: 380px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; }
+.tbl-conds { display: flex; flex-direction: column; gap: 8px; }
+.tbl-cond { display: flex; align-items: center; gap: 6px; }
+.tbl-op {
+  height: 34px; padding: 0 6px; border-radius: 8px; outline: none; flex: 0 0 150px; min-width: 0;
+  border: 1px solid var(--border-2); background: var(--bg); color: var(--text); font: inherit;
+}
+.tbl-op:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+.tbl-op option { background: var(--popover); color: var(--text); }
+.tbl-cond .ibtn { margin-left: auto; flex-shrink: 0; }
+.tbl-link { display: inline-flex; align-items: center; gap: 5px; margin-top: 9px; padding: 3px 6px 3px 2px; border-radius: 6px; color: var(--text-2); font-size: 13px; }
+.tbl-link:hover { background: var(--hover); color: var(--text); }
+.tbl-help { margin: 0; display: grid; gap: 1px; }
+.tbl-help dt { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; margin-top: 7px; }
+.tbl-help dd { margin: 0; font-size: 12.5px; color: var(--text-2); }
