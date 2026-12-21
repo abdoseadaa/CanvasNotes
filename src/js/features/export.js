@@ -11,6 +11,7 @@ import { openMenu, toast } from '../ui.js';
 import { flush } from '../store.js';
 import { itemText } from '../model.js';
 import { drawingSvg, itemMarkdownText, fmtDuration } from './export-common.js';
+import { cellStr } from '../table-model.js';
 
 // ---------- markdown ----------
 
@@ -102,6 +103,16 @@ export function boardToMarkdown(board) {
       case 'divider':
         push('---');
         break;
+      case 'table': {
+        const cols = it.cols || [];
+        const rows = (it.rows || []).map((r) => cols.map((c) => cellStr(r.cells && r.cells[c.id])
+          .replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim()));
+        if (!cols.length || !rows.length) break;
+        const row = (cells) => `| ${cells.join(' | ')} |`;
+        const head = it.header ? rows.shift() : cols.map(() => '');
+        push([row(head), row(cols.map(() => '---')), ...rows.map(row)].join('\n'));
+        break;
+      }
       default: {
         // Item types added later still export their text.
         const t = itemText(it);
