@@ -1,0 +1,74 @@
+/* ---------- table item (src/js/table.js) ---------- */
+
+/* Room around the grid: 14px for the hover handles (top, left), 26px for the "+" bars (right, bottom).
+   Keep in step with PAD_W in table-model.js. */
+.tbl { position: relative; }
+.tbl-in { position: relative; width: max-content; padding: 14px 26px 26px 14px; }
+.tbl-wrap { position: relative; }
+
+.tbl-table {
+  table-layout: fixed; border-collapse: separate; border-spacing: 0;
+  border-top: 1px solid var(--border-2); border-left: 1px solid var(--border-2);
+}
+.tbl-cell {
+  position: relative; padding: 0; vertical-align: top; text-align: left; font-weight: normal;
+  border-right: 1px solid var(--border-2); border-bottom: 1px solid var(--border-2); cursor: text;
+}
+.tbl-head .tbl-cell { background: var(--hover); }
+.tbl-cell:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
+
+.tbl-tx {
+  display: block; width: 100%; min-height: 33px; border: 0; outline: none; background: transparent; resize: none;
+  overflow: hidden; padding: 6px 9px; margin: 0; font-size: 14px; line-height: 1.5; color: var(--text);
+  overflow-wrap: anywhere;
+}
+.tbl-tx::placeholder { color: var(--text-3); font-weight: normal; }
+.tbl-head .tbl-tx { font-weight: 600; }
+.k-number .tbl-tx { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl-probe { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; }
+
+.k-check { cursor: default; }
+.tbl-check {
+  width: 17px; height: 17px; margin: 8px 9px; border: 1.5px solid var(--border-strong); border-radius: 5px;
+  display: flex; align-items: center; justify-content: center; color: transparent;
+}
+.tbl-check:hover { border-color: var(--accent); }
+.tbl-check.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* Column resize grips sit on the column borders. */
+.tbl-rzs { position: absolute; inset: 0; pointer-events: none; }
+.tbl-rz { position: absolute; top: 0; bottom: 0; width: 6px; cursor: col-resize; pointer-events: auto; z-index: 2; }
+.tbl-rz:hover::after { content: ''; position: absolute; left: 2px; top: 0; bottom: 0; width: 2px; background: var(--accent); }
+body.tbl-resizing, body.tbl-resizing * { cursor: col-resize !important; user-select: none; }
+
+/* Row and column handles appear over the hovered (or focused) cell's edges. */
+.tbl-h {
+  position: absolute; z-index: 3; display: flex; align-items: center; justify-content: center;
+  background: var(--popover); border: 1px solid var(--border-2); border-radius: 5px; color: var(--text-3);
+  opacity: 0; transition: opacity 0.1s;
+}
+.tbl-h[hidden] { display: none; }
+.tbl-hc { top: -13px; width: 24px; height: 14px; }
+.tbl-hr { left: -13px; width: 14px; height: 24px; }
+.tbl-h:hover { color: var(--text); border-color: var(--border-strong); }
+.tbl:hover .tbl-h, .tbl:focus-within .tbl-h { opacity: 1; }
+
+.tbl-add, .tbl-more {
+  position: absolute; display: flex; align-items: center; justify-content: center;
+  border-radius: 5px; color: var(--text-3); opacity: 0; transition: opacity 0.1s;
+}
+.tbl-add-row { left: 14px; right: 26px; bottom: 5px; height: 16px; }
+.tbl-add-col { top: 14px; bottom: 26px; right: 5px; width: 16px; }
+.tbl-more { right: 5px; bottom: 5px; width: 16px; height: 16px; }
+.tbl:hover .tbl-add, .tbl:hover .tbl-more, .tbl:focus-within .tbl-add, .tbl:focus-within .tbl-more { opacity: 1; }
+.tbl-add:hover, .tbl-more:hover { background: var(--hover); color: var(--text); }
+
+/* Tidy: a block as wide as its columns, scrolling sideways when it's wider than the page. */
+.b-table .tbl { width: fit-content; max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+
+/* Space: a card you drag by its frame. */
+.tbl.in-space { overflow: hidden; }
+.tbl.in-space .tbl-in { cursor: grab; }
+.sitem.dragging .tbl-in { cursor: grabbing; }
+.space.tool-table { cursor: copy; }
+.menu.tbl-menu { max-height: calc(100vh - 16px); }

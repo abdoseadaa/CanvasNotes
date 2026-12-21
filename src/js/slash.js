@@ -8,6 +8,7 @@ export const SLASH_ITEMS = [
   { key: 'bullet', label: 'Bulleted list', icon: 'list', kw: 'bullet list ul -' },
   { key: 'quote', label: 'Quote', icon: 'quote', kw: 'quote blockquote >' },
   { key: 'checklist', label: 'Checklist', icon: 'list-checks', kw: 'todo task check box []' },
+  { key: 'table', label: 'Table', icon: 'table', kw: 'grid spreadsheet rows columns cells' },
   { key: 'sticky', label: 'Sticky note', icon: 'sticky-note', kw: 'note callout post it' },
   { key: 'image', label: 'Image', icon: 'image', kw: 'picture photo upload file' },
   { key: 'video', label: 'Video link', icon: 'clapperboard', kw: 'youtube vimeo embed link movie' },

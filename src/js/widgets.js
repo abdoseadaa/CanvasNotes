@@ -10,6 +10,7 @@ import { h, svgEl, autosize, focusTA, iconBtn, fmtTime, clamp, round1 } from './
 import { icon } from './icons.js';
 import { STICKY_COLORS, PEN_COLORS, pen, penVar, uid, strokePath, embedUrl, hostOf, mediaUrl } from './model.js';
 import { toast } from './ui.js';
+import { tableWidget } from './table.js';
 
 export const TEXT_PLACEHOLDER = {
   p: "Type '/' for commands", h1: 'Heading 1', h2: 'Heading 2', bullet: 'List item', quote: 'Quote',
@@ -24,6 +25,7 @@ export function renderWidget(it, c) {
     case 'video': return videoWidget(it, c);
     case 'audio': return audioWidget(it, c);
     case 'drawing': return drawingWidget(it, c);
+    case 'table': return tableWidget(it, c);
     case 'divider': return h('div', { class: 'divider-wrap' }, h('div', { class: 'divider' }));
     default: return h('div', { class: 'unknown' }, `Unknown item: ${it.type}`);
   }

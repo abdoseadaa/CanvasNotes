@@ -4,6 +4,8 @@
 // that order; Space shows the same items at their x/y positions. Every item
 // therefore always has an order (its index) and a position.
 
+import { newTable, tableText, tableHeight } from './table-model.js';
+
 export const uid = () => crypto.randomUUID();
 
 export const STICKY_COLORS = ['yellow', 'pink', 'blue', 'green', 'purple'];
@@ -17,6 +19,7 @@ export const penVar = (c) => `var(--pen-${PEN_COLORS.includes(c) ? c : 'ink'})`;
 export const DEFAULT_W = {
   text: 300, sticky: 220, checklist: 260, image: 360, video: 400, audio: 320, drawing: 640, divider: 320,
 };
+DEFAULT_W.table = 480;
 
 export function newItem(type, props = {}) {
   const base = { id: uid(), type, x: 0, y: 0, w: DEFAULT_W[type] || 300 };
@@ -25,6 +28,7 @@ export function newItem(type, props = {}) {
     case 'sticky': Object.assign(base, { text: '', color: 'yellow' }); break;
     case 'checklist': Object.assign(base, { title: '', rows: [{ id: uid(), text: '', done: false }] }); break;
     case 'drawing': Object.assign(base, { vw: 640, vh: 280, strokes: [] }); break;
+    case 'table': Object.assign(base, newTable()); break;
     default: break;
   }
   return Object.assign(base, props);
@@ -51,6 +55,7 @@ export function estimateH(it) {
     case 'video': return (it.w * 9) / 16 + 44;
     case 'audio': return 84;
     case 'drawing': return (it.w * it.vh) / it.vw;
+    case 'table': return tableHeight(it);
     default: return 40;
   }
 }
@@ -91,6 +96,8 @@ export function itemText(it) {
       return String(it.name || 'Voice note');
     case 'image':
       return String(it.caption || '');
+    case 'table':
+      return tableText(it);
     default:
       return String(it.text || it.title || '');
   }
