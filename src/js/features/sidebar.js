@@ -8,7 +8,7 @@
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, emit, settings, registerCommand } from '../api.js';
+import { api, emit, settings, registerCommand, getSettingsRows } from '../api.js';
 import { openMenu, closeMenu, toast } from '../ui.js';
 import { boardIconEl, pickIcon } from './boardlook.js';
 
@@ -556,7 +556,8 @@ function openSettings(anchor) {
     h('div', { class: 'pop-title' }, 'Settings'),
     toggleRow('Keep running in the tray when the window is closed',
       'Ctrl+Alt+N quick notes keep working. Quit from the tray icon.',
-      settings().keepInTray === true, (v) => setKeepInTray(v)));
+      settings().keepInTray === true, (v) => setKeepInTray(v)),
+    ...getSettingsRows().map((fn) => fn(closeSettings)));
   document.body.append(el);
   const r = anchor.getBoundingClientRect();
   const pr = el.getBoundingClientRect();

@@ -36,6 +36,14 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Select several cards with `Shift`+drag or `Ctrl+A`, and move, color, lock, duplicate or delete them together. Cards snap to each other with guide lines.
 - Pen, highlighter and eraser, with pressure on pen tablets.
 
+**AI (optional, your own API key)**
+- Select notes and turn them into a checklist, bullet points or a table, or clean up their formatting. Each result is one change that `Ctrl+Z` undoes.
+- Read image copies the text out of a photo, screenshot or whiteboard, or describes the picture.
+- Transcribe voice notes into text.
+- Works with Anthropic (Claude) or OpenAI. Choose the model, effort and thinking in Settings → AI, and turn each action on or off. Transcription always uses OpenAI, because Claude's API doesn't take audio.
+- Usage and estimated cost are tracked per month, with a monthly limit you set. AI actions stop when the limit is reached.
+- Keys are stored encrypted on your PC, and requests go straight from your PC to the provider.
+
 **Find and organize**
 - `Ctrl+K` searches every board at once, including tables and tags, and runs commands.
 - Folders, pinned boards, emoji or icon per board, and cover banners.
@@ -71,6 +79,8 @@ Everything saves on its own to `Documents\CanvasNotes Library`, as plain files y
 - `trash\` holds deleted boards for 30 days.
 
 The sidebar has a button that opens this folder.
+
+AI settings, your encrypted API keys and the usage log are kept apart from your notes, in the app's data folder (`%APPDATA%\CanvasNotes\ai`).
 
 ## Development
 

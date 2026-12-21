@@ -12,6 +12,7 @@ const features = [
   import('./export.js'),
   import('./templates.js'),
   import('./media.js'),
+  import('./ai.js'),
 ];
 
 export async function loadFeatures() {

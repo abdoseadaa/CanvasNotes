@@ -2,3 +2,7 @@ node_modules/
 dist/
 .claude/worktrees/
 build-test/
+
+# Secrets: never commit
+.env
+.env.*

@@ -23,10 +23,13 @@ CanvasNotes is a Windows Electron app for boards of notes. The README covers wha
   - `tidyTopHooks` in `tidy.js` (things above the first row, such as covers).
   - `f.cnSelTools` on a Space card frame: buttons shown in the selection toolbar when that card is selected alone.
   - `registerInsert()` in `api.js` adds entries to the `/` menu and the Space "More" menu.
+  - `registerItemActions(fn)` in `api.js`: `fn(items, { mode, board })` returns menu entries for those items. Space shows them behind the sparkles button in the selection bar, Tidy in each block's menu.
+  - `registerSettingsRow(fn)` in `api.js`: `fn(close)` returns a row for the Settings panel.
   - `toast(text, ms, { label, onClick })` shows an action button.
   - `api.deleteBoard(id)` moves a board to the trash and emits `board:trashed`.
   - `featureCtx.closeToTray` and `keepAlive` in `main.js` let the window close without quitting.
-- Feature IPC channels in use: `x:search:*`, `x:export:*`, `x:templates:*`, `x:trash:*`, `x:quick:*`, `x:tray:*`, `x:link:*`, `x:snip:*`, `x:media:*` and `x:update:*`.
+- Feature IPC channels in use: `x:search:*`, `x:export:*`, `x:templates:*`, `x:trash:*`, `x:quick:*`, `x:tray:*`, `x:link:*`, `x:snip:*`, `x:media:*`, `x:update:*` and `x:ai:*`.
+- AI (`main/features/ai.js`, `src/js/features/ai.js`): provider calls and API keys stay in the main process. Keys are encrypted with `safeStorage` in `userData\ai`. When running from source, a `.env` file in the project (`ANTHROPIC_API_KEY=...`, `OPENAI_API_KEY=...`) supplies keys for testing; the installed app never reads it, and `.env` is git-ignored. Every call is metered against the monthly limit.
 - Other modules: `dom.js` (the `h()` element builder, `autosize`, `focusTA`, `iconBtn`), `icons.js` (`icon(name, size)` with Lucide names), `ui.js` (`toast`, `openMenu`, `promptLink`, `pickFiles`), `media.js`, `recorder.js` and `slash.js`.
 
 Both views show **the same `board.items` array**. Tidy uses array order. Space uses `x, y, w` (plus `z`, and `h` as measured). An item added in one view must make sense in the other: give new item types a reasonable look in both.

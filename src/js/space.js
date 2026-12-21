@@ -5,7 +5,7 @@ import { icon } from './icons.js';
 import { newItem, parseVideo, estimateH, strokePath, pen, penVar, PEN_SIZES, uid } from './model.js';
 import { renderWidget, penPicker } from './widgets.js';
 import { pickFiles, promptLink, toast, isMenuOpen, openMenu } from './ui.js';
-import { getInserts } from './api.js';
+import { getInserts, getItemActions } from './api.js';
 import { importFile } from './media.js';
 import { recordVoice } from './recorder.js';
 import { spaceObjects, OBJECT_TOOLS } from './space-objects.js';
@@ -668,11 +668,18 @@ export function renderSpace(container, board, ctx) {
       },
     }, icon('palette', 16));
     const lockBtn = iconBtn('lock-open', 'Lock', toggleLock, 'sel-lock');
+    // Feature actions for the selection (registerItemActions), e.g. AI.
+    const aiBtn = iconBtn('sparkles', 'AI', () => {
+      const r = aiBtn.getBoundingClientRect();
+      const entries = getItemActions(selectedItems().filter((i) => i.type !== 'arrow'), { mode: 'space', board: api.board() });
+      if (entries.length) openMenu({ x: r.left, y: r.bottom + 6, flipY: r.top }, entries);
+    }, 'sel-ai');
     // A card can offer its own buttons (f.cnSelTools, e.g. shape fill); shown when it's selected alone.
     const extra = h('div', { class: 'selbar-extra' });
     const selbar = h('div', { class: 'selbar', role: 'toolbar', 'aria-label': 'Selection' },
       h('div', { class: 'selbar-row' },
         extra,
+        aiBtn,
         colorBtn,
         lockBtn,
         iconBtn('copy', 'Duplicate (Ctrl+D)', () => duplicateItems(selectedItems())),
@@ -713,6 +720,7 @@ export function renderSpace(container, board, ctx) {
         extra.cnFor = tools;
       }
       extra.style.display = tools ? '' : 'none';
+      aiBtn.style.display = getItemActions(items.filter((i) => i.type !== 'arrow'), { mode: 'space', board: api.board() }).length ? '' : 'none';
       const tintable = items.some((i) => TINTABLE.includes(i.type));
       colorBtn.style.display = tintable ? '' : 'none';
       if (!tintable) selbar.classList.remove('colors-open');

@@ -9,7 +9,7 @@ import { setRich, joinContent } from './rich.js';
 import { openMenu, pickFiles, promptLink, toast } from './ui.js';
 import { importFile } from './media.js';
 import { recordVoice } from './recorder.js';
-import { getInserts } from './api.js';
+import { getInserts, getItemActions } from './api.js';
 
 const TEXT_STYLES = [
   { key: 'p', label: 'Text', icon: 'type' },
@@ -397,6 +397,8 @@ export function renderTidy(container, board, ctx) {
       }
       entries.push('sep');
     }
+    const acts = getItemActions([it], { mode: 'tidy', board });
+    if (acts.length) entries.push(...acts, 'sep');
     entries.push({ label: 'Duplicate', icon: 'copy', onClick: () => duplicate(it) });
     entries.push({ label: 'Delete', icon: 'trash-2', danger: true, onClick: () => removeBlock(it) });
     openMenu({ x: r.left, y: r.bottom + 4, flipY: r.top }, entries);

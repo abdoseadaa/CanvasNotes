@@ -95,3 +95,26 @@ export function emit(event, data) {
   const set = bus.get(event);
   if (set) set.forEach((fn) => { try { fn(data); } catch (err) { console.error(err); } });
 }
+
+// ---------- item actions and settings rows ----------
+
+const itemActions = [];
+
+/**
+ * fn(items, { mode, board }) => menu entries for these items (or [] / null).
+ * Space shows them behind a sparkles button in the selection bar, Tidy in each
+ * block's menu. Called often while the selection changes, so keep it cheap.
+ */
+export function registerItemActions(fn) { itemActions.push(fn); }
+
+export function getItemActions(items, info = {}) {
+  return itemActions.flatMap((fn) => {
+    try { return fn(items, info) || []; } catch (err) { console.error(err); return []; }
+  });
+}
+
+const settingsRows = [];
+
+/** fn(close) => element, added to the Settings panel. */
+export function registerSettingsRow(fn) { settingsRows.push(fn); }
+export function getSettingsRows() { return settingsRows; }
