@@ -273,6 +273,16 @@ async function insertFiles(files, at) {
 }
 
 function setupPasteAndDrop() {
+  // Spreadsheet cells pasted on an empty line or the canvas become a table.
+  // Capture phase, so it comes before the rich text editor's own paste.
+  document.addEventListener('paste', (e) => {
+    if (e.defaultPrevented || !S.view || !S.board || !e.clipboardData) return;
+    const ae = document.activeElement;
+    if (ae === titleInput || (ae && ae.closest && ae.closest('.popover, .modal, .palette'))) return;
+    const table = tableFromPaste(e.clipboardData, S.board.mode, ae);
+    if (table) { e.preventDefault(); e.stopPropagation(); S.view.insertItems([table]); }
+  }, true);
+
   document.addEventListener('paste', (e) => {
     if (e.defaultPrevented) return;
     if (!S.view || !S.board) return;
@@ -280,9 +290,6 @@ function setupPasteAndDrop() {
     if (ae === titleInput || (ae && ae.closest && ae.closest('.popover, .modal, .palette'))) return;
     const dt = e.clipboardData;
     if (!dt) return;
-    // Spreadsheet cells pasted on an empty line or the canvas become a table.
-    const table = tableFromPaste(dt, S.board.mode, ae);
-    if (table) { e.preventDefault(); S.view.insertItems([table]); return; }
     const files = [...dt.files].filter((f) => /^(image|audio|video)\//.test(f.type));
     if (files.length) { e.preventDefault(); insertFiles(files); return; }
 
