@@ -212,8 +212,7 @@ export function codeWidget(it, c) {
       c.leave(-1);
     } else if (e.key === 'Backspace' && !ta.value && c.leave && !e.repeat) {
       e.preventDefault();
-      c.leave(-1);
-      c.remove();
+      c.leave(0);
     } else if (e.key === 'Escape' && c.mode === 'tidy') {
       ta.blur();
     }

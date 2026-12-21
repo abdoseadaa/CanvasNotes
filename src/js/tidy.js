@@ -158,6 +158,7 @@ export function renderTidy(container, board, ctx) {
 
   /** Moves the caret from a block to the text above or below it (below: adds a line if there is none). */
   function leaveBlock(it, dir) {
+    if (!dir) { insertAfter(it, makeText(), 'start'); removeBlock(it); return; } // an empty block becomes a line again
     const next = board.items[idxOf(it.id) + dir];
     if (next && next.type === 'text') rows.get(next.id).cnFocus(dir > 0 ? 'start' : 'end');
     else if (dir > 0) insertAfter(it, makeText(), 'start');
