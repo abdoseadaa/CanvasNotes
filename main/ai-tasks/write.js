@@ -182,9 +182,10 @@ exports.tasks = {
     system: (o) => `${COMMON}\nFind the real to-dos in the note: things someone still has to do, was asked to do or promised `
       + 'to do. Leave out facts, opinions, ideas nobody took on and things that only happened. Return an empty items list '
       + 'when there are none. Each item is one short task that starts with a verb and makes sense on its own. When the note '
-      + 'says who does it or by when, both must be in the text too, with the date in the words of the note, like "Send the '
-      + 'invoice by Tuesday (Nadia)". done is true only when the note says the task is finished. due is that date as YYYY-MM-DD '
-      + 'when the note gives a clear one for that task, otherwise an empty string. title is a short name for the list in the '
+      + 'says who does it, put that in the text, like "Send the invoice (Nadia)". done is true only when the note says the task '
+      + 'is finished. due is the date it has to be done by, as YYYY-MM-DD, when the note gives a clear one for that task; it is shown '
+      + 'next to the text, so leave it out of the text. Without a clear date due is an empty string and the text keeps any words '
+      + 'about timing, like "before the trip". title is a short name for the list in the '
       + `language of the note.\n${calendar(o)}`,
     schema: obj({ title: str, items: arr(obj({ text: str, done: bool, due: str })) }),
     clean: cleanTasks,

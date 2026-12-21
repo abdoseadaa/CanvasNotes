@@ -12,7 +12,7 @@ export const api = {
   library: () => null,
   /** The open board object (live; mutate it and call api.change()). */
   board: () => null,
-  /** Current view: 'tidy' | 'space'. */
+  /** Current view: 'tidy' | 'space' | 'kanban' | 'calendar'. */
   mode: () => 'tidy',
   /** Mark the open board as changed (saves and records undo). */
   change: () => {},
@@ -96,6 +96,7 @@ export function settings() {
 // 'tag:clicked' (tag, lower-cased without '#'; from rich.js),
 // 'board:trashed' ({ id, meta, wasOpen }),
 // 'board:locked' ({ id }): the open board was put away; close anything that shows its notes
+// 'tasks:changed' (a task was changed from outside the view)
 const bus = new Map();
 export function on(event, fn) {
   if (!bus.has(event)) bus.set(event, new Set());

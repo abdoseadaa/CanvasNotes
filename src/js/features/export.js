@@ -13,6 +13,7 @@ import { itemText } from '../model.js';
 import { drawingSvg, itemMarkdownText, fmtDuration } from './export-common.js';
 import { cardsMarkdown } from '../cards.js';
 import { tableReader, summaryTexts } from '../table-model.js';
+import { dueNote } from '../due-core.js';
 
 // ---------- markdown ----------
 
@@ -49,7 +50,7 @@ export function boardToMarkdown(board) {
     if (!it || !it.type) continue;
     switch (it.type) {
       case 'text': {
-        const t = itemMarkdownText(it);
+        const t = itemMarkdownText(it) + dueNote(it);
         if (!t.trim()) break;
         const style = it.style || 'p';
         if (style === 'h1') push(`# ${t.replace(/\s*\n\s*/g, ' ').trim()}`);
@@ -60,7 +61,7 @@ export function boardToMarkdown(board) {
         break;
       }
       case 'sticky': {
-        const t = itemMarkdownText(it);
+        const t = itemMarkdownText(it) + dueNote(it);
         if (!t.trim()) break;
         push(['> [!NOTE]', ...lines(t).map((l) => (l ? `> ${l}` : '>'))].join('\n'));
         break;
@@ -69,7 +70,7 @@ export function boardToMarkdown(board) {
         const rows = (it.rows || []).filter((r) => r && String(r.text || '').trim());
         const out = [];
         if (String(it.title || '').trim()) out.push(`**${String(it.title).trim()}**`);
-        rows.forEach((r) => out.push(`- [${r.done ? 'x' : ' '}] ${String(r.text).replace(/\s*\n\s*/g, ' ')}`));
+        rows.forEach((r) => out.push(`- [${r.done ? 'x' : ' '}] ${String(r.text).replace(/\s*\n\s*/g, ' ')}${dueNote(r)}`));
         if (out.length) push(out.join('\n'));
         break;
       }

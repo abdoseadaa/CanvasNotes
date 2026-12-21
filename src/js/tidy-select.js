@@ -267,22 +267,11 @@ export function setupBlockSelect(opts) {
 
   // Blocks copied here paste back in as blocks, after the current line.
   function onPaste(e) {
-    const dt = e.clipboardData;
-    if (!dt || ![...dt.types].includes(MIME)) return;
+    const items = pastedBlocks(e.clipboardData);
+    if (!items) return;
     const ae = document.activeElement;
     if (ae && ae.closest && ae.closest('.popover, .modal, .palette, .ai-page, #board-title')) return;
     if (ae && ae.closest && ae.closest('.b-table')) return;
-    let list;
-    try { list = JSON.parse(dt.getData(MIME)); } catch { return; }
-    if (!Array.isArray(list)) return;
-    const items = list.filter((it) => it && typeof it === 'object' && typeof it.type === 'string' && it.type !== 'arrow').map((it) => {
-      const n = structuredClone(it);
-      n.id = uid();
-      if (Array.isArray(n.rows)) n.rows.forEach((r) => { if (r && typeof r === 'object') r.id = uid(); });
-      delete n.h;
-      delete n.locked;
-      return n;
-    });
     if (!items.length) return;
     e.preventDefault();
     e.stopPropagation();
@@ -313,6 +302,22 @@ export function setupBlockSelect(opts) {
       bar.remove();
     },
   };
+}
+
+/** Copied blocks as new items, or null if the clipboard has none. */
+export function pastedBlocks(dt) {
+  if (!dt || ![...dt.types].includes(MIME)) return null;
+  let list;
+  try { list = JSON.parse(dt.getData(MIME)); } catch { return null; }
+  if (!Array.isArray(list)) return null;
+  return list.filter((it) => it && typeof it === 'object' && typeof it.type === 'string' && it.type !== 'arrow').map((it) => {
+    const n = structuredClone(it);
+    n.id = uid();
+    if (Array.isArray(n.rows)) n.rows.forEach((r) => { if (r && typeof r === 'object') r.id = uid(); });
+    delete n.h;
+    delete n.locked;
+    return n;
+  });
 }
 
 // ---------- copied text ----------

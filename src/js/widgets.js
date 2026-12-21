@@ -17,6 +17,8 @@ import { linkWidget } from './features/links.js';
 import { pdfWidget } from './features/pdf.js';
 import { objectWidget } from './objects.js';
 import { applyTint } from './tints.js';
+import { dueSlot, tick } from './due.js';
+import { moveTask } from './due-core.js';
 import { strokeEl, paintStroke, newStroke, addPoint, eraseAt, penToolPicker } from './strokes.js';
 
 export { strokeEl };
@@ -69,7 +71,7 @@ export function textWidget(it, c) {
   });
   const wrap = h('div', { class: `txwrap s-${style}`, dir: 'auto' },
     style === 'bullet' ? h('span', { class: 'bullet', 'aria-hidden': 'true' }, '•') : null,
-    ed.root);
+    ed.root, dueSlot(it, c));
   wrap.cnTA = ed.root;
   wrap.cnEd = ed;
   wrap.cnFocus = (where) => ed.focus(where);
@@ -100,7 +102,7 @@ function stickyWidget(it, c) {
     },
   }));
   const dotFor = (col) => dots[STICKY_COLORS.indexOf(col)];
-  box.append(ed.root, h('div', { class: 'sticky-colors' }, dots));
+  box.append(ed.root, dueSlot(it, c), h('div', { class: 'sticky-colors' }, dots));
   box.cnFocus = (where) => ed.focus(where);
   return box;
 }
@@ -123,9 +125,8 @@ function checklistWidget(it, c) {
 
   function rowEl(r) {
     const check = h('button', {
-      class: `cl-check${r.done ? ' on' : ''}`,
+      class: 'cl-check',
       role: 'checkbox',
-      'aria-checked': String(!!r.done),
       'aria-label': 'Done',
     }, icon('check', 12));
     const ed = createEditor({
@@ -135,13 +136,21 @@ function checklistWidget(it, c) {
       placeholder: 'To-do',
       onChange: (v) => { setRich(r, v); c.change(); },
     });
-    const line = h('div', { class: `cl-row${r.done ? ' done' : ''}`, dir: 'auto' }, check, ed.root);
+    const line = h('div', { class: `cl-row${r.done ? ' done' : ''}`, 'data-row': r.id, dir: 'auto' }, check, ed.root);
+    const slot = dueSlot(r, {
+      change: c.change,
+      add: true,
+      onPaint: () => {
+        line.classList.toggle('done', !!r.done);
+        check.classList.toggle('on', !!r.done);
+        check.setAttribute('aria-checked', String(!!r.done));
+      },
+    });
+    line.append(slot);
 
     check.addEventListener('click', () => {
-      r.done = !r.done;
-      line.classList.toggle('done', r.done);
-      check.classList.toggle('on', r.done);
-      check.setAttribute('aria-checked', String(r.done));
+      tick(r, !r.done);
+      slot.cnPaint();
       c.change();
     });
     ed.root.addEventListener('keydown', (e) => {
@@ -153,13 +162,15 @@ function checklistWidget(it, c) {
         e.stopPropagation();
         const parts = ed.splitAt(sel.start, sel.end);
         setRich(r, parts.before);
-        addRow(idx, parts.after);
+        // Enter at the start pushes the whole to-do down, with its tick and date.
+        addRow(idx, parts.after, parts.before.text || !parts.after.text ? null : r);
       } else if (e.key === 'Backspace' && sel.start === 0 && sel.end === 0) {
         if (idx > 0) {
           e.preventDefault();
           e.stopPropagation();
           const prev = it.rows[idx - 1];
           const caret = (prev.text || '').length;
+          if (!prev.text) moveTask(r, prev);
           setRich(prev, joinContent(prev, r));
           it.rows.splice(idx, 1);
           c.change();
@@ -188,9 +199,10 @@ function checklistWidget(it, c) {
     if (focusIdx != null) focusRow(focusIdx, where);
   }
 
-  function addRow(afterIdx, content) {
+  function addRow(afterIdx, content, taskFrom) {
     const row = { id: uid(), text: '', done: false };
     setRich(row, typeof content === 'string' ? { text: content } : content);
+    if (taskFrom) moveTask(taskFrom, row);
     it.rows.splice(afterIdx + 1, 0, row);
     c.change();
     draw(afterIdx + 1, 'start');

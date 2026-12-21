@@ -157,7 +157,7 @@ function paint() {
   const fresh = !!b && data.board === b.id;
   const n = fresh ? total() : 0;
   if (topBtn) {
-    topBtn.hidden = !n || api.mode() !== 'space';
+    topBtn.hidden = !n || api.mode() === 'tidy';
     topBtn.querySelector('span').textContent = String(n);
   }
   if (pop) { if (n) pop.body.replaceChildren(...lists()); else closePop(); }
@@ -203,7 +203,7 @@ async function show() {
   await flush();
   await refresh();
   if (!total()) { toast('No other board links here or mentions this title.'); return; }
-  if (api.mode() === 'space') { if (!pop) openPop(topBtn); return; }
+  if (api.mode() !== 'tidy') { if (!pop) openPop(topBtn); return; }
   localStorage.setItem(OPEN_KEY, '1');
   paint();
   if (section) section.scrollIntoView({ block: 'center', behavior: 'smooth' });

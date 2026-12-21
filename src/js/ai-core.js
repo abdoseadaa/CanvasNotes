@@ -14,6 +14,7 @@ import { toast } from './ui.js';
 import { newItem, estimateH, itemText, uid } from './model.js';
 import { sanitizeHTML, htmlToText, joinContent } from './rich.js';
 import { tableFromGrid, tableReader } from './table-model.js';
+import { moveTask } from './due-core.js';
 
 const TEXTUAL = ['text', 'sticky', 'checklist', 'table'];
 export const isTextual = (items) => items.length > 0 && items.every((it) => TEXTUAL.includes(it.type));
@@ -95,7 +96,7 @@ export function buildItems(result, sources = []) {
   if (Array.isArray(result.items)) {
     return [newItem('checklist', {
       title: result.title,
-      rows: result.items.map((r) => ({ id: uid(), text: r.text, done: r.done })),
+      rows: result.items.map((r) => ({ id: uid(), text: r.text, done: r.done, ...(r.due ? { due: r.due } : {}) })),
     })];
   }
   if (Array.isArray(result.columns)) {
@@ -292,6 +293,8 @@ export async function runOnItems(task, items, { part = null, where = 'replace', 
   } else {
     const made = make(result, where === 'replace' ? live : []);
     if (!made || !made.length) return null;
+    // A rewritten block keeps its due date and Kanban column.
+    if (where === 'replace' && live.length === 1 && made.length === 1 && made[0].type === 'text') moveTask(live[0], made[0]);
     const order = [...live].sort((a, b) => board.items.indexOf(a) - board.items.indexOf(b));
     // After several cards in Space: below the lowest one.
     const lowest = api.mode() === 'space' ? live.reduce((a, b) => ((b.y || 0) + estimateH(b) > (a.y || 0) + estimateH(a) ? b : a)) : order[order.length - 1];

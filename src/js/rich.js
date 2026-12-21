@@ -680,7 +680,7 @@ export function createEditor(opts = {}) {
     closePicker();
     const r = window.getSelection().rangeCount ? window.getSelection().getRangeAt(0).getBoundingClientRect() : null;
     const rect = r && (r.width || r.height) ? r : root.getBoundingClientRect();
-    picker = boardMenu(rect, (b) => pickBoard(b), () => { picker = null; });
+    picker = boardMenu(rect, (b) => pickBoard(b), () => { picker = null; }, root);
     picker.at = at;
     picker.update('');
   }
@@ -693,7 +693,7 @@ export function createEditor(opts = {}) {
     if (!sel || sel.start !== sel.end || sel.start <= picker.at || text[picker.at] !== '@') { closePicker(); return; }
     const q = text.slice(picker.at + 1, sel.start);
     if (q.includes('\n') || q.length > 60 || /\s\s/.test(q)) { closePicker(); return; }
-    if (!picker.update(q) && /\s$/.test(q)) closePicker();
+    if (!picker.update(q) && /\s$/.test(q) && !atHooks.some((fn) => fn.keepOpen && fn.keepOpen(q))) closePicker();
   }
 
   function pickBoard(b) {
@@ -701,6 +701,7 @@ export function createEditor(opts = {}) {
     closePicker();
     if (!p || !b) return;
     const sel = getSel(root) || { start: p.at + 1, end: p.at + 1 };
+    if (b.run) { insert([], { start: p.at, end: Math.max(sel.end, p.at + 1) }); b.run(); return; }
     insert([{ t: 'board', id: b.id, title: b.title || 'Untitled' }, { t: 'text', text: ' ', m: {} }],
       { start: p.at, end: Math.max(sel.end, p.at + 1) });
   }
@@ -982,7 +983,11 @@ export function createEditor(opts = {}) {
 
 // ---------- board picker ----------
 
-function boardMenu(rect, onPick, onClose) {
+/** Features can add an entry to the '@' menu: fn(query, editorRoot) => { title, icon, run, group } or null.
+ * fn.keepOpen(query) => true while a longer entry is still being typed. */
+export const atHooks = [];
+
+function boardMenu(rect, onPick, onClose, root) {
   const m = h('div', { class: 'menu slash rt-picker', role: 'listbox', 'aria-label': 'Link to board' });
   let list = [];
   let idx = 0;
@@ -996,16 +1001,19 @@ function boardMenu(rect, onPick, onClose) {
     if (!query) return all.slice(0, 8);
     const hits = all.filter((b) => (b.title || 'Untitled').toLowerCase().includes(query));
     hits.sort((a, b) => ((b.title || '').toLowerCase().startsWith(query) ? 1 : 0) - ((a.title || '').toLowerCase().startsWith(query) ? 1 : 0));
-    return hits.slice(0, 8);
+    const extra = atHooks.map((fn) => fn(query, root)).filter(Boolean);
+    // A board whose name starts like this comes before the extras.
+    const named = hits.length && (hits[0].title || '').toLowerCase().startsWith(query);
+    return (named ? [...hits.slice(0, 7), ...extra] : [...extra, ...hits]).slice(0, 8);
   }
   function draw() {
-    m.replaceChildren(h('div', { class: 'menu-label' }, 'Link to board'), ...(list.length
+    m.replaceChildren(h('div', { class: 'menu-label' }, (list[0] && list[0].group) || 'Link to board'), ...(list.length
       ? list.map((b, i) => h('button', {
         class: `menu-item${i === idx ? ' on' : ''}`,
         role: 'option',
         onpointerdown: (e) => { e.preventDefault(); onPick(b); },
         onmousemove: () => { if (idx !== i) { idx = i; mark(); } },
-      }, icon('file-text', 16), h('span', {}, b.title || 'Untitled')))
+      }, icon(b.icon && b.run ? b.icon : 'file-text', 16), h('span', {}, b.title || 'Untitled')))
       : [h('div', { class: 'menu-empty' }, 'No boards found')]));
   }
   function mark() {

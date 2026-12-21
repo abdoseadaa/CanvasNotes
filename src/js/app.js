@@ -4,6 +4,8 @@ import { newBoard, newItem, parseVideo, welcomeBoard } from './model.js';
 import { initStore, scheduleSave, flush, saveLibrary, isUnsaved } from './store.js';
 import { renderTidy } from './tidy.js';
 import { renderSpace } from './space.js';
+import { renderKanban } from './kanban.js';
+import { renderCalendar } from './calendar.js';
 import { importFile } from './media.js';
 import { toast, closeMenu } from './ui.js';
 import { createHistory } from './history.js';
@@ -23,6 +25,13 @@ const viewEl = $('#view');
 const titleInput = $('#board-title');
 const statusEl = $('#save-status');
 const modeBtns = [...document.querySelectorAll('.seg button')];
+// The views of a board. Unknown modes (from a newer version) open as Tidy.
+const VIEWS = {
+  tidy: { icon: 'layout-list', label: 'Tidy', render: renderTidy },
+  space: { icon: 'layout-grid', label: 'Space', render: renderSpace },
+  kanban: { icon: 'square-kanban', label: 'Kanban', render: renderKanban },
+  calendar: { icon: 'calendar-days', label: 'Calendar', render: renderCalendar },
+};
 let undoBtn = null;
 let redoBtn = null;
 
@@ -44,8 +53,11 @@ function setupChrome() {
   $('#expand-btn').append(icon('panel-left', 16));
   $('#new-board').append(icon('plus', 16), h('span', {}, 'New board'));
   $('#folder-btn').append(icon('folder-open', 16), h('span', {}, 'Open library folder'));
-  modeBtns[0].append(icon('layout-list', 15), h('span', {}, 'Tidy'));
-  modeBtns[1].append(icon('layout-grid', 15), h('span', {}, 'Space'));
+  modeBtns.forEach((b) => {
+    const v = VIEWS[b.dataset.mode];
+    b.setAttribute('aria-label', v.label); // the label hides when the bar is narrow
+    b.append(icon(v.icon, 15), h('span', {}, v.label));
+  });
 
   undoBtn = iconBtn('undo-2', 'Undo (Ctrl+Z)', () => undo());
   redoBtn = iconBtn('redo-2', 'Redo (Ctrl+Y)', () => redo());
@@ -123,7 +135,7 @@ async function openBoard(id, opts = {}) {
   appEl.classList.remove('is-locked');
   titleInput.disabled = false;
   b.items = Array.isArray(b.items) ? b.items.filter((i) => i && i.id && i.type) : [];
-  b.mode = b.mode === 'space' ? 'space' : 'tidy';
+  b.mode = Object.hasOwn(VIEWS, b.mode) ? b.mode : 'tidy';
   if (S.history) S.history.dispose();
   S.board = b;
   S.history = createHistory(b);
@@ -191,7 +203,7 @@ function renderView() {
       else scheduleSave(board);
     },
   };
-  S.view = board.mode === 'space' ? renderSpace(viewEl, board, ctx) : renderTidy(viewEl, board, ctx);
+  S.view = VIEWS[board.mode].render(viewEl, board, ctx);
   modeBtns.forEach((b) => {
     const on = b.dataset.mode === board.mode;
     b.classList.toggle('on', on);
@@ -201,7 +213,7 @@ function renderView() {
 }
 
 function setMode(mode) {
-  if (!S.board || S.board.mode === mode) return;
+  if (!S.board || S.board.mode === mode || !Object.hasOwn(VIEWS, mode)) return;
   if (document.activeElement) document.activeElement.blur();
   // Empty lines are only useful while typing; don't carry them across.
   S.board.items = S.board.items.filter((i) => !(i.type === 'text' && !String(i.text || '').trim()));
@@ -215,7 +227,8 @@ function setMode(mode) {
 async function createBoard(opts = {}) {
   await flush();
   const b = newBoard(opts.title || 'Untitled');
-  b.mode = opts.mode || (S.board ? S.board.mode : 'tidy');
+  // A new board starts empty, so from Kanban or Calendar it opens as a page.
+  b.mode = opts.mode || (S.board && S.board.mode === 'space' ? 'space' : 'tidy');
   if (Array.isArray(opts.items)) b.items = opts.items;
   if (opts.extra) b.extra = opts.extra;
   await window.cn.saveBoard(b);
@@ -418,6 +431,8 @@ function setupKeys() {
     else if (k === '\\') { e.preventDefault(); setCollapsed(!S.lib.sidebarCollapsed); }
     else if (k === '1') { e.preventDefault(); setMode('tidy'); }
     else if (k === '2') { e.preventDefault(); setMode('space'); }
+    else if (k === '3') { e.preventDefault(); setMode('kanban'); }
+    else if (k === '4') { e.preventDefault(); setMode('calendar'); }
     else if (k === 's') { e.preventDefault(); flush(); }
   });
 }

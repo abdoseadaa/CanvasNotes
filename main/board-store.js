@@ -343,7 +343,7 @@ function createBoardStore({ paths, writeAtomic, validId, now = Date.now, everyMs
     const at = now();
     const src = H.freshIds({ items: made.board.items, extra: made.board.extra || null });
     const b = {
-      id: crypto.randomUUID(), title: `${made.board.title || 'Untitled'} (copy)`.slice(0, 200), mode: made.board.mode === 'space' ? 'space' : 'tidy',
+      id: crypto.randomUUID(), title: `${made.board.title || 'Untitled'} (copy)`.slice(0, 200), mode: ['space', 'kanban', 'calendar'].includes(made.board.mode) ? made.board.mode : 'tidy',
       createdAt: at, updatedAt: at, items: src.items,
     };
     if (src.extra) b.extra = src.extra;
