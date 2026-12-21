@@ -40,28 +40,9 @@ async function copyMedia(_e, files) {
   return out;
 }
 
-/** Media files any board still uses (so a template never deletes those). */
-async function usedMedia() {
-  const used = new Set();
-  let names = [];
-  try { names = await fsp.readdir(ctx.paths.BOARDS); } catch { return used; }
-  for (const nm of names.filter((n) => n.endsWith('.json'))) {
-    const b = await ctx.readJson(path.join(ctx.paths.BOARDS, nm));
-    if (b && Array.isArray(b.items)) for (const it of b.items) if (it && typeof it.file === 'string') used.add(path.basename(it.file));
-  }
-  return used;
-}
-
+/** Deletes a template's media, except what a board, the trash or a version still uses. */
 async function deleteMedia(_e, files) {
-  if (!Array.isArray(files) || !files.length) return 0;
-  const used = await usedMedia();
-  let n = 0;
-  for (const f of files.slice(0, 500)) {
-    if (typeof f !== 'string' || used.has(path.basename(f))) continue;
-    const p = mediaPath(f);
-    if (p && fs.existsSync(p)) { await fsp.rm(p, { force: true }).catch(() => {}); n++; }
-  }
-  return n;
+  return Array.isArray(files) ? ctx.boards.removeMedia(files.slice(0, 500)) : 0;
 }
 
 function register(c) {

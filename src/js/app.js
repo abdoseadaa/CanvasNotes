@@ -1,7 +1,7 @@
 import { h, iconBtn } from './dom.js';
 import { icon } from './icons.js';
 import { newBoard, newItem, parseVideo, welcomeBoard } from './model.js';
-import { initStore, scheduleSave, flush, saveLibrary } from './store.js';
+import { initStore, scheduleSave, flush, saveLibrary, isUnsaved } from './store.js';
 import { renderTidy } from './tidy.js';
 import { renderSpace } from './space.js';
 import { importFile } from './media.js';
@@ -11,8 +11,9 @@ import { api, emit, registerCommand } from './api.js';
 import { loadFeatures } from './features/index.js';
 import { renderSidebar, sidebarOrder } from './features/sidebar.js';
 import { tableFromPaste } from './table.js';
+import { lockScreen } from './features/lock.js';
 
-const S = { lib: null, board: null, view: null, history: null };
+const S = { lib: null, board: null, view: null, history: null, lockedId: null }; // lockedId: the board behind the password screen
 const $ = (sel) => document.querySelector(sel);
 
 const appEl = $('#app');
@@ -129,6 +130,11 @@ async function openBoard(id, opts = {}) {
     if (opts.reveal && S.view.reveal) S.view.reveal(opts.reveal);
     return;
   }
+  if (S.lockedId === id && !opts.unlocked) {
+    const field = viewEl.querySelector('input');
+    if (field) field.focus();
+    return;
+  }
   await flush();
   const b = await window.cn.loadBoard(id);
   if (!b) {
@@ -138,6 +144,10 @@ async function openBoard(id, opts = {}) {
     renderSidebar();
     return;
   }
+  if (b.locked && !b.items) { showLocked(b, opts); return; }
+  S.lockedId = null;
+  appEl.classList.remove('is-locked');
+  titleInput.disabled = false;
   b.items = Array.isArray(b.items) ? b.items.filter((i) => i && i.id && i.type) : [];
   b.mode = b.mode === 'space' ? 'space' : 'tidy';
   if (S.history) S.history.dispose();
@@ -154,6 +164,46 @@ async function openBoard(id, opts = {}) {
   setStatus('saved');
   emit('board:opened', b);
   if (opts.reveal && S.view && S.view.reveal) requestAnimationFrame(() => S.view.reveal(opts.reveal));
+}
+
+/** Shows the password screen for a board. Nothing of the board before it stays around. */
+function showLocked(b, opts = {}) {
+  closeMenu();
+  if (S.view) S.view.destroy();
+  if (S.history) S.history.dispose();
+  Object.assign(S, { view: null, board: null, history: null, lockedId: b.id });
+  S.lib.lastBoard = b.id;
+  saveLibrary();
+  titleInput.value = b.title || '';
+  titleInput.disabled = true;
+  document.title = `${b.title || 'Untitled'} · CanvasNotes`;
+  appEl.classList.add('is-locked');
+  viewEl.replaceChildren(lockScreen(b, () => openBoard(b.id, { ...opts, unlocked: true })));
+  renderSidebar();
+  setStatus('saved');
+  emit('board:locked', { id: b.id });
+  const field = viewEl.querySelector('input');
+  if (field) field.focus();
+}
+
+/** Saves a board, forgets its key and shows the password screen if it's open. */
+async function lockBoard(id) {
+  const board = S.board && S.board.id === id ? S.board : null;
+  if (board) {
+    // Take the view away first, so nothing more can be typed.
+    if (document.activeElement) document.activeElement.blur();
+    if (S.view) S.view.destroy();
+    S.view = null;
+    viewEl.replaceChildren();
+  }
+  await flush();
+  if (isUnsaved(id)) {
+    if (board && S.board === board) renderView();
+    return false;
+  }
+  await window.cn.invoke('x:lock:now', id);
+  if (board && S.board === board) showLocked({ id, title: board.title });
+  return true;
 }
 
 function renderView() {
@@ -212,7 +262,7 @@ async function deleteBoard(id) {
   if (i < 0) return;
   const meta = S.lib.boards[i];
   await flush();
-  const wasOpen = !!S.board && S.board.id === id;
+  const wasOpen = openId() === id;
   // Drop it from the library first so no pending save rewrites the file.
   S.lib.boards.splice(i, 1);
   let ok = false;
@@ -228,6 +278,7 @@ async function deleteBoard(id) {
     if (S.view) S.view.destroy();
     S.view = null;
     S.board = null;
+    S.lockedId = null;
     const next = sidebarOrder()[0];
     if (next) await openBoard(next);
     else await createBoard();
@@ -235,6 +286,8 @@ async function deleteBoard(id) {
   renderSidebar();
   emit('board:trashed', { id, meta, wasOpen });
 }
+
+const openId = () => (S.board ? S.board.id : S.lockedId);
 
 // ---------- undo / redo ----------
 
@@ -245,6 +298,11 @@ function isTextField(el) {
 function restoreFromHistory(fn) {
   if (!S.history || !S.board) return;
   if (!fn()) { toast(fn === S.history.undo ? 'Nothing to undo' : 'Nothing to redo', 1500); return; }
+  showContent();
+}
+
+/** After the open board's title, items or extra were swapped. */
+function showContent() {
   titleInput.value = S.board.title || '';
   const meta = S.lib.boards.find((m) => m.id === S.board.id);
   if (meta) meta.title = S.board.title;
@@ -267,8 +325,19 @@ function absorbRenderChanges() {
   requestAnimationFrame(() => requestAnimationFrame(() => { if (S.history === hist) hist.absorb(); }));
 }
 
-function undo() { restoreFromHistory(S.history.undo); }
-function redo() { restoreFromHistory(S.history.redo); }
+function undo() { if (S.history) restoreFromHistory(S.history.undo); }
+function redo() { if (S.history) restoreFromHistory(S.history.redo); }
+
+function replaceContent({ title, items, extra }) {
+  const b = S.board;
+  if (!b || !Array.isArray(items)) return;
+  S.history.commit(); // typing that hasn't settled stays its own step
+  b.title = title;
+  b.items = items.filter((i) => i && i.id && i.type);
+  if (extra) b.extra = extra; else delete b.extra;
+  S.history.commit();
+  showContent();
+}
 
 // ---------- paste and drop ----------
 
@@ -389,6 +458,9 @@ function setupApi() {
     change: () => boardChanged(),
     rerender: () => { if (S.board) renderView(); },
     openBoard,
+    openId,
+    lockBoard,
+    replaceContent,
     createBoard,
     loadBoard: async (id) => (S.board && S.board.id === id ? S.board : window.cn.loadBoard(id)),
     setMode,

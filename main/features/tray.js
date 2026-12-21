@@ -14,7 +14,7 @@ const { app, BrowserWindow, Tray, Menu, nativeImage, globalShortcut, ipcMain, sc
 const HOTKEY = 'Control+Alt+N';
 
 function register(ctx) {
-  const { LIB, BOARDS, SRC, ROOT } = ctx.paths;
+  const { LIB, SRC, ROOT } = ctx.paths;
   let tray = null;
   let quick = null;
   let keep = false;
@@ -151,7 +151,8 @@ function register(ctx) {
     if (!Array.isArray(lib.boards)) lib.boards = [];
     if (!lib.settings || typeof lib.settings !== 'object') lib.settings = {};
     let id = boardId && lib.boards.some((b) => b.id === boardId) ? boardId : lib.settings.inboxBoard;
-    let board = ctx.validId(id) ? await ctx.readJson(path.join(BOARDS, `${id}.json`)) : null;
+    let board = ctx.validId(id) ? await ctx.boards.load(id) : null;
+    if (board && board.locked === 'closed') return { ok: false, error: `"${board.title}" is locked. Open CanvasNotes to unlock it.` };
     let libChanged = false;
     if (!board) {
       const now = Date.now();
@@ -175,7 +176,7 @@ function register(ctx) {
       auto: true,
     });
     board.updatedAt = Date.now();
-    await ctx.writeAtomic(path.join(BOARDS, `${id}.json`), JSON.stringify(board));
+    await ctx.boards.save(board);
     const meta = lib.boards.find((b) => b.id === id);
     if (meta) { meta.updatedAt = board.updatedAt; libChanged = true; }
     if (libChanged) await ctx.writeAtomic(libFile, JSON.stringify(lib, null, 2));

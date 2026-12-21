@@ -41,6 +41,7 @@ export async function addQuickNote(text, boardId) {
   await flush();
   const b = await window.cn.loadBoard(id);
   if (!b) return { ok: false, error: 'That board couldn\'t be opened.' };
+  if (b.locked && !b.items) return { ok: false, error: `"${b.title || 'Untitled'}" is locked. Unlock it first, or pick another board.` };
   if (!Array.isArray(b.items)) b.items = [];
   const it = noteItem(b, text);
   b.items.push(it);

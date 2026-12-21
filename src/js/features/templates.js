@@ -246,9 +246,15 @@ async function freshCopy(items, extra) {
   return out;
 }
 
+/** Templates are stored as readable text, so a board with a password can't be one. */
+function noTemplate(board) {
+  if (board.locked) toast('A board with a password can\'t be a template, because templates aren\'t encrypted.');
+  return !!board.locked;
+}
+
 export async function saveAsTemplate(name) {
   const board = api.board();
-  if (!board) return null;
+  if (!board || noTemplate(board)) return null;
   const label = String(name || board.title || 'My template').trim().slice(0, 80) || 'My template';
   const src = JSON.parse(JSON.stringify(board.items.filter((i) => !(i.type === 'text' && !String(i.text || '').trim() && !i.html))));
   const extra = board.extra ? JSON.parse(JSON.stringify(board.extra)) : null;
@@ -456,7 +462,7 @@ export function openGallery() {
 /** Small dialog that asks for the template's name. */
 function askTemplateName(done) {
   const board = api.board();
-  if (!board) return;
+  if (!board || noTemplate(board)) return;
   const input = h('input', { class: 'pop-input', value: board.title || '', maxlength: '80', spellcheck: 'false', 'aria-label': 'Template name' });
   const save = h('button', { class: 'btn primary' }, 'Save');
   const pop = h('div', { class: 'tpl-ask', role: 'dialog', 'aria-label': 'Save as template' },

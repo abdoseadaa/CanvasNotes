@@ -6,6 +6,7 @@ const fs = require('fs');
 const fsp = fs.promises;
 const crypto = require('crypto');
 const { Readable } = require('stream');
+const { createBoardStore } = require('./main/board-store');
 
 // The app's pages and media are served from app://canvasnotes/... so that
 // ES modules, media seeking and a stable origin all work.
@@ -31,6 +32,7 @@ const VENDOR_DIRS = {
 };
 
 let LIB, BOARDS, MEDIA;
+let boards = null; // board files, their history and their passwords (main/board-store.js)
 let win = null;
 let quitting = false;
 
@@ -49,6 +51,8 @@ function setupLibrary() {
   MEDIA = path.join(LIB, 'media');
   fs.mkdirSync(BOARDS, { recursive: true });
   fs.mkdirSync(MEDIA, { recursive: true });
+  const test = process.env.CANVASNOTES_USERDATA && Number(process.env.CANVASNOTES_HISTORY_MS); // test runs can't wait 10 minutes
+  boards = createBoardStore({ paths: { LIB, BOARDS, MEDIA }, writeAtomic, validId, ...(test ? { everyMs: test } : {}) });
 }
 
 function isInside(base, p) {
@@ -124,7 +128,7 @@ function writeAtomic(file, data) {
   const prev = writeQueues.get(file) || Promise.resolve();
   const next = prev.catch(() => {}).then(async () => {
     const tmp = `${file}.tmp`;
-    await fsp.writeFile(tmp, data);
+    await fsp.writeFile(tmp, data, { flush: true });
     // OneDrive or antivirus can hold a file for a moment, so retry the swap.
     for (let i = 0; i < 6; i++) {
       try { await fsp.rename(tmp, file); return; } catch (err) { if (i === 5) break; await sleep(60 * (i + 1)); }
@@ -151,6 +155,11 @@ async function loadLibrary() {
     const b = await readJson(path.join(BOARDS, `${id}.json`));
     if (b) lib.boards.push({ id, title: b.title || 'Untitled', updatedAt: b.updatedAt || 0 });
   }
+  // The files say which boards have a password, not library.json.
+  await Promise.all(lib.boards.map(async (b) => {
+    const locked = await boards.checkLocked(b.id).catch(() => null);
+    if (locked) b.locked = true; else if (locked === false) delete b.locked;
+  }));
   return lib;
 }
 
@@ -165,30 +174,12 @@ function registerIpc() {
 
   ipcMain.handle('board:load', async (_e, id) => {
     if (!validId(id)) return null;
-    return readJson(path.join(BOARDS, `${id}.json`));
+    return boards.load(id);
   });
 
-  ipcMain.handle('board:save', async (_e, board) => {
-    if (!board || !validId(board.id)) throw new Error('Invalid board');
-    await writeAtomic(path.join(BOARDS, `${board.id}.json`), JSON.stringify(board));
-    return true;
-  });
+  ipcMain.handle('board:save', (_e, board) => boards.save(board));
 
-  ipcMain.handle('board:delete', async (_e, id) => {
-    if (!validId(id)) return false;
-    const file = path.join(BOARDS, `${id}.json`);
-    const board = await readJson(file);
-    if (board && Array.isArray(board.items)) {
-      for (const it of board.items) {
-        if (it && typeof it.file === 'string') {
-          const media = path.join(MEDIA, path.basename(it.file));
-          if (isInside(MEDIA, media)) await fsp.rm(media, { force: true }).catch(() => {});
-        }
-      }
-    }
-    await fsp.rm(file, { force: true });
-    return true;
-  });
+  ipcMain.handle('board:delete', (_e, id) => (validId(id) ? boards.removeForever(id) : false));
 
   ipcMain.handle('media:save', async (_e, bytes, ext) => {
     const safeExt = typeof ext === 'string' && /^[a-z0-9]{1,8}$/i.test(ext) ? ext.toLowerCase() : 'bin';
@@ -250,7 +241,10 @@ const featureCtx = {
   isQuitting: () => quitting,
   setQuitting: (v) => { quitting = v; },
   readJson,
-  writeAtomic,
+  // Boards go through the store, so nothing can write a locked one as plain text.
+  writeAtomic: (file, data) => (path.dirname(path.resolve(file)) === path.resolve(BOARDS) ? boards.save(JSON.parse(data)) : writeAtomic(file, data)),
+  /** Board files: load(id), save(board), isLocked(id), removeForever(id)... (main/board-store.js) */
+  get boards() { return boards; },
   isInside,
   validId,
   // Hooks other features can set:
@@ -365,6 +359,7 @@ if (!app.requestSingleInstanceLock()) {
     registerAppProtocol();
     registerIpc();
     loadMainFeatures();
+    boards.recover().catch((err) => console.error('Library check failed', err));
     createWindow();
   });
 
