@@ -30,3 +30,6 @@
 
 .lock-set-row { cursor: default; }
 .lock-idle { flex: none; width: 150px; }
+/* The lock sits next to the board's name, not beside the hidden buttons. */
+.side-item:has(.side-lock) .side-title { flex: 0 1 auto; }
+.side-item .side-lock { margin-right: auto; }

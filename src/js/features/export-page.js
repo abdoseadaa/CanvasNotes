@@ -9,7 +9,7 @@ import { itemText, mediaUrl, hostOf } from '../model.js';
 import { renderSpace } from '../space.js';
 import { drawingSvg, sanitizedNodes, fmtDuration, videoThumb } from './export-common.js';
 import { cardsPrint } from '../cards.js';
-import { tableReader, summaryTexts } from '../table-model.js';
+import { calcTable, summaryTexts } from '../table-model.js';
 import { dueNote } from '../due-core.js';
 import { codeForPrint } from './code.js';
 import { mathForPrint, fitMath } from './math.js';
@@ -196,12 +196,14 @@ function itemBlock(it) {
       const cols = it.cols || [];
       const rows = it.rows || [];
       if (!cols.length || !rows.length) return null;
-      const read = tableReader(it);
+      const calc = calcTable(it);
+      const read = calc.text;
+      const isNum = (r, c) => c.kind === 'number' || (calc.isFormula(r, c) && typeof calc.value(r, c) === 'number');
       const sums = summaryTexts(it);
-      const foot = sums ? h('tfoot', { style: { display: 'table-row-group' } }, h('tr', {}, sums.map((s, i) => h('td', { class: cols[i].kind === 'number' ? 'num' : null, dir: 'auto', style: { fontWeight: '600' } }, s)))) : null;
+      const foot = sums ? h('tfoot', { style: { display: 'table-row-group' } }, h('tr', {}, sums.map((s, i) => h('td', { class: isNum(rows[rows.length - 1], cols[i]) ? 'num' : null, dir: 'auto', style: { fontWeight: '600' } }, s)))) : null;
       return h('table', { class: 'xp-table' }, h('tbody', {}, rows.map((r, ri) => h('tr', {}, cols.map((c) => {
         const head = !!it.header && ri === 0;
-        return h(head ? 'th' : 'td', { class: !head && c.kind === 'number' ? 'num' : null, dir: 'auto' }, read(r, c));
+        return h(head ? 'th' : 'td', { class: !head && isNum(r, c) ? 'num' : null, dir: 'auto' }, read(r, c));
       })))), foot);
     }
     case 'soundpin':
