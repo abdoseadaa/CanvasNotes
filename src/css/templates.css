@@ -1,0 +1,46 @@
+/* Templates gallery (src/js/features/templates.js) */
+
+/* The small button that sits on the right of "New board" in the sidebar. */
+.tpl-side-btn { align-self: flex-end; margin: -43px 12px 15px 0; position: relative; }
+#sidebar .side-new { padding-right: 44px; }
+
+.tpl-backdrop {
+  position: fixed; inset: 0; z-index: 110; display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, 0.18); padding: 24px;
+}
+:root[data-theme="dark"] .tpl-backdrop { background: rgba(0, 0, 0, 0.42); }
+.tpl-ask-back { z-index: 115; }
+.tpl-modal {
+  width: min(900px, 100%); max-height: min(720px, 100%); display: flex; flex-direction: column;
+  background: var(--popover); border: 1px solid var(--border-2); border-radius: 14px; box-shadow: var(--shadow-lg); overflow: hidden;
+}
+.tpl-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 10px 20px; flex-shrink: 0; }
+.tpl-title { font-size: 16px; font-weight: 600; }
+.tpl-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 20px 16px; }
+.tpl-section { font-size: 11.5px; color: var(--text-3); font-weight: 500; margin: 10px 0 8px; }
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 12px; }
+.tpl-card {
+  position: relative; border: 1px solid var(--border-2); border-radius: 12px; overflow: hidden; cursor: pointer;
+  background: var(--card); display: flex; flex-direction: column; outline: none;
+}
+.tpl-card:hover { border-color: var(--border-strong); }
+.tpl-card:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+.tpl-thumb { height: 118px; background: var(--bg-canvas); border-bottom: 1px solid var(--border); padding: 10px 12px 0; overflow: hidden; }
+.tpl-prev { display: block; width: 100%; height: 100%; }
+.tpl-info { padding: 10px 12px 12px; position: relative; }
+.tpl-name { display: flex; align-items: center; gap: 7px; font-weight: 500; padding-right: 44px; }
+.tpl-name .ic { color: var(--text-2); }
+.tpl-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tpl-desc { color: var(--text-3); font-size: 12.5px; margin-top: 3px; line-height: 1.4; }
+.tpl-mode {
+  position: absolute; right: 10px; top: 10px; font-size: 11px; color: var(--text-2);
+  background: var(--hover); border-radius: 5px; padding: 1px 6px;
+}
+.tpl-del { position: absolute; top: 6px; right: 6px; background: var(--popover); opacity: 0; }
+.tpl-card:hover .tpl-del, .tpl-del:focus-visible { opacity: 1; }
+.tpl-foot { display: flex; justify-content: flex-end; padding: 12px 20px; border-top: 1px solid var(--border); flex-shrink: 0; }
+.tpl-foot:empty { display: none; }
+.tpl-ask {
+  width: min(420px, 100%); padding: 14px;
+  background: var(--popover); border: 1px solid var(--border-2); border-radius: 12px; box-shadow: var(--shadow-lg);
+}

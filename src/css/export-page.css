@@ -1,0 +1,75 @@
+/* The hidden export page (src/export.html). PNG uses the app's own styles on
+   top of this; PDF uses only this file and always prints light. */
+
+html, body { margin: 0; }
+.ic { display: inline-block; flex-shrink: 0; vertical-align: middle; }
+
+/* ---------- PNG ---------- */
+
+/* The page grows to the image's size so the capture can see all of it. */
+html:has(body.xp-png), body.xp-png { height: auto !important; overflow: visible !important; }
+body.xp-png { position: relative; }
+.xp-view { position: absolute; left: 0; top: 0; width: 100vw; height: 100vh; overflow: hidden; }
+/* Only the canvas: no toolbars, zoom controls or hints. */
+.xp-view .space > :not(.world) { display: none !important; }
+.xp-view .sitem::before { display: none; }
+.xp-view .space .tx::placeholder, .xp-view .space input::placeholder { color: transparent; }
+.xp-view .sticky-colors, .xp-view .cl-add, .xp-view .s-grip, .xp-view .s-bar, .xp-view .s-resize { display: none !important; }
+
+/* ---------- PDF ---------- */
+
+body.xp-pdf {
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  color: #1f1f1e; background: #fff; font-size: 11pt; line-height: 1.55;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.xp-doc { max-width: 720px; margin: 0 auto; }
+.xp-title { font-size: 24pt; line-height: 1.2; margin: 0 0 4px; letter-spacing: -0.01em; }
+.xp-date { color: #9b9a96; font-size: 9.5pt; margin-bottom: 18px; }
+.xp-doc a { color: #2f6fde; text-decoration: none; word-break: break-all; }
+.xp-text { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+h2.xp-text { font-size: 17pt; margin: 18px 0 6px; line-height: 1.25; break-after: avoid; }
+h3.xp-text { font-size: 13.5pt; margin: 14px 0 4px; line-height: 1.3; break-after: avoid; }
+blockquote.xp-text { border-left: 3px solid #1f1f1e; padding-left: 12px; margin: 8px 0; }
+.xp-rich { white-space: pre-wrap; overflow-wrap: anywhere; }
+.xp-ul { margin: 0 0 8px; padding-left: 22px; }
+.xp-ul li { margin: 1px 0; white-space: pre-wrap; }
+.xp-hr { border: 0; border-top: 1px solid rgba(0, 0, 0, 0.14); margin: 14px 0; }
+
+.xp-sticky, .xp-check, .xp-card, .xp-img, .xp-drawing { break-inside: avoid; margin: 10px 0; }
+.xp-sticky { border-radius: 8px; padding: 10px 14px; }
+.xp-sticky.c-yellow { background: #fdf2c3; color: #5a4800; }
+.xp-sticky.c-pink { background: #fbe3ec; color: #6d2340; }
+.xp-sticky.c-blue { background: #e0ecfb; color: #163e72; }
+.xp-sticky.c-green { background: #e2f2df; color: #1f4d1c; }
+.xp-sticky.c-purple { background: #ece7fb; color: #3b2a73; }
+
+.xp-check { border: 1px solid rgba(0, 0, 0, 0.14); border-radius: 10px; padding: 10px 14px; }
+.xp-check-t { font-weight: 600; margin-bottom: 4px; }
+.xp-row { display: flex; align-items: flex-start; gap: 8px; margin: 3px 0; }
+.xp-box {
+  width: 13px; height: 13px; margin-top: 3.5px; border: 1.4px solid rgba(0, 0, 0, 0.35); border-radius: 3.5px;
+  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; color: #fff;
+}
+.xp-row.done .xp-box { background: #2f6fde; border-color: #2f6fde; }
+.xp-row.done > span:last-child { color: #9b9a96; text-decoration: line-through; }
+
+.xp-img { text-align: left; }
+.xp-img img { display: block; max-width: 100%; max-height: 900px; height: auto; border-radius: 6px; }
+.xp-img figcaption { color: #65645f; font-size: 9.5pt; margin-top: 4px; }
+
+.xp-card { border: 1px solid rgba(0, 0, 0, 0.14); border-radius: 10px; overflow: hidden; }
+.xp-video { max-width: 480px; }
+.xp-thumb { position: relative; display: block; aspect-ratio: 16 / 9; background: #111; }
+.xp-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.xp-play {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 44px; height: 44px; border-radius: 50%;
+  background: rgba(0, 0, 0, 0.62); color: #fff; display: flex; align-items: center; justify-content: center;
+}
+.xp-vmeta, .xp-link, .xp-audio { display: flex; align-items: center; gap: 10px; padding: 8px 12px; color: #65645f; }
+.xp-link-t { min-width: 0; }
+.xp-strong { color: #1f1f1e; font-weight: 500; }
+.xp-muted { color: #9b9a96; font-size: 9.5pt; }
+.xp-vmeta a, .xp-link a { font-size: 9pt; }
+.xp-audio { max-width: 420px; }
+.xp-drawing svg { display: block; height: auto; }
