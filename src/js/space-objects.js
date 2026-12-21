@@ -162,7 +162,7 @@ export function spaceObjects(s) {
       // Sit above the middle of the line; for flat lines, clear the whole stretch under the bar.
       const [p1, c1, c2, p2] = g.pts;
       let top = g.mid[1] - 20;
-      if (Math.abs(p2[1] - p1[1]) < Math.abs(p2[0] - p1[0])) {
+      if (Math.abs(p2[1] - p1[1]) < Math.abs(p2[0] - p1[0]) * 0.5) {
         for (let i = 0; i <= 24; i++) {
           const t = i / 24;
           const u = 1 - t;
@@ -594,7 +594,8 @@ export function spaceObjects(s) {
 
   /**
    * After a gesture: a new frame moves up to where its first card is in Tidy,
-   * and cards that landed in a frame join the end of its section.
+   * cards that landed in a frame join the end of its section, and new or
+   * freed cards outside every frame go above the first frame.
    */
   function resection() {
     const old = snap;
@@ -623,7 +624,14 @@ export function spaceObjects(s) {
       const r = rectOf(it);
       const before = was ? frameAt({ ...r, x: was.x, y: was.y }, old.frames, it) : null;
       const after = frameAt(r, now, it);
-      if (after && after !== before) { placeInSection(it, after, now); changed = true; }
+      if (after && after !== before) { placeInSection(it, after, now); changed = true; continue; }
+      // A loose card (new, or taken out of a frame) goes above the first frame,
+      // so Tidy doesn't show it under a frame's heading.
+      if (!after && (before || !was)) {
+        const first = list.findIndex(isFrame);
+        const at = list.indexOf(it);
+        if (first >= 0 && at > first) { list.splice(at, 1); list.splice(first, 0, it); changed = true; }
+      }
     }
     if (changed) ctx.change();
   }
