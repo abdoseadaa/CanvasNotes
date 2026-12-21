@@ -28,6 +28,13 @@ const features = [
   import('./math.js'),
   import('./versions.js'),
   import('./lock.js'),
+  import('./ai-think.js'),
+  import('./recap.js'),
+  import('./chart.js'),
+  import('./clipper.js'),
+  import('./embed.js'),
+  import('./voice.js'),
+  import('./sound-pins.js'),
   import('./themes.js'),
 ];
 
