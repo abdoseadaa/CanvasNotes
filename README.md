@@ -32,6 +32,8 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Arabic, Hebrew and other right-to-left text lines up by itself, even next to English.
 - Select several blocks in Tidy by dragging across them, `Shift`+clicking, or pressing `Ctrl+A` twice for the whole page. Then copy, cut, delete or run an AI action on them together. Copied blocks paste back in as blocks.
 
+![A table that calculates its totals, and a chart that follows it](docs/chart-light.png)
+
 **Collect**
 - Paste or drop images, voice notes, videos and PDFs. Record voice notes in the app, and pick the microphone from the recording bar (it remembers your choice).
 - Clip a web page with `/clip`: its full text, or an AI summary or key points, with the source and date.
@@ -53,6 +55,11 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Calendar shows everything with a due date by month or week, for one board or all of them. Drag to reschedule.
 - Upcoming lists what's overdue, due today and due this week.
 - Daily notes: one page per day, with a calendar, an optional template, and a click to carry over unfinished tasks.
+
+| | |
+|---|---|
+| ![Launch to-dos in three columns, in the Mint theme](docs/kanban-mint.png) | ![A mind map about saving water in a garden, in Space](docs/mindmap-dark.png) |
+| **Kanban**: the to-dos on a page, as cards. | **Brainstorm**: a mind map from one idea. |
 
 **AI (optional, your own API key)**
 - Turn notes into a checklist, bullet points or a table, or clean up their formatting. Each result is one change that `Ctrl+Z` undoes.
@@ -78,6 +85,8 @@ The app updates itself. When a new version is ready, an **Update** button appear
 |---|---|
 | ![Part of a note selected, with the AI menu open on the formatting bar](docs/ai-menu-dark.png) | ![The selected text turned into a checklist, with the line above it unchanged](docs/ai-checklist-dark.png) |
 | Select the messy part of a note and pick **Turn into checklist**. | Only the selection becomes a checklist. The line above stays as it was. |
+
+![Ask my notes answering a question about a trip, with a link to the note it used](docs/ask-midnight.png)
 
 **Find and organize**
 - `Ctrl+K` searches every board at once, including tables and tags, and runs commands.
