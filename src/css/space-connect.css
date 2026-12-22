@@ -1,0 +1,14 @@
+/* Connection dots beside a hovered card in Space, and the Plain button on arrows. */
+
+.cx-dots { position: absolute; inset: 0; z-index: 4; display: none; pointer-events: none; overflow: hidden; }
+.cx-dots.show { display: block; }
+.cx-dot { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; pointer-events: auto; cursor: crosshair; }
+.cx-dot::before {
+  content: ''; position: absolute; inset: 5px; border-radius: 50%; box-sizing: border-box;
+  background: var(--card); border: 2px solid var(--accent); transition: inset 0.1s;
+}
+.cx-dot:hover::before { inset: 3px; background: var(--accent); }
+.xp-view .cx-dots { display: none; }
+
+.so-abar .cx-plain { width: auto; padding: 0 8px; font-size: 12.5px; }
+.so-abar .cx-plain.on { color: var(--accent); background: var(--accent-bg); }

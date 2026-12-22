@@ -44,6 +44,7 @@ The app updates itself. When a new version is ready, an **Update** button appear
 
 **Arrange (Space)**
 - Sticky notes, shapes, frames and arrows that follow the cards they connect.
+- Connect cards by hovering over one and dragging from a dot beside it to another, or select several and press Connect. **Plain** turns an arrow into a simple gray line, and new ones keep the last style you used.
 - Select several cards with `Shift`+drag or `Ctrl+A`, and move, color, lock, duplicate or delete them together. Cards snap to each other with guide lines.
 - Pen, highlighter and eraser, with pressure on pen tablets.
 - Tidy up layout lines up cards in a grid, or in a tree when arrows join them.

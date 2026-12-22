@@ -11,7 +11,8 @@
 import { h, svgEl, clamp } from './dom.js';
 import { icon } from './icons.js';
 import { newItem, estimateH } from './model.js';
-import { openMenu } from './ui.js';
+import { openMenu, toast } from './ui.js';
+import { api, settings } from './api.js';
 import {
   SHAPES, LINE_COLORS, FILL_COLORS, COLOR_NAMES, ARROW_STYLE, lineVar, fillVar, shapeIcon, objectWidget,
 } from './objects.js';
@@ -32,6 +33,18 @@ const PAD = 24; // room around an arrow's path inside its box
 // Remembered between uses, like the pen.
 let shapeKind = 'rounded';
 let arrowStyle = { ...ARROW_STYLE };
+
+/** The style new arrows get, kept in settings so it survives a restart. */
+function loadArrowStyle() {
+  const v = settings().arrowStyle;
+  if (!v || typeof v !== 'object') return;
+  arrowStyle = {
+    line: v.line === 'straight' ? 'straight' : 'curved',
+    dash: v.dash === 'dashed' ? 'dashed' : 'solid',
+    head: ['both', 'none'].includes(v.head) ? v.head : 'end',
+    color: LINE_COLORS.includes(v.color) ? v.color : ARROW_STYLE.color,
+  };
+}
 
 const isArrow = (it) => it && it.type === 'arrow';
 const isFrame = (it) => it && it.type === 'frame';
@@ -80,6 +93,7 @@ const inside = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y +
 
 export function spaceObjects(s) {
   const { root, world, frames, ctx } = s;
+  loadArrowStyle();
   const board = s.board;
   const items = () => board.items;
   const byId = (id) => items().find((i) => i.id === id);
@@ -361,8 +375,14 @@ export function spaceObjects(s) {
     const headBtn = h('button', { class: 'ibtn' });
     const colorBtn = h('button', { class: 'ibtn', title: 'Color', 'aria-label': 'Arrow color' });
     const st = () => ({ ...ARROW_STYLE, ...(a.style || {}) });
+    // Plain: a gray line with no arrowheads.
+    const plainBtn = h('button', { class: 'ibtn cx-plain' }, 'Plain');
+    const isPlain = () => st().head === 'none' && st().color === 'gray';
     const paint = () => {
       const v = st();
+      plainBtn.classList.toggle('on', isPlain());
+      plainBtn.setAttribute('aria-pressed', String(isPlain()));
+      plainBtn.title = isPlain() ? 'Plain line (click for an arrow)' : 'Plain gray line, no arrowheads';
       lineBtn.replaceChildren(LINE_ICON[v.line === 'straight' ? 'straight' : 'curved']());
       lineBtn.title = v.line === 'straight' ? 'Straight line (click for curved)' : 'Curved line (click for straight)';
       dashBtn.replaceChildren(DASH_ICON[v.dash === 'dashed' ? 'dashed' : 'solid']());
@@ -372,19 +392,22 @@ export function spaceObjects(s) {
       colorBtn.replaceChildren(swatch('line', v.color));
       [lineBtn, dashBtn, headBtn].forEach((b) => b.setAttribute('aria-label', b.title));
     };
-    const set = (k, v) => {
-      a.style = { ...st(), [k]: v };
+    const set = (props) => {
+      a.style = { ...st(), ...props };
       arrowStyle = { ...a.style };
+      settings().arrowStyle = { ...a.style };
+      api.saveLibrary();
       paint();
       route(a, f);
       ctx.change();
     };
-    lineBtn.addEventListener('click', () => set('line', st().line === 'straight' ? 'curved' : 'straight'));
-    dashBtn.addEventListener('click', () => set('dash', st().dash === 'dashed' ? 'solid' : 'dashed'));
-    headBtn.addEventListener('click', () => set('head', NEXT_HEAD[st().head] || 'both'));
-    colorBtn.addEventListener('click', () => openPalette(colorBtn, LINE_COLORS, st().color, 'line', (c) => set('color', c)));
+    lineBtn.addEventListener('click', () => set({ line: st().line === 'straight' ? 'curved' : 'straight' }));
+    dashBtn.addEventListener('click', () => set({ dash: st().dash === 'dashed' ? 'solid' : 'dashed' }));
+    headBtn.addEventListener('click', () => set({ head: NEXT_HEAD[st().head] || 'both' }));
+    colorBtn.addEventListener('click', () => openPalette(colorBtn, LINE_COLORS, st().color, 'line', (c) => set({ color: c })));
+    plainBtn.addEventListener('click', () => set(isPlain() ? { head: ARROW_STYLE.head, color: ARROW_STYLE.color } : { head: 'none', color: 'gray' }));
     paint();
-    return h('div', { class: 'so-abar' }, lineBtn, dashBtn, headBtn, colorBtn, h('div', { class: 'so-bar-sep' }),
+    return h('div', { class: 'so-abar' }, lineBtn, dashBtn, headBtn, colorBtn, plainBtn, h('div', { class: 'so-bar-sep' }),
       h('button', { class: 'ibtn', title: 'Add label', 'aria-label': 'Add label', onclick: () => content(f).cnFocus() }, icon('type', 16)),
       h('button', { class: 'ibtn', title: 'Delete (Del)', 'aria-label': 'Delete arrow', onclick: () => s.removeItem(a) }, icon('trash-2', 16)));
   }
@@ -462,8 +485,12 @@ export function spaceObjects(s) {
     });
   }
 
-  function arrowTool(e) {
-    const start = cardAt(e.clientX, e.clientY, null);
+  const linked = (a, b, bothWays) => items().find((l) => isArrow(l) && l.from && l.to
+    && ((l.from.id === a && l.to.id === b) || (bothWays && l.from.id === b && l.to.id === a)));
+
+  /** Draws an arrow from the pointer. `dotOf` is the card whose connection dot was dragged. */
+  function arrowTool(e, dotOf = null) {
+    const start = dotOf || cardAt(e.clientX, e.clientY, null);
     const p0 = s.toWorld(e.clientX, e.clientY);
     const live = newItem('arrow', {
       id: 'live', from: start ? { id: start.id } : { x: Math.round(p0.x), y: Math.round(p0.y) },
@@ -483,9 +510,29 @@ export function spaceObjects(s) {
       if (!moved) return;
       const p = s.toWorld(ev.clientX, ev.clientY);
       if (!start && !live.to.id && Math.hypot(p.x - p0.x, p.y - p0.y) < 16) return;
+      if (dotOf && !live.to.id) {
+        // Dropped back on or right beside its own card: never mind.
+        const r = rectOf(dotOf);
+        const m = 30 / s.view.z;
+        if (inside({ x: r.x - m, y: r.y - m, w: r.w + m * 2, h: r.h + m * 2 }, p.x, p.y)) return;
+      }
+      const same = dotOf && live.to.id && linked(dotOf.id, live.to.id);
+      if (same) { s.select(same); return; }
       s.addItem(newItem('arrow', { from: live.from, to: live.to, style: { ...arrowStyle } }));
       s.pickTool('select');
     });
+  }
+
+  /** Joins cards with arrows in the order given, skipping pairs that are already joined. */
+  function connect(cards) {
+    let added = 0;
+    for (let i = 1; i < cards.length; i++) {
+      const [a, b] = [cards[i - 1], cards[i]];
+      if (linked(a.id, b.id, true)) continue;
+      s.addItem(newItem('arrow', { from: { id: a.id }, to: { id: b.id }, style: { ...arrowStyle } }));
+      added++;
+    }
+    if (!added) toast('These cards are already connected.');
   }
 
   // ---------- editing arrows ----------
@@ -730,6 +777,8 @@ export function spaceObjects(s) {
   toolMo.observe(root, { attributes: true, attributeFilter: ['class'] });
 
   return {
+    connect,
+    connectFrom: (e, it) => arrowTool(e, it),
     destroy() {
       mo.disconnect();
       toolMo.disconnect();

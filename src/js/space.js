@@ -9,6 +9,7 @@ import { getInserts, getItemActions } from './api.js';
 import { importFile } from './media.js';
 import { recordVoice } from './recorder.js';
 import { spaceObjects, OBJECT_TOOLS } from './space-objects.js';
+import { connectDots } from './space-connect.js';
 import { api, settings } from './api.js';
 import { snapRect, unionRect, intersects } from './space-snap.js';
 import { createMinimap } from './space-minimap.js';
@@ -41,6 +42,8 @@ export function renderSpace(container, board, ctx) {
   const view = { x: 0, y: 0, z: 1, ...(board.view || {}) };
   let tool = 'select';
   const selected = new Set(); // ids of selected items
+  let byHand = false; // cards were picked one by one, so their order means something
+  let dots = null; // connection dots (space-connect.js)
   let sessionDrawing = null;
   let lastClient = null;
   let topZ = board.items.reduce((m, i) => Math.max(m, i.z || 0), 0);
@@ -671,6 +674,7 @@ export function renderSpace(container, board, ctx) {
         place();
       },
     }, icon('palette', 16));
+    const linkBtn = iconBtn('waypoints', 'Connect', connectSelection, 'sel-link');
     const lockBtn = iconBtn('lock-open', 'Lock', toggleLock, 'sel-lock');
     // Feature actions for the selection (registerItemActions), e.g. AI.
     const aiBtn = iconBtn('sparkles', 'AI', () => {
@@ -685,6 +689,7 @@ export function renderSpace(container, board, ctx) {
         extra,
         aiBtn,
         colorBtn,
+        linkBtn,
         lockBtn,
         iconBtn('copy', 'Duplicate (Ctrl+D)', () => duplicateItems(selectedItems())),
         iconBtn('trash-2', 'Delete (Del)', deleteSelection, 'sel-del')),
@@ -725,6 +730,7 @@ export function renderSpace(container, board, ctx) {
       }
       extra.style.display = tools ? '' : 'none';
       aiBtn.style.display = getItemActions(items.filter((i) => i.type !== 'arrow'), { mode: 'space', board: api.board() }).length ? '' : 'none';
+      linkBtn.style.display = connectable().length > 1 ? '' : 'none';
       const tintable = items.some((i) => TINTABLE.includes(i.type));
       colorBtn.style.display = tintable ? '' : 'none';
       if (!tintable) selbar.classList.remove('colors-open');
@@ -803,6 +809,7 @@ export function renderSpace(container, board, ctx) {
       if (!root.isConnected) return;
       ui.place();
       ui.paintMinimap();
+      if (dots) dots.place();
     });
   }
 
@@ -838,6 +845,7 @@ export function renderSpace(container, board, ctx) {
     const ids = new Set(items.map((i) => i.id));
     const same = ids.size === selected.size && [...ids].every((id) => selected.has(id));
     if (!same && ui) ui.closeColors();
+    if (!same) byHand = false;
     for (const id of selected) if (!ids.has(id)) { const f = frames.get(id); if (f) f.classList.remove('selected'); }
     selected.clear();
     for (const id of ids) {
@@ -851,8 +859,38 @@ export function renderSpace(container, board, ctx) {
   }
 
   function toggleSelect(it) {
-    const items = selectedItems();
+    const items = [...selected].map((id) => board.items.find((i) => i.id === id)).filter(Boolean); // in the order they were picked
+    const keep = byHand || items.length < 2;
     setSelection(selected.has(it.id) ? items.filter((i) => i !== it) : [...items, it]);
+    byHand = keep;
+  }
+
+  /** The selected cards that Connect would join. Frames count only when there aren't two cards. */
+  function connectable() {
+    const all = selectedItems().filter((i) => i.type !== 'arrow');
+    const cards = all.filter((i) => i.type !== 'frame');
+    return cards.length > 1 ? cards : all;
+  }
+
+  /** Joins the selected cards: in the order they were picked, or in reading order after a box or Ctrl+A. */
+  function connectSelection() {
+    let cards = connectable();
+    if (byHand) {
+      const order = [...selected];
+      cards.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    } else {
+      const rows = [];
+      for (const r of cards.map((it) => ({ it, ...rectOf(it) })).sort((a, b) => a.y + a.h / 2 - b.y - b.h / 2)) {
+        const mid = r.y + r.h / 2;
+        const row = rows[rows.length - 1];
+        if (row && mid < row[0].y + row[0].h) row.push(r); else rows.push([r]);
+      }
+      cards = rows.flatMap((row) => row.sort((a, b) => a.x - b.x).map((r) => r.it));
+    }
+    const keep = byHand;
+    objs.connect(cards);
+    setSelection(cards);
+    byHand = keep;
   }
 
   /** Shift+drag on the background: select every card the box touches. */
@@ -1059,6 +1097,9 @@ export function renderSpace(container, board, ctx) {
   // Shapes, frames and arrows: tools, arrow routing, frame dragging.
   const objs = spaceObjects({
     root, world, board, ctx, frames, view, toWorld, select, addItem, removeItem, pickTool, tool: () => tool,
+  });
+  dots = connectDots({
+    root, frames, view, tool: () => tool, byId: (id) => board.items.find((i) => i.id === id), connectFrom: objs.connectFrom,
   });
 
   for (const it of board.items) {

@@ -381,7 +381,9 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', () => featureCtx.showWindow());
 
   app.whenReady().then(() => {
-    app.setAppUserModelId('com.canvasnotes.app');
+    // Running from source needs its own id: Electron adds a Start menu shortcut for notifications,
+    // and with the same id Windows gives the installed app that shortcut's icon.
+    app.setAppUserModelId(app.isPackaged ? 'com.canvasnotes.app' : 'com.canvasnotes.dev');
     Menu.setApplicationMenu(null);
     setupLibrary();
     setupSession();
