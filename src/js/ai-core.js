@@ -17,15 +17,15 @@ import { tableFromGrid, tableReader } from './table-model.js';
 import { moveTask } from './due-core.js';
 import { codeFence, mathFence } from './code-text.js';
 
-const TEXTUAL = ['text', 'sticky', 'checklist', 'table', 'code', 'math'];
+const TEXTUAL = ['text', 'sticky', 'checklist', 'table', 'db', 'code', 'math'];
 export const isTextual = (items) => items.length > 0 && items.every((it) => TEXTUAL.includes(it.type));
 
 /**
- * Code and equations are only read, never rewritten: runOnItems() puts a result
+ * Code, equations and databases are only read, never rewritten: runOnItems() puts a result
  * after them instead of in their place. Actions that edit wording can use this
  * in `when` to stay off them.
  */
-export const hasVerbatim = (items) => items.some((it) => it.type === 'code' || it.type === 'math');
+export const hasVerbatim = (items) => items.some((it) => it.type === 'code' || it.type === 'math' || it.type === 'db');
 
 // ---------- state ----------
 

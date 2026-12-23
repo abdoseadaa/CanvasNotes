@@ -225,7 +225,13 @@ export function userTemplates() {
 }
 
 const MODES = { tidy: 'Tidy', space: 'Space', kanban: 'Kanban', calendar: 'Calendar' };
-const mediaFiles = (items) => [...new Set(items.filter((it) => it && typeof it.file === 'string' && it.file).map((it) => it.file))];
+/** Every { file } in the items: pictures, posters and the images inside a database. */
+function withFiles(x, out = []) {
+  if (Array.isArray(x)) x.forEach((v) => withFiles(v, out));
+  else if (x && typeof x === 'object') { if (typeof x.file === 'string' && x.file) out.push(x); Object.values(x).forEach((v) => { if (v && typeof v === 'object') withFiles(v, out); }); }
+  return out;
+}
+const mediaFiles = (items) => [...new Set(withFiles(items).map((o) => o.file))];
 
 /** Copy items (and extra) with fresh ids everywhere and fresh copies of their media. */
 export async function freshCopy(items, extra) {
@@ -241,7 +247,7 @@ export async function freshCopy(items, extra) {
   const files = mediaFiles(out.items);
   if (files.length) {
     const map = await window.cn.invoke('x:templates:copy-media', files).catch(() => ({}));
-    for (const it of out.items) if (typeof it.file === 'string' && map[it.file]) it.file = map[it.file];
+    for (const o of withFiles(out.items)) if (map[o.file]) o.file = map[o.file];
   }
   for (const it of out.items) { delete it.h; }
   return out;

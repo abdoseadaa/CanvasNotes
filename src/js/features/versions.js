@@ -17,6 +17,7 @@ import { itemText, estimateH, hostOf, mediaUrl, STICKY_COLORS } from '../model.j
 import { strokeEl } from '../strokes.js';
 import { tableReader } from '../table-model.js';
 import { drawChart } from '../chart-draw.js';
+import { dbPrint, dbTable } from '../db-print.js';
 import { sanitizedNodes } from './export-common.js';
 import { boardIconEl } from './boardlook.js';
 import { noteUnlocked } from './lock.js';
@@ -69,6 +70,11 @@ function drawItem(it, missing) {
       return h('div', { class: 'ver-table' }, h('table', {}, t.rows.map((r, i) => h('tr', {},
         t.cols.map((c) => h(it.header && i === 0 ? 'th' : 'td', { dir: 'auto' }, read(r, c)))))));
     }
+    case 'db': {
+      const p = dbPrint(it);
+      return h('div', {}, h('div', { class: 'ver-cl-title', dir: 'auto' }, p.title), h('div', { class: 'ver-table' }, dbTable(p)));
+    }
+    case 'dblist': return h('div', { class: 'ver-card' }, h('div', { class: 'ver-cl-title', dir: 'auto' }, String(it.title || 'Live list')), 'A live list. Its rows are on the boards they come from.');
     case 'code': return h('div', { class: 'ver-card' }, it.name ? h('div', { class: 'ver-cl-title' }, it.name) : null, h('pre', { class: 'ver-code', dir: 'ltr' }, String(it.text || '')));
     case 'math': return mathForPrint(it) || h('div', { class: 'ver-card' }, 'Empty equation');
     case 'soundpin': return fileCard('map-pin', it.label || 'Sound pin', sub(fmtTime(it.duration)));

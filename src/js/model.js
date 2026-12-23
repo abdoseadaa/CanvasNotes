@@ -6,6 +6,7 @@
 
 import { newTable, tableText, tableHeight } from './table-model.js';
 import { newDeck, cardsText, cardsHeight } from './cards-model.js';
+import { newDb, newDbList, dbText, dbHeight } from './db-model.js';
 
 export const uid = () => crypto.randomUUID();
 
@@ -26,7 +27,7 @@ DEFAULT_W.cards = 420;
 DEFAULT_W.code = 480;
 DEFAULT_W.sticker = 180;
 DEFAULT_W.math = 340;
-Object.assign(DEFAULT_W, { chart: 560, embed: 560, site: 640 });
+Object.assign(DEFAULT_W, { chart: 560, embed: 560, site: 640, db: 760, dblist: 760 });
 
 export function newItem(type, props = {}) {
   const base = { id: uid(), type, x: 0, y: 0, w: DEFAULT_W[type] || 300, createdAt: Date.now() };
@@ -41,6 +42,8 @@ export function newItem(type, props = {}) {
     case 'arrow': Object.assign(base, { from: { x: 0, y: 0 }, to: { x: 120, y: 0 }, text: '', style: { line: 'curved', dash: 'solid', head: 'end', color: 'ink' } }); break;
     case 'table': Object.assign(base, newTable()); break;
     case 'cards': Object.assign(base, newDeck()); break;
+    case 'db': Object.assign(base, newDb()); break;
+    case 'dblist': Object.assign(base, newDbList()); break; // rows from databases on all boards
     // Code: lang is a highlight.js name, or '' to detect it. Optional: nums (line numbers), full (long code opened).
     case 'code': Object.assign(base, { text: '', lang: '', wrap: false, name: '' }); break;
     case 'math': Object.assign(base, { tex: '' }); break; // LaTeX
@@ -90,6 +93,7 @@ export function estimateH(it) {
     case 'site': return it.height || 440;
     case 'table': return tableHeight(it);
     case 'cards': return cardsHeight(it);
+    case 'db': case 'dblist': return dbHeight(it);
     case 'code': {
       const n = it.wrap ? lines(it.text, it.w - 30, 7.6) : String(it.text || '').split('\n').length;
       return 58 + (it.full ? n : Math.min(n, 30)) * 20;
@@ -180,6 +184,8 @@ export function itemText(it) {
       return tableText(it);
     case 'cards':
       return cardsText(it);
+    case 'db': case 'dblist':
+      return dbText(it);
     case 'code':
       return [it.name || '', it.text || ''].filter(Boolean).join('\n');
     case 'math':

@@ -10,11 +10,12 @@ import { icon } from './icons.js';
 import { itemText, uid } from './model.js';
 import { sanitizeHTML } from './rich.js';
 import { getItemActions } from './api.js';
+import { dbPrint, dbTable } from './db-print.js';
 import { codeFence, mathFence, codeHtml, mathHtml } from './code-text.js';
 import { openMenu, toast } from './ui.js';
 
 const MIME = 'application/x-canvasnotes-blocks+json';
-const NO_DRAG = 'button, input, select, textarea, video, audio, iframe, canvas, a[href], .gutter, .b-table, .b-drawing, .tbl, .free-drag > .blk-body, .stk-size';
+const NO_DRAG = 'button, input, select, textarea, video, audio, iframe, canvas, a[href], .gutter, .b-table, .b-drawing, .tbl, .db, .free-drag > .blk-body, .stk-size';
 
 /**
  * opts: { board, ctx, scroller, col, rows (Map id -> row), removeBlock(it, save), insertItems(items) }
@@ -312,14 +313,18 @@ export function pastedBlocks(dt) {
   let list;
   try { list = JSON.parse(dt.getData(MIME)); } catch { return null; }
   if (!Array.isArray(list)) return null;
-  return list.filter((it) => it && typeof it === 'object' && typeof it.type === 'string' && it.type !== 'arrow').map((it) => {
+  const ids = new Map(); // a chart copied with its table follows the copy
+  const out = list.filter((it) => it && typeof it === 'object' && typeof it.type === 'string' && it.type !== 'arrow').map((it) => {
     const n = structuredClone(it);
     n.id = uid();
+    ids.set(it.id, n.id);
     if (Array.isArray(n.rows)) n.rows.forEach((r) => { if (r && typeof r === 'object') r.id = uid(); });
     delete n.h;
     delete n.locked;
     return n;
   });
+  for (const n of out) if (n.type === 'chart' && ids.has(n.table)) n.table = ids.get(n.table);
+  return out;
 }
 
 // ---------- copied text ----------
@@ -375,6 +380,8 @@ function htmlBlock(it) {
       for (const cell of line.split('\t')) tr.append(el('td', cell));
       node.append(tr);
     }
+  } else if (it.type === 'db') {
+    node = dbTable(dbPrint(it));
   } else {
     const t = itemText(it);
     node = el('p', t);

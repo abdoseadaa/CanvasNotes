@@ -31,6 +31,7 @@ import { strokeEl, paintStroke, newStroke, addPoint, eraseAt, penToolPicker } fr
 export { strokeEl };
 import { tableWidget } from './table.js';
 import { cardsWidget } from './cards.js';
+import { dbWidget } from './db.js';
 
 export const TEXT_PLACEHOLDER = {
   p: "Type '/' for commands", h1: 'Heading 1', h2: 'Heading 2', bullet: 'List item', quote: 'Quote',
@@ -60,6 +61,7 @@ function widgetFor(it, c) {
     case 'drawing': return drawingWidget(it, c);
     case 'table': return tableWidget(it, c);
     case 'cards': return cardsWidget(it, c);
+    case 'db': case 'dblist': return dbWidget(it, c);
     case 'code': return codeWidget(it, c);
     case 'math': return mathWidget(it, c);
     case 'chart': return chartWidget(it, c);

@@ -31,6 +31,7 @@ const features = [
   import('./ai-think.js'),
   import('./recap.js'),
   import('./chart.js'),
+  import('./databases.js'),
   import('./clipper.js'),
   import('./embed.js'),
   import('./voice.js'),

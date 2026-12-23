@@ -1,12 +1,7 @@
 /* Kanban and Calendar, and the four view buttons. */
 
-/* The view buttons show icons when the bar is narrow; the current one keeps its name. */
 #topbar { container-type: inline-size; }
-@container (max-width: 1000px) {
-  .seg button:not(.on) span { display: none; }
-  .seg button { padding: 5px 10px; }
-}
-@container (max-width: 640px) { .seg button.on span { display: none; } #save-status { min-width: 0; } }
+@container (max-width: 640px) { #save-status { min-width: 0; } }
 
 /* ---------- shared head ---------- */
 

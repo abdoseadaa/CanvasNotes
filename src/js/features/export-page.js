@@ -16,6 +16,7 @@ import { dueNote } from '../due-core.js';
 import { codeForPrint } from './code.js';
 import { mathForPrint, fitMath } from './math.js';
 import { chartSvg } from '../chart-draw.js';
+import { dbPrint, dbTable } from '../db-print.js';
 
 const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -225,6 +226,13 @@ function itemBlock(it) {
       svg.removeAttribute('height');
       svg.setAttribute('width', '100%');
       return h('div', { class: 'xp-drawing', style: { maxWidth: `${Math.max(80, Math.round(+it.w || it.vw || 640))}px` } }, svg);
+    }
+    case 'db':
+    case 'dblist': {
+      const p = dbPrint(it);
+      return h('div', {}, h('div', { class: 'xp-strong', dir: 'auto' }, p.title),
+        p.rows.length ? dbTable(p, { cls: 'xp-table', pictures: true }) : h('div', { class: 'xp-muted' }, 'No rows'),
+        p.rows.map((r, i) => (r.note && String(r.note.text || '').trim() ? h('div', { class: 'xp-card', dir: 'auto', style: { display: 'block', padding: '8px 12px', whiteSpace: 'pre-wrap' } }, h('div', { class: 'xp-strong' }, p.body[i][0] || 'Untitled'), r.note.text) : null)));
     }
     case 'cards': return cardsPrint(it);
     case 'chart': return h('div', { class: 'xp-drawing' }, svgNode(chartSvg(it, { width: 660 })));

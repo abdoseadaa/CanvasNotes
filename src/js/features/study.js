@@ -8,7 +8,7 @@ import { editWhenShown } from '../cards.js';
 import { sizeOf, freeTop } from '../free-spot.js';
 import { registerAiAction, runOnItems, expandList, aiFeatureOn, openAiSettings, ensureAi } from '../ai-core.js';
 
-const SOURCES = ['text', 'sticky', 'checklist', 'table', 'cards', 'code', 'math'];
+const SOURCES = ['text', 'sticky', 'checklist', 'table', 'db', 'cards', 'code', 'math'];
 const MIN_TEXT = 20; // characters; less than this isn't worth a deck
 
 const MAKE = {

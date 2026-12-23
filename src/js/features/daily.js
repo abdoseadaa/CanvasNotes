@@ -320,6 +320,7 @@ function checkDay() {
   if (now === lastDay) return;
   const before = lastDay;
   lastDay = now;
+  if (before) emit('day:changed');
   closeCalendar();
   refreshNav();
   // Never switch pages by itself: you may be in the middle of a sentence.

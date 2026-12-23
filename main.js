@@ -209,7 +209,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('open:external', (_e, url) => {
-    if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url);
+    if (typeof url === 'string' && /^(https?:\/\/|mailto:)/i.test(url)) shell.openExternal(url);
   });
 
   ipcMain.handle('lib:reveal', () => shell.openPath(LIB));

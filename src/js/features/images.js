@@ -184,7 +184,7 @@ export function openLightbox(start, opts = {}) {
   if (openViewer) openViewer.close();
   const board = api.board();
   if (!board || !start) return;
-  const images = () => board.items.filter((i) => i.type === 'image' && i.file);
+  const images = () => (opts.only ? [] : board.items).filter((i) => i.type === 'image' && i.file);
   const prevFocus = document.activeElement;
 
   let cur = start;
@@ -207,10 +207,11 @@ export function openLightbox(start, opts = {}) {
     zoomLbl,
     lbBtn('zoom-in', 'Zoom in (+)', () => zoomBy(1.25)),
     h('span', { class: 'lb-sep' }),
-    lbBtn('rotate-cw', 'Rotate (R)', () => { rotateItem(cur); edited(); show(cur); }),
-    lbBtn('crop', 'Crop (C)', () => startCrop()),
-    resetBtn,
-    h('span', { class: 'lb-sep' }),
+    // opts.only: a picture that isn't an item of its own (in a database) can only be looked at.
+    opts.only ? null : [lbBtn('rotate-cw', 'Rotate (R)', () => { rotateItem(cur); edited(); show(cur); }),
+      lbBtn('crop', 'Crop (C)', () => startCrop()),
+      resetBtn,
+      h('span', { class: 'lb-sep' })],
     lbBtn('x', 'Close (Esc)', () => close()));
   const prev = h('button', { class: 'lb-nav lb-prev', 'aria-label': 'Previous image', title: 'Previous (Left arrow)', onclick: () => step(-1) }, icon('chevron-left', 28));
   const next = h('button', { class: 'lb-nav lb-next', 'aria-label': 'Next image', title: 'Next (Right arrow)', onclick: () => step(1) }, icon('chevron-right', 28));
@@ -349,6 +350,7 @@ export function openLightbox(start, opts = {}) {
   // ---- crop ----
 
   function startCrop() {
+    if (opts.only) return;
     if (cropping) return;
     const g = imageGeom(cur);
     if (!g.iw || !g.ih) return;
@@ -450,7 +452,7 @@ export function openLightbox(start, opts = {}) {
     else if ((k === '+' || k === '=') && !cropping) zoomBy(1.25);
     else if (k === '-' && !cropping) zoomBy(1 / 1.25);
     else if (k === '0' && !cropping) fit();
-    else if (k.toLowerCase() === 'r' && !e.ctrlKey && !cropping) { rotateItem(cur); edited(); show(cur); }
+    else if (k.toLowerCase() === 'r' && !e.ctrlKey && !cropping && !opts.only) { rotateItem(cur); edited(); show(cur); }
     else if (k.toLowerCase() === 'c' && !e.ctrlKey && !cropping) startCrop();
     else handled = false;
     if (handled) e.preventDefault();

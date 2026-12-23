@@ -58,6 +58,8 @@ function fallbackItemText(it) {
     case 'table':
       return (Array.isArray(it.rows) ? it.rows : []).map((r) => Object.values((r && r.cells) || {})
         .map((v) => (v === true ? '✓' : typeof v === 'string' ? v : '')).join('\t')).join('\n');
+    case 'db':
+      return [it.title || '', ...(Array.isArray(it.rows) ? it.rows : []).map((r) => Object.values((r && r.v) || {}).filter((v) => typeof v === 'string' || typeof v === 'number').join('\t'))].filter(Boolean).join('\n');
     case 'cards':
       return [it.title || '', ...(Array.isArray(it.cards) ? it.cards : []).flatMap((c) => c && [c.q, c.a, ...(c.options || []), c.why])].filter(Boolean).join('\n');
     case 'code':

@@ -16,7 +16,9 @@ import { tableReader, summaryTexts } from '../table-model.js';
 import { dueNote } from '../due-core.js';
 import { codeFence, mathFence } from '../code-text.js';
 import { chartSvg } from '../chart-draw.js';
-import { buildModel } from '../chart-data.js';
+import { buildModel, dataOf } from '../chart-data.js';
+import { dbPrint } from '../db-print.js';
+import { resolveList } from '../db-source.js';
 
 // ---------- markdown ----------
 
@@ -142,6 +144,22 @@ export function boardToMarkdown(board) {
         push([row(head), row(cols.map(() => '---')), ...rows.map(row)].join('\n'));
         break;
       }
+      case 'db':
+      case 'dblist': {
+        const p = dbPrint(it);
+        const esc = (s) => String(s).replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|').trim();
+        const row = (cells) => `| ${cells.join(' | ')} |`;
+        push(`**${escLabel(p.title)}**`);
+        if (!p.rows.length) break;
+        const cell = (r, i, j) => {
+          const v = p.fields[j].kind === 'image' ? p.rows[i].v[p.fields[j].id] : null;
+          return v && v.file ? `![${esc(escLabel(v.name))}](${asset('image', extOf(v.file, 'png'), { media: v.file })})` : esc(r[j]);
+        };
+        push([row(p.head.map(esc)), row(p.fields.map((f) => (f.kind === 'number' ? '---:' : '---'))), ...p.body.map((r, i) => row(r.map((_, j) => cell(r, i, j)))),
+          ...(p.sums ? [row(p.sums.map((s) => (s ? `**${esc(s)}**` : '')))] : [])].join('\n'));
+        for (const [i, r] of p.rows.entries()) if (r.note && String(r.note.text || '').trim()) push(`**${esc(p.body[i][0]) || 'Untitled'}**  \n${lines(r.note.text).join('  \n')}`);
+        break;
+      }
       case 'cards':
         push(cardsMarkdown(it));
         break;
@@ -167,8 +185,14 @@ export function boardToMarkdown(board) {
 
 let busy = false;
 
-function snapshot(board) {
-  return JSON.parse(JSON.stringify(board));
+/** A copy of the board to draw. Live lists and their charts get their rows with it, as those are on other boards. */
+async function snapshot(board) {
+  const copy = JSON.parse(JSON.stringify(board));
+  for (const it of copy.items) {
+    if (it.type === 'dblist') it.snap = await resolveList(it).catch(() => null);
+    else if (it.type === 'chart' && !it.data) it.data = dataOf(it) || undefined;
+  }
+  return copy;
 }
 
 const baseName = (p) => String(p || '').split(/[\\/]/).pop();
@@ -184,15 +208,15 @@ export async function exportBoard(kind, opts = {}) {
     const title = board.title || 'Untitled';
     let res = null;
     if (kind === 'markdown') {
-      const { md, assets } = boardToMarkdown(board);
+      const { md, assets } = boardToMarkdown(await snapshot(board));
       res = await window.cn.invoke('x:export:markdown', { title, md, assets, testPath: opts.testPath });
     } else if (kind === 'pdf') {
       toast('Making the PDF…', 2000);
-      res = await window.cn.invoke('x:export:pdf', { title, board: snapshot(board), testPath: opts.testPath });
+      res = await window.cn.invoke('x:export:pdf', { title, board: await snapshot(board), testPath: opts.testPath });
     } else if (kind === 'png') {
       toast('Making the image…', 2000);
       const theme = document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
-      res = await window.cn.invoke('x:export:png', { title, board: snapshot(board), theme, testPath: opts.testPath });
+      res = await window.cn.invoke('x:export:png', { title, board: await snapshot(board), theme, testPath: opts.testPath });
     }
     if (res && res.file) toast(`Exported ${baseName(res.file)}${board.locked ? '. The exported file isn\'t encrypted.' : ''}`);
     return res;

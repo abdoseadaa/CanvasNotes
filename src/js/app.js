@@ -55,8 +55,8 @@ function setupChrome() {
   $('#folder-btn').append(icon('folder-open', 16), h('span', {}, 'Open library folder'));
   modeBtns.forEach((b) => {
     const v = VIEWS[b.dataset.mode];
-    b.setAttribute('aria-label', v.label); // the label hides when the bar is narrow
-    b.append(icon(v.icon, 15), h('span', {}, v.label));
+    b.setAttribute('aria-label', v.label); // icons only: the title says the name and the shortcut
+    b.append(icon(v.icon, 16));
   });
 
   undoBtn = iconBtn('undo-2', 'Undo (Ctrl+Z)', () => undo());

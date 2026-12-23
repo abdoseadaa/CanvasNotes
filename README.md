@@ -24,7 +24,9 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Headings, bullets, quotes, checklists, sticky notes and dividers.
 - Tables with text, number and checkbox columns, sorting and resizable columns. Paste cells straight from Excel or Google Sheets.
 - Table formulas: start a cell with `=`, for example `=[Price]*[Qty]` or `=SUM(B2:B8)`. References follow their cells when you sort, move, add or delete rows and columns. Add a sum, average or count under a column, and filter without deleting anything.
-- Charts: turn any table into a bar, line, area, pie, donut or scatter chart that updates as the table changes. AI can suggest the best one.
+- Databases: give notes fields such as status, price, date, tags, links and pictures, and see the same rows as a table, a Kanban or a gallery. Each view keeps its own filters, sorting, hidden fields and totals. Open a row to write notes inside it, and turn a table into a database or back.
+- Live lists: one list of rows from the databases on all your boards, such as every unpaid invoice. Edit a row there and it changes on its own board. Boards with a password are left out.
+- Charts: 57 types in six groups, from columns, lines and donuts to heatmaps, funnels, timelines, flows and gauges. Add one anywhere with `/chart`, type or paste its numbers, or point it at a table, database or live list and it follows the rows. Types that don't fit your numbers are dimmed. AI can suggest the best one.
 - Code blocks with the colors of Visual Studio Code, for about 70 languages. Paste code from an editor and it becomes a block by itself (one click keeps it as text), or type three backticks. The language is detected, with line numbers and a copy button when you want them.
 - Math: type `$$` to write an equation in LaTeX, with a live preview and a symbol palette.
 - Sample data: insert a table of made-up people, prices and dates, or placeholder paragraphs. No AI needed.
@@ -33,6 +35,10 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Select several blocks in Tidy by dragging across them, `Shift`+clicking, or pressing `Ctrl+A` twice for the whole page. Then copy, cut, delete or run an AI action on them together. Copied blocks paste back in as blocks.
 - Set how wide the page is in Tidy: the ruler button at the top shows a ruler with a handle on each side. The width is kept for each board, and you can use it on all of them.
 - Put things beside the text in Tidy: drag a sticker or a picture out of its row to anywhere on the page. For other cards, choose **Move freely** in their menu, and **Put back in a row** to undo it. They stay with the text next to them.
+
+![A database of invoices with their status and due dates, and a chart that follows it](docs/database-light.png)
+
+![The chart builder: every type in its group, with the chart and its settings](docs/chart-builder-dark.png)
 
 ![A table that calculates its totals, and a chart that follows it](docs/chart-light.png)
 

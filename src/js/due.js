@@ -63,8 +63,8 @@ export const closePopover = () => { if (openPop) openPop(false); };
 
 const REPEAT_LABEL = { daily: 'Every day', weekly: 'Every week', monthly: 'Every month' };
 
-/** value: { due, repeat }. onChange({ due, repeat }) runs on every change; due is null for "Remove". */
-export function openDuePicker(rect, value, onChange) {
+/** value: { due, repeat }. onChange({ due, repeat }) runs on every change; due is null for "Remove". opts.repeat: false leaves out repeating. */
+export function openDuePicker(rect, value, onChange, opts = {}) {
   const p = parseDue(value.due);
   let date = p ? p.date : null;
   let time = p ? p.time : null;
@@ -96,14 +96,14 @@ export function openDuePicker(rect, value, onChange) {
   rep.addEventListener('change', () => { repeat = rep.value || null; if (!date) date = cursor; send(); draw(); });
   const remove = h('button', { class: 'due-remove', onclick: () => { date = null; send(); close(); } }, icon('calendar-x', 14), 'Remove date');
 
-  const el = h('div', { class: 'popover due-pop', role: 'dialog', 'aria-label': 'Due date' },
+  const el = h('div', { class: 'popover due-pop', role: 'dialog', 'aria-label': opts.repeat === false ? 'Date' : 'Due date' },
     quick,
     h('div', { class: 'due-nav' }, title,
       h('button', { class: 'ibtn', title: 'Previous month', 'aria-label': 'Previous month', onclick: () => step(-1) }, icon('chevron-left', 16)),
       h('button', { class: 'ibtn', title: 'Next month', 'aria-label': 'Next month', onclick: () => step(1) }, icon('chevron-right', 16))),
     grid,
     h('label', { class: 'due-line' }, icon('clock', 15), h('span', {}, 'Time'), timeIn, noTime),
-    h('label', { class: 'due-line' }, icon('repeat', 15), h('span', {}, 'Repeat'), rep),
+    opts.repeat === false ? null : h('label', { class: 'due-line' }, icon('repeat', 15), h('span', {}, 'Repeat'), rep),
     remove);
 
   function draw(focus) {

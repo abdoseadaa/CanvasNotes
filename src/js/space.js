@@ -31,6 +31,8 @@ const TOOLS = [
 
 const MIN_W = { text: 60, sticky: 120, checklist: 160, image: 60, video: 220, audio: 220, drawing: 40, divider: 60, link: 200, pdf: 200 };
 MIN_W.table = 140;
+MIN_W.db = 320;
+MIN_W.dblist = 320;
 MIN_W.sticker = 40;
 MIN_W.code = 200;
 MIN_W.math = 100;
