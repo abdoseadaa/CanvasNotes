@@ -7,6 +7,7 @@
 
 import { mathForPrint } from './math.js';
 import { stickerStill } from '../stickers.js';
+import { siteStill } from './site.js';
 import { h, svgEl, fmtTime } from '../dom.js';
 import { icon } from '../icons.js';
 import { api, on, registerBoardMenu, registerCommand } from '../api.js';
@@ -74,6 +75,7 @@ function drawItem(it, missing) {
     case 'chart': return h('div', { class: 'ver-card' }, drawChart(it, { width: 480, height: Math.max(200, Math.min(600, +it.height || 320)) }).svg);
     case 'cards': return h('div', { class: 'ver-card' }, itemText(it).trim() || 'No cards yet');
     case 'embed': return fileCard('app-window', it.title || it.url || 'Web page', it.title ? String(it.url || '') : 'Web page');
+    case 'site': return siteStill(it);
     case 'divider': return h('div', { class: 'ver-line' });
     case 'frame': return h('div', { class: 'ver-frame', style: { minHeight: `${+it.height || 0}px` } }, it.title || 'Frame');
     case 'shape': return h('div', { class: 'ver-card ver-shape', style: { minHeight: `${+it.height || 0}px` } }, rich(it));

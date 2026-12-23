@@ -1,5 +1,6 @@
 import { newItem } from './model.js';
 import { isPdf, importPdf } from './features/pdf.js';
+import { maybeSite, importSite } from './features/site.js';
 
 const EXT = {
   'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/svg+xml': 'svg',
@@ -47,9 +48,13 @@ export async function analyzeAudio(arrayBuffer, bars = 48) {
   }
 }
 
-/** Saves a dropped or pasted file into the library and returns a new item for it. */
+/**
+ * Saves a dropped or pasted file into the library and returns a new item for it:
+ * null when it can't be one, false when the person has been told why not.
+ */
 export async function importFile(file) {
   if (isPdf(file)) return importPdf(file);
+  if (maybeSite(file)) return importSite(file);
   const type = file.type || '';
   const kind = type.split('/')[0];
   if (!['image', 'audio', 'video'].includes(kind)) return null;

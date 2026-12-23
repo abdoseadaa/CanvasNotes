@@ -11,6 +11,7 @@ import { importFile } from './media.js';
 import { recordVoice } from './recorder.js';
 import { getInserts, getItemActions, lineShortcut } from './api.js';
 import { setupBlockSelect } from './tidy-select.js';
+import { setupFree, canFree, isFree } from './tidy-free.js';
 import { paintDue } from './due.js';
 import { moveTask } from './due-core.js';
 
@@ -65,7 +66,7 @@ export function renderTidy(container, board, ctx) {
   function makeRow(it) {
     const body = it.type === 'text'
       ? textBody(it)
-      : renderWidget(it, { mode: 'tidy', change: ctx.change, remove: () => removeBlock(it), leave: (dir) => leaveBlock(it, dir) });
+      : renderWidget(it, { mode: 'tidy', free: isFree(it), change: () => { if (isFree(it)) free.moved(it); ctx.change(); }, remove: () => removeBlock(it), leave: (dir) => leaveBlock(it, dir) });
     const plus = h('button', {
       class: 'g-btn', title: 'Add below', 'aria-label': 'Add a block below',
       onclick: () => { const n = makeText('/'); insertAfter(it, n, 'end'); checkSlash(n, edOf(n.id)); },
@@ -75,7 +76,10 @@ export function renderTidy(container, board, ctx) {
       class: `blk b-${it.type}${it.type === 'text' ? ` s-${it.style || 'p'}` : ''}`,
       'data-id': it.id,
     }, h('div', { class: 'gutter' }, plus, grip), h('div', { class: 'blk-body' }, body));
-    grip.addEventListener('pointerdown', (e) => startReorder(e, it, row, grip));
+    grip.addEventListener('pointerdown', (e) => {
+      if (isFree(it)) { e.preventDefault(); free.startDrag(e, it, row, () => blockMenu(it, grip)); } else startReorder(e, it, row, grip);
+    });
+    free.attach(it, row);
     row.cnFocus = (where) => body.cnFocus && body.cnFocus(where);
     row.cnDestroy = () => body.cnDestroy && body.cnDestroy();
     rows.set(it.id, row);
@@ -98,6 +102,30 @@ export function renderTidy(container, board, ctx) {
   }
 
   // ---------- row operations ----------
+
+  /** Draws a block's row again. */
+  function rerow(it) {
+    const old = rows.get(it.id);
+    if (old.cnDestroy) old.cnDestroy();
+    const row = makeRow(it);
+    old.replaceWith(row);
+    mount(row);
+    return row;
+  }
+
+  /** The nearest block in a direction that is part of the page: free cards don't count. */
+  function flowItem(i, dir) {
+    let k = i + dir;
+    while (isFree(board.items[k])) k += dir;
+    return board.items[k];
+  }
+
+  /** The free cards that belong to a block. They come right before it. */
+  function cardsOf(it) {
+    const out = [];
+    for (let k = idxOf(it.id) - 1; isFree(board.items[k]); k--) out.unshift(board.items[k]);
+    return out;
+  }
 
   function mount(row) {
     autosizeIn(row);
@@ -162,7 +190,7 @@ export function renderTidy(container, board, ctx) {
   /** Moves the caret from a block to the text above or below it (below: adds a line if there is none). */
   function leaveBlock(it, dir) {
     if (!dir) { insertAfter(it, makeText(), 'start'); removeBlock(it); return; } // an empty block becomes a line again
-    const next = board.items[idxOf(it.id) + dir];
+    const next = flowItem(idxOf(it.id), dir);
     if (next && next.type === 'text') rows.get(next.id).cnFocus(dir > 0 ? 'start' : 'end');
     else if (dir > 0) insertAfter(it, makeText(), 'start');
   }
@@ -181,7 +209,7 @@ export function renderTidy(container, board, ctx) {
   }
 
   function onTail() {
-    const last = board.items[board.items.length - 1];
+    const last = flowItem(board.items.length, -1);
     if (last && last.type === 'text' && !last.text) { rows.get(last.id).cnFocus('end'); return; }
     const n = makeText();
     board.items.push(n);
@@ -243,7 +271,7 @@ export function renderTidy(container, board, ctx) {
     if (e.key === 'Backspace' && s === 0 && en === 0) {
       if (style !== 'p') { e.preventDefault(); it.style = 'p'; restyle(it, 0); return; }
       const i = idxOf(it.id);
-      const prev = board.items[i - 1];
+      const prev = flowItem(i, -1);
       if (prev && prev.type === 'text') {
         e.preventDefault();
         const caret = (prev.text || '').length;
@@ -369,7 +397,7 @@ export function renderTidy(container, board, ctx) {
     let dragging = false;
     let target = null;
     const line = h('div', { class: 'drop-line' });
-    const blocks = () => [...col.querySelectorAll(':scope > .blk')];
+    const blocks = () => [...col.querySelectorAll(':scope > .blk:not(.blk-free)')];
 
     const move = (ev) => {
       if (!dragging) {
@@ -406,10 +434,13 @@ export function renderTidy(container, board, ctx) {
       if (to > from) to -= 1;
       if (to == null || to === from) return;
       const others = list.filter((r) => r !== row);
-      board.items.splice(idxOf(it.id), 1);
-      const at = others[to] ? idxOf(others[to].dataset.id) : board.items.length;
-      board.items.splice(at, 0, it);
-      if (others[to]) others[to].before(row); else tail.before(row);
+      // A block takes the free cards beside it along.
+      const group = [...cardsOf(it), it];
+      board.items.splice(idxOf(group[0].id), group.length);
+      const nextIt = others[to] && board.items[idxOf(others[to].dataset.id)];
+      const before = nextIt && (cardsOf(nextIt)[0] || nextIt);
+      board.items.splice(before ? idxOf(before.id) : board.items.length, 0, ...group);
+      (before ? rows.get(before.id) : tail).before(...group.map((g) => rows.get(g.id)));
       ctx.change();
     };
     window.addEventListener('pointermove', move);
@@ -417,7 +448,7 @@ export function renderTidy(container, board, ctx) {
   }
 
   function blockMenu(it, anchor) {
-    const r = anchor.getBoundingClientRect();
+    const r = anchor instanceof Element ? anchor.getBoundingClientRect() : { left: anchor.x, top: anchor.y, bottom: anchor.y };
     const entries = [];
     if (it.type === 'text') {
       entries.push({ heading: 'Turn into' });
@@ -431,6 +462,8 @@ export function renderTidy(container, board, ctx) {
     }
     const acts = getItemActions([it], { mode: 'tidy', board });
     if (acts.length) entries.push(...acts, 'sep');
+    if (isFree(it)) entries.push({ label: 'Put back in a row', icon: 'align-justify', onClick: () => free.putBack(it) });
+    else if (canFree(it)) entries.push({ label: 'Move freely', icon: 'move', onClick: () => free.release(it) });
     entries.push({ label: 'Duplicate', icon: 'copy', onClick: () => duplicate(it) });
     entries.push({ label: 'Delete', icon: 'trash-2', danger: true, onClick: () => removeBlock(it) });
     openMenu({ x: r.left, y: r.bottom + 4, flipY: r.top }, entries);
@@ -441,18 +474,24 @@ export function renderTidy(container, board, ctx) {
     copy.id = uid();
     if (Array.isArray(copy.rows)) copy.rows.forEach((r) => { r.id = uid(); });
     Object.assign(copy, placeBelow(board));
+    if (isFree(copy)) { copy.free.x += 24; copy.free.y += 24; copy.free.z = (copy.free.z || 0) + 1; }
     insertAfter(it, copy, null);
   }
 
   // ---------- keep text wrapped when the window resizes ----------
 
-  let lastW = 0;
+  let lastW = '';
   const ro = new ResizeObserver(() => {
-    const w = scroller.clientWidth;
-    if (w !== lastW) { lastW = w; autosizeIn(col); }
+    const w = `${scroller.clientWidth}:${col.clientWidth}`;
+    if (w === lastW) return;
+    lastW = w;
+    scroller.style.setProperty('--half', `${scroller.clientWidth / 2}px`); // free cards stay inside the view
+    autosizeIn(col);
   });
   ro.observe(scroller);
+  ro.observe(col);
 
+  const free = setupFree({ board, ctx, scroller, col, tail, rows, rerow, menu: blockMenu });
   build();
   const first = board.items[0];
   if (board.items.length === 1 && first.type === 'text' && !first.text) rows.get(first.id).cnFocus('start');
@@ -479,8 +518,9 @@ export function renderTidy(container, board, ctx) {
       rows.forEach((r) => r.cnDestroy && r.cnDestroy());
     },
     /** Pasted or dropped things go after the line you're on, or at the end. */
-    insertItems(items) {
+    insertItems(items, at) {
       if (!items.length) return;
+      items.forEach((n) => { delete n.free; }); // new things start in a row
       const active = document.activeElement && document.activeElement.closest && document.activeElement.closest('.blk');
       const cur = active ? board.items[idxOf(active.dataset.id)] : null;
       if (cur && cur.type === 'text' && !cur.text) {
@@ -493,6 +533,8 @@ export function renderTidy(container, board, ctx) {
           ref = n;
         }
       }
+      // A sticker dragged here goes where it was let go.
+      if (at && items.length === 1 && items[0].type === 'sticker') { free.dropAt(items[0], at); return; }
       const lastRow = rows.get(items[items.length - 1].id);
       if (lastRow) lastRow.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     },

@@ -73,7 +73,18 @@ exports.register = (ctx) => {
   // Frames only ever go to web pages: no app:, file: or links that start other programs.
   ctx.onWindowCreated.push((win) => {
     win.webContents.on('will-frame-navigate', (e) => {
-      if (!e.isMainFrame && !/^(https?:|about:(blank|srcdoc)$)/i.test(e.url)) e.preventDefault();
+      if (e.isMainFrame) return;
+      const at = (e.frame && e.frame.url) || '';
+      const site = /^site:\/\/[a-z0-9-]+\//.exec(e.url);
+      if (site) {
+        // An imported page (site.js): only the app opens one, and it stays within its own files.
+        const from = (e.initiator && e.initiator.url) || '';
+        if (!from.startsWith('app://canvasnotes/') && !from.startsWith(site[0])) e.preventDefault();
+      } else if (/^site:/.test(at) && /^https?:/i.test(e.url)) {
+        // Its links to the web go to the browser, not into the card.
+        e.preventDefault();
+        ctx.send('x:embed:popup', e.url);
+      } else if (!/^(https?:|about:(blank|srcdoc)$)/i.test(e.url)) e.preventDefault();
     });
     win.webContents.on('did-fail-load', (_e, code, _desc, url, isMainFrame) => {
       if (!isMainFrame && code === -27) ctx.send('x:embed:blocked', { url, error: REFUSED }); // ERR_BLOCKED_BY_RESPONSE

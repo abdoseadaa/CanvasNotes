@@ -232,6 +232,7 @@ function videoPlayer(s, onSound) {
     },
     destroy() { playing = false; video.pause(); me.mute(); video.removeAttribute('src'); video.load(); },
   };
+  video.addEventListener('pause', () => { if (!video.ended) playing = false; }); // e.g. when its row moves
   video.addEventListener('ended', () => {
     left--;
     if (left > 0) { video.currentTime = 0; video.play().catch(() => {}); } else me.stop();

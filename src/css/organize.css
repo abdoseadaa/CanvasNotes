@@ -68,7 +68,7 @@
 /* ---------- Tidy: cover and page icon ---------- */
 
 .tidy-head + .tidy { padding-top: 2px; }
-.page-head { max-width: 780px; margin: 0 auto; padding: 14px 72px 0; position: relative; }
+.page-head { max-width: calc(var(--page-w, 636px) + 144px); margin: 0 auto; padding: 14px 72px 0; position: relative; }
 .tidy-head.has-icon .page-head { padding-top: 30px; }
 .tidy-head.has-cover .page-head { padding-top: 6px; }
 .tidy-head.has-cover.has-icon .page-icon { margin-top: -46px; }

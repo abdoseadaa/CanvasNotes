@@ -31,17 +31,31 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - `@` links to other boards and `#tags`. Every page shows which boards link to it.
 - Arabic, Hebrew and other right-to-left text lines up by itself, even next to English.
 - Select several blocks in Tidy by dragging across them, `Shift`+clicking, or pressing `Ctrl+A` twice for the whole page. Then copy, cut, delete or run an AI action on them together. Copied blocks paste back in as blocks.
+- Set how wide the page is in Tidy: the ruler button at the top shows a ruler with a handle on each side. The width is kept for each board, and you can use it on all of them.
+- Put things beside the text in Tidy: drag a sticker or a picture out of its row to anywhere on the page. For other cards, choose **Move freely** in their menu, and **Put back in a row** to undo it. They stay with the text next to them.
 
 ![A table that calculates its totals, and a chart that follows it](docs/chart-light.png)
 
+![A page in Tidy with stickers and a note beside the text, and the width ruler](docs/tidy-free-dark.png)
+
+![React, C# and CSS code in the colors of Visual Studio Code](docs/code-dark.png)
+
 **Collect**
 - Paste or drop images, voice notes, videos and PDFs. Record voice notes in the app, and pick the microphone from the recording bar (it remembers your choice).
+- Drop an HTML page on a board and it runs there: slides, a Claude artifact, a small tool. Drop a whole project folder or a zip too, such as the `dist` folder of a React or Vite app (after `npm run build`). It works without a server, can go full screen, and search finds its text. The page is copied into your library and can't reach your notes.
 - Clip a web page with `/clip`: its full text, or an AI summary or key points, with the source and date.
 - Embed a live web page, including Figma, Google Docs, CodePen, Spotify and Loom links. Pages load only when you ask, and can't reach your notes. Many sites don't allow embedding, and the app says so when that happens.
 - YouTube and Vimeo links play inline. Other links become cards with the page's title, description and picture.
 - Stickers: still, animated, and video with sound. Moving ones play three times and stop, then play again when you hover. Video stickers start muted, with a button for the sound. Import them (save one from WhatsApp with right-click first) or make your own: cut something out of a photo, add an outline and text, or trim a video. They stay in your collection, in groups, for every board.
 - Image viewer with zoom, plus crop, rotate and captions that never change the original file.
 - `Ctrl+Alt+S` snips part of the screen from any app and adds it to the open board.
+
+![An HTML slide deck running inside a page of notes](docs/html-page-light.png)
+
+| | |
+|---|---|
+| ![A picnic board with stickers on it, and the sticker collection open](docs/stickers-light.png) | ![Making a sticker: a cat cut out of a picture, with an outline and text](docs/sticker-maker-dark.png) |
+| **Stickers** go on any board. The one with the sound button is a video. | **Make your own** from a picture or a video. |
 
 **Arrange (Space)**
 - Sticky notes, shapes, frames and arrows that follow the cards they connect.
@@ -108,6 +122,13 @@ The app updates itself. When a new version is ready, an **Update** button appear
 ![Searching every board for "tables"](docs/search-dark.png)
 
 ![The ten color themes](docs/themes.png)
+
+| | |
+|---|---|
+| ![A garden journal with a drawn pattern behind it, and the background picker](docs/background-picker-light.png) | ![A stargazing board in Space with planets and stars behind the cards](docs/background-dark.png) |
+| **Backgrounds**: pick a pattern or your own picture. | They work in every view, light and dark. |
+
+![The Settings page, open at Appearance](docs/settings-light.png)
 
 ## Shortcuts
 

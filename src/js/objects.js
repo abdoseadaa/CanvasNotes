@@ -64,7 +64,7 @@ export function shapeIcon(kind, fill, stroke, size = 18) {
 }
 
 export function objectWidget(it, c) {
-  if (it.type === 'shape') return c.mode === 'tidy' ? shapeRow(it, c) : shapeWidget(it, c);
+  if (it.type === 'shape') return c.mode === 'tidy' && !c.free ? shapeRow(it, c) : shapeWidget(it, c);
   if (it.type === 'frame') return c.mode === 'tidy' ? frameRow(it, c) : frameWidget(it, c);
   return arrowWidget(it, c);
 }

@@ -4,6 +4,7 @@
 //   png: the real Space view, fitted around every card, at 2x
 
 import { stickerStill } from '../stickers.js';
+import { siteStill } from './site.js';
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
 import { itemText, mediaUrl, hostOf } from '../model.js';
@@ -228,6 +229,7 @@ function itemBlock(it) {
     case 'cards': return cardsPrint(it);
     case 'chart': return h('div', { class: 'xp-drawing' }, svgNode(chartSvg(it, { width: 660 })));
     case 'embed': return videoBlock({ kind: 'link', url: it.url, title: it.title });
+    case 'site': return h('div', { class: 'xp-drawing' }, siteStill(it));
     case 'divider': return h('hr', { class: 'xp-hr' });
     case 'code': return codeForPrint(it);
     case 'math': return mathForPrint(it);

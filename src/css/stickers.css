@@ -63,7 +63,9 @@
 .stm-pic.f-circle { border-radius: 50%; }
 .stm-side { flex: 0 0 290px; display: flex; flex-direction: column; gap: 14px; }
 .stm-field { display: flex; flex-direction: column; gap: 6px; }
-.stm-field .pop-input { flex: none; }
+.stm-side > * { flex-shrink: 0; }
+.stm-field .pop-input, .stm-field .ai-select { flex: none; }
+.stm-field .ai-select { height: 34px; }
 .stm-label { font-size: 12.5px; font-weight: 500; color: var(--text-2); }
 .stm-shapes { align-self: stretch; }
 .stm-shapes button { flex: 1; padding: 0 6px; }

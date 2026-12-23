@@ -26,7 +26,7 @@ DEFAULT_W.cards = 420;
 DEFAULT_W.code = 480;
 DEFAULT_W.sticker = 180;
 DEFAULT_W.math = 340;
-Object.assign(DEFAULT_W, { chart: 560, embed: 560 });
+Object.assign(DEFAULT_W, { chart: 560, embed: 560, site: 640 });
 
 export function newItem(type, props = {}) {
   const base = { id: uid(), type, x: 0, y: 0, w: DEFAULT_W[type] || 300, createdAt: Date.now() };
@@ -48,6 +48,7 @@ export function newItem(type, props = {}) {
     case 'soundpin': Object.assign(base, { file: '', duration: 0, label: '', play: 'zoom', color: 'blue' }); break;
     case 'chart': Object.assign(base, { table: null, kind: 'bar', labelCol: null, ys: [], group: null, agg: 'none', height: 320 }); break;
     case 'embed': Object.assign(base, { url: '', height: 420 }); break;
+    case 'site': Object.assign(base, { file: null, entry: 'index.html', title: '', text: '', height: 440 }); break;
     // kind: 'still' | 'anim' | 'video' (stickers.js). poster: { file }, a still of a video.
     case 'sticker': Object.assign(base, { file: '', kind: 'still', iw: 512, ih: 512, shape: 'original', name: '' }); break;
     default: break;
@@ -86,6 +87,7 @@ export function estimateH(it) {
     case 'shape': case 'frame': return it.height || 100;
     case 'chart': return it.height || 320;
     case 'embed': return it.height || 420;
+    case 'site': return it.height || 440;
     case 'table': return tableHeight(it);
     case 'cards': return cardsHeight(it);
     case 'code': {
@@ -184,6 +186,8 @@ export function itemText(it) {
       return String(it.tex || '');
     case 'chart':
       return String(it.title || 'Chart');
+    case 'site':
+      return [it.title || '', it.text || ''].filter(Boolean).join('\n');
     case 'embed':
       return [it.title || '', it.url || ''].filter(Boolean).join('\n');
     default:
@@ -194,7 +198,7 @@ export function itemText(it) {
 /** #tags in an item's text, lower-cased, without the '#'. */
 export function itemTags(it) {
   const out = new Set();
-  if (it && (it.type === 'code' || it.type === 'math')) return []; // #include and #fff aren't tags
+  if (it && (it.type === 'code' || it.type === 'math' || it.type === 'site')) return []; // #include and #fff aren't tags
   const re = /(^|[\s(])#([\p{L}\p{N}_-]{1,40})/gu;
   let m;
   const text = itemText(it);

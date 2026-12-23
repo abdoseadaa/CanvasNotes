@@ -12,6 +12,8 @@ const { createBoardStore } = require('./main/board-store');
 // ES modules, media seeking and a stable origin all work.
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
+  // Imported pages, each on an address of its own (main/features/site.js).
+  { scheme: 'site', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } },
 ]);
 
 if (process.env.CANVASNOTES_USERDATA) app.setPath('userData', process.env.CANVASNOTES_USERDATA);

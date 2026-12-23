@@ -330,11 +330,13 @@ function replaceContent({ title, items, extra }) {
 
 async function insertFiles(files, at) {
   const items = [];
+  // A page dropped with its styles and scripts brings those itself.
+  if (files.some((f) => /\.html?$/i.test(f.name))) files = files.filter((f) => !/\.(css|m?js|map|json)$/i.test(f.name));
   for (const f of files) {
     try {
       const it = await importFile(f);
       if (it) items.push(it);
-      else toast(`${f.name} isn't an image, audio, video or PDF file.`);
+      else if (it !== false) toast(`${f.name} isn't an image, audio, video, PDF or HTML file.`);
     } catch (err) {
       console.error(err);
       toast(`Couldn't add ${f.name}.`);

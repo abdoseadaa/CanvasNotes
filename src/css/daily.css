@@ -1,6 +1,6 @@
 /* Daily notes: the bar on top of the page and the month calendar. */
 
-.daily-nav { max-width: 780px; margin: 0 auto; padding: 20px 66px 0; }
+.daily-nav { max-width: calc(var(--page-w, 636px) + 144px); margin: 0 auto; padding: 20px 66px 0; }
 .daily-nav:empty { display: none; }
 .daily-nav + .tidy { padding-top: 16px; }
 .daily-nav.floating {

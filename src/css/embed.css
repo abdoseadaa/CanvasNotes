@@ -24,7 +24,7 @@
 
 /* A frame takes every pointer event over it, so it steps aside while something
    is dragged, and in Space until its card is selected (so you can pan and zoom past it). */
-body.grabbing .em-stage iframe, body.h-gripping .em-stage iframe, .space.panning .em-stage iframe,
+body.drag-over .em-stage iframe, body.grabbing .em-stage iframe, body.h-gripping .em-stage iframe, .space.panning .em-stage iframe,
 .space .sitem:not(.selected) .em-stage iframe { pointer-events: none; }
 
 /* In exported images */

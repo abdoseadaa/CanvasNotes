@@ -1,6 +1,6 @@
 /* "Linked from" under a page, and its popover in Space. */
 
-.backlinks { max-width: 780px; margin: 0 auto; padding: 0 72px 72px; }
+.backlinks { max-width: calc(var(--page-w, 636px) + 144px); margin: 0 auto; padding: 0 72px 72px; }
 .backlinks[hidden] { display: none; }
 /* The empty space under a page is shorter when something follows it. */
 .tidy:has(~ .backlinks:not([hidden])) .tidy-tail { min-height: 140px; }

@@ -34,6 +34,27 @@ export function embedFrame(src, title) {
   return h('iframe', { sandbox: SANDBOX, allow: 'fullscreen', referrerpolicy: 'no-referrer', title, src });
 }
 
+/** Edits a card's name in place of its title. save(name) runs when it changed. */
+export function nameField(title, value, placeholder, save) {
+  const input = h('input', { class: 'em-rename', value: value || '', placeholder, maxlength: '160', 'aria-label': 'Card name' });
+  let ended = false; // taking the field away also blurs it
+  const end = (keep) => {
+    if (ended) return;
+    ended = true;
+    const v = input.value.trim();
+    input.replaceWith(title);
+    if (keep && v !== (value || '')) save(v);
+  };
+  input.addEventListener('blur', () => end(true));
+  input.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') end(true);
+    if (e.key === 'Escape') end(false);
+  });
+  title.replaceWith(input);
+  input.focus();
+}
+
 export function embedWidget(it, c) {
   const addr = embedAddress(it.url);
   const host = hostOf(it.url) || String(it.url || '');
@@ -63,25 +84,7 @@ export function embedWidget(it, c) {
     if (it.autoload && !stage.querySelector('iframe')) load();
   }
 
-  function rename() {
-    const input = h('input', { class: 'em-rename', value: it.title || '', placeholder: name(), maxlength: '160', 'aria-label': 'Card name' });
-    let ended = false; // taking the field away also blurs it
-    const end = (keep) => {
-      if (ended) return;
-      ended = true;
-      const v = input.value.trim();
-      input.replaceWith(title);
-      if (keep && v !== (it.title || '')) { if (v) it.title = v; else delete it.title; title.textContent = name(); c.change(); }
-    };
-    input.addEventListener('blur', () => end(true));
-    input.addEventListener('keydown', (e) => {
-      e.stopPropagation();
-      if (e.key === 'Enter') end(true);
-      if (e.key === 'Escape') end(false);
-    });
-    title.replaceWith(input);
-    input.focus();
-  }
+  const rename = () => nameField(title, it.title, name(), (v) => { if (v) it.title = v; else delete it.title; title.textContent = name(); c.change(); });
 
   function toLink() {
     if (!api.board() || !api.board().items.includes(it)) return;
@@ -184,7 +187,18 @@ function popup(url) {
   toast(`Open ${hostOf(url)} in your browser?`, 7000, { label: 'Open', onClick: () => window.cn.openExternal(url) });
 }
 
+/** Frames would swallow what is dropped on them, so they step aside while anything is dragged. */
+function letDropsThrough() {
+  let timer = 0;
+  const end = () => { clearTimeout(timer); document.body.classList.remove('drag-over'); };
+  const on = () => { document.body.classList.add('drag-over'); clearTimeout(timer); timer = setTimeout(end, 700); }; // dragover repeats while it lasts
+  document.addEventListener('dragenter', on, true);
+  document.addEventListener('dragover', on, true);
+  for (const t of ['drop', 'dragend']) document.addEventListener(t, end, true);
+}
+
 export function setup() {
+  letDropsThrough();
   window.cn.on('x:embed:popup', popup);
   window.cn.on('x:embed:blocked', ({ url, error }) => {
     for (const el of document.querySelectorAll('.embed')) if (el.cnBlocked) el.cnBlocked(url, error);

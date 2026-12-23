@@ -38,6 +38,8 @@ const features = [
   import('./themes.js'),
   import('./backgrounds.js'),
   import('./stickers.js'),
+  import('./page-width.js'),
+  import('./site.js'),
   import('./settings.js'),
 ];
 

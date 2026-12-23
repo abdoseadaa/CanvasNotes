@@ -40,7 +40,7 @@ export function stickerWidget(it, c) {
       const x0 = e.clientX;
       const w0 = box.offsetWidth;
       const rtl = getComputedStyle(box).direction === 'rtl' ? -1 : 1;
-      const move = (ev) => { it.w = Math.round(Math.max(40, Math.min(box.parentElement.clientWidth || 700, w0 + (ev.clientX - x0) * rtl))); box.style.width = `${it.w}px`; };
+      const move = (ev) => { it.w = Math.round(Math.max(40, Math.min((box.closest('.tidy') || box).clientWidth, w0 + (ev.clientX - x0) * rtl))); box.style.width = `${it.w}px`; };
       const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); c.change(); };
       window.addEventListener('pointermove', move);
       window.addEventListener('pointerup', up);

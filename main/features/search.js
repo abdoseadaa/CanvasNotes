@@ -53,6 +53,8 @@ function fallbackItemText(it) {
       return [it.title || '', it.desc || '', it.url || ''].filter(Boolean).join('\n');
     case 'pdf':
       return plain(it.name || 'PDF');
+    case 'site':
+      return [it.title || '', it.text || ''].filter(Boolean).join('\n');
     case 'table':
       return (Array.isArray(it.rows) ? it.rows : []).map((r) => Object.values((r && r.cells) || {})
         .map((v) => (v === true ? '✓' : typeof v === 'string' ? v : '')).join('\t')).join('\n');

@@ -118,6 +118,11 @@ export function boardToMarkdown(board) {
         push(`![${escLabel(buildModel(it).title)}](${link})`);
         break;
       }
+      case 'site': {
+        if (it.poster && it.poster.file) push(`![${escLabel(it.title || 'Page')}](${asset('page', 'jpg', { media: it.poster.file })})`);
+        if (it.file) push(`[${escLabel(it.title || 'Page')} (zip)](${asset('page', 'zip', { media: it.file })})`);
+        break;
+      }
       case 'embed':
         if (it.url) push(`[${escLabel(it.title || it.url)}](${escUrl(it.url)})`);
         break;

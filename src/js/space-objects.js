@@ -25,7 +25,7 @@ export const OBJECT_TOOLS = [
 const MINE = new Set(OBJECT_TOOLS.map((t) => t.tool));
 
 // Smallest size of the types with a two-way resize (they keep their height in `height`).
-const MIN = { shape: [40, 30], frame: [120, 80], chart: [240, 180], embed: [240, 160] };
+const MIN = { shape: [40, 30], frame: [120, 80], chart: [240, 180], embed: [240, 160], site: [240, 160] };
 const DEFAULT_SIZE = { shape: [160, 100], frame: [480, 320] };
 const GAP = 6; // space between an arrow tip and the card it points at
 const PAD = 24; // room around an arrow's path inside its box

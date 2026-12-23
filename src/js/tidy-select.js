@@ -14,7 +14,7 @@ import { codeFence, mathFence, codeHtml, mathHtml } from './code-text.js';
 import { openMenu, toast } from './ui.js';
 
 const MIME = 'application/x-canvasnotes-blocks+json';
-const NO_DRAG = 'button, input, select, textarea, video, audio, iframe, canvas, a[href], .gutter, .b-table, .b-drawing, .tbl';
+const NO_DRAG = 'button, input, select, textarea, video, audio, iframe, canvas, a[href], .gutter, .b-table, .b-drawing, .tbl, .free-drag > .blk-body, .stk-size';
 
 /**
  * opts: { board, ctx, scroller, col, rows (Map id -> row), removeBlock(it, save), insertItems(items) }
