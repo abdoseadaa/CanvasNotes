@@ -8,6 +8,13 @@ A Windows desktop app for notes that don't fit in a list. Every board has four v
 
 ![Switching a board from Tidy to Space, drawing on it and searching across boards](docs/demo.gif)
 
+## Watch it
+
+| | | |
+|---|---|---|
+| [![Tutorial video: picking a theme](docs/video-tutorial.jpg)](https://github.com/abdoseadaa/CanvasNotes/releases/download/v2.6.2/CanvasNotes-tutorial.mp4) | [![Databases and charts video: the chart builder](docs/video-databases-charts.jpg)](https://github.com/abdoseadaa/CanvasNotes/releases/download/v2.6.2/CanvasNotes-databases-charts.mp4) | [![AI video: a sticker of a happy coffee cup](docs/video-ai.jpg)](https://github.com/abdoseadaa/CanvasNotes/releases/download/v2.6.2/CanvasNotes-ai.mp4) |
+| **[Learn it in one minute](https://github.com/abdoseadaa/CanvasNotes/releases/download/v2.6.2/CanvasNotes-tutorial.mp4)**<br>0:58, no sound | **[Databases, charts and web pages](https://github.com/abdoseadaa/CanvasNotes/releases/download/v2.6.2/CanvasNotes-databases-charts.mp4)**<br>1:24, with music | **[AI in your notes](https://github.com/abdoseadaa/CanvasNotes/releases/download/v2.6.2/CanvasNotes-ai.mp4)**<br>1:12, with music |
+
 ## Download
 
 Get the latest installer from [Releases](https://github.com/abdoseadaa/CanvasNotes/releases/latest). Windows may show a SmartScreen warning because the app isn't code-signed: choose **More info**, then **Run anyway**.
