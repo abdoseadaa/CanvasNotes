@@ -1,3 +1,5 @@
+<img src="build/icon.png" width="88" alt="CanvasNotes icon">
+
 # CanvasNotes
 
 A Windows desktop app for notes that don't fit in a list. Every board has four views of the same content: **Tidy** keeps everything in rows like a page, **Space** puts it on a free canvas where anything can go anywhere, and **Kanban** and **Calendar** show its to-dos in columns and by date.

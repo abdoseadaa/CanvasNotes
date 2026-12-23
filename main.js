@@ -296,7 +296,7 @@ function createWindow() {
     minWidth: 820,
     minHeight: 560,
     title: 'CanvasNotes',
-    icon: path.join(__dirname, 'src', 'icon.png'),
+    icon: path.join(__dirname, 'src', 'icon.ico'),
     backgroundColor: featureCtx.themeColor('--bg'),
     autoHideMenuBar: true,
     show: false,

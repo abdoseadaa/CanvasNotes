@@ -9,7 +9,7 @@
 
 const path = require('path');
 const crypto = require('crypto');
-const { app, BrowserWindow, Tray, Menu, nativeImage, globalShortcut, ipcMain, screen } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, ipcMain, screen } = require('electron');
 
 const HOTKEY = 'Control+Alt+N';
 
@@ -71,9 +71,8 @@ function register(ctx) {
   }
 
   function createTray() {
-    let img = nativeImage.createFromPath(path.join(SRC, 'icon.png'));
-    if (!img.isEmpty()) img = img.resize({ width: 32, height: 32, quality: 'best' });
-    tray = new Tray(img);
+    // The .ico has a drawing for each size, so Windows picks the one that fits.
+    tray = new Tray(path.join(SRC, 'icon.ico'));
     tray.setToolTip('CanvasNotes');
     tray.setContextMenu(Menu.buildFromTemplate(menuTemplate()));
     tray.on('click', () => ctx.showWindow());
@@ -102,7 +101,7 @@ function register(ctx) {
         skipTaskbar: true,
         alwaysOnTop: true,
         title: 'Quick note',
-        icon: path.join(SRC, 'icon.png'),
+        icon: path.join(SRC, 'icon.ico'),
         backgroundColor: ctx.themeColor('--card'),
         webPreferences: {
           preload: path.join(ROOT, 'preload.js'),

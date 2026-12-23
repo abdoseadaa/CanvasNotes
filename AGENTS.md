@@ -101,6 +101,10 @@ Everything here follows the rules above. The main parts, and what to watch for:
 - On import the page opens once out of sight, in a separate session, for its title, text and picture (`look()`). `siteStill(it)` shows that picture wherever nothing may run: exports and versions.
 - `body.drag-over` makes frames ignore the pointer during a drag, so files can be dropped on top of them.
 
+## App icon
+
+- Every icon file (`build/icon.*`, `src/icon.*`, `src/icon-small.svg`) is generated: edit `tools/make-icon.cjs` and run `npx electron tools/make-icon.cjs`. Use `src/icon.ico` for windows and the tray, because it has its own drawing for each size.
+
 ## Style rules
 
 - Plain ES modules with no build step and no frameworks. Use the `h()` builder and keep the existing code style.

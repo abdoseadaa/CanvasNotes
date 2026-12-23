@@ -132,8 +132,7 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; user-select: none;
 }
 .side-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 10px 6px 16px; }
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 14px; white-space: nowrap; }
-.brand-mark { width: 18px; height: 18px; border-radius: 5px; background: var(--text); position: relative; }
-.brand-mark::after { content: ''; position: absolute; left: 4px; top: 4px; width: 6px; height: 6px; border-radius: 2px; background: var(--bg-side); }
+.brand-mark { width: 20px; height: 20px; flex: none; background: url(icon-small.svg) center / contain no-repeat; }
 .side-new {
   margin: 6px 8px 12px; display: flex; align-items: center; gap: 8px; padding: 7px 10px;
   border-radius: 8px; color: var(--text-2); white-space: nowrap;
