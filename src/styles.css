@@ -332,6 +332,8 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; user-select: none;
 .sitem.selected::before { border-color: var(--accent); }
 .sitem.dragging { opacity: 0.88; }
 .space.tool-draw .sitem { pointer-events: none; }
+/* Handles inside cards (a table's column borders, a frame's name) turn clicks back on: not while drawing. */
+.space.tool-draw .sitem * { pointer-events: none !important; }
 .space .tx:not(:focus)::placeholder { color: transparent; }
 .sitem.t-text { cursor: text; }
 .sitem.t-image, .sitem.t-drawing, .sitem.t-divider { cursor: grab; }

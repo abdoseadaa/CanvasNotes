@@ -97,7 +97,7 @@ function selectionMenu(ed, btn) {
   const board = api.board();
   const mode = ed.root.closest('.sitem') ? 'space' : 'tidy';
   const rect = btn.getBoundingClientRect();
-  const at = { x: rect.left, y: rect.bottom + 4 };
+  const at = { x: rect.left, y: rect.bottom + 4, flipY: rect.top, fit: true };
   // The whole block selected: same as the block's own menu.
   if (!part.before.text.trim() && !part.after.text.trim()) {
     const entries = actionsFor([it], { mode, board });

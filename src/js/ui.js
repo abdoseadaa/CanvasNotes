@@ -23,7 +23,18 @@ export function toast(msg, ms = 4200, action = null) {
 
 let openM = null;
 
+/**
+ * at: { x, y, flipY, fit }. Opens below y, or above flipY when there's no room.
+ * fit is for menus that open from a floating bar: they get shorter and scroll
+ * when neither side has room, so they never end up behind the bar.
+ */
 export function placeFloating(el, at) {
+  if (at.fit) {
+    const below = innerHeight - 8 - at.y;
+    const above = at.flipY - 4 - 8;
+    const need = el.getBoundingClientRect().height;
+    if (need > below && need > above) el.style.maxHeight = `${Math.max(120, Math.floor(Math.max(below, above)))}px`;
+  }
   const r = el.getBoundingClientRect();
   let x = at.x;
   let y = at.y;

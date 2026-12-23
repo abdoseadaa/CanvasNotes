@@ -244,7 +244,7 @@ export function setupBlockSelect(opts) {
     const acts = getItemActions(selected(), { mode: 'tidy', board });
     if (!acts.length) return;
     const r = aiBtn.getBoundingClientRect();
-    openMenu({ x: r.left, y: r.bottom + 4, flipY: r.top }, acts);
+    openMenu({ x: r.left, y: r.bottom + 4, flipY: r.top, fit: true }, acts);
   }
 
   function copy(cut) {
