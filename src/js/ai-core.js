@@ -29,7 +29,7 @@ export const hasVerbatim = (items) => items.some((it) => it.type === 'code' || i
 
 // ---------- state ----------
 
-let state = null; // { config, keys, usage, features, encryption, perMinute, dev }
+let state = null; // { config, keys, usage, features, encryption, perMinute, pictures, dev }
 let running = 0;
 let settingsPage = () => {};
 
@@ -240,14 +240,15 @@ export async function ensureAi() {
 /**
  * Calls one x:ai channel with the busy pill and error toasts.
  * Resolves with the response, or null when it failed (already shown).
+ * onError(response) takes the place of the toast.
  */
-export async function aiCall(channel, req, { label = 'Working', quiet = false } = {}) {
+export async function aiCall(channel, req, { label = 'Working', quiet = false, onError = aiFail } = {}) {
   running++;
   const done = quiet ? () => {} : busyPill(label);
   let r;
   try { r = await window.cn.invoke(channel, req); } catch (err) { r = { ok: false, error: String(err && err.message || err) }; } finally { running--; done(); }
   refreshAi().catch(() => {});
-  if (!r || !r.ok) { aiFail(r); return null; }
+  if (!r || !r.ok) { onError(r); return null; }
   return r;
 }
 
@@ -255,9 +256,9 @@ export async function aiCall(channel, req, { label = 'Working', quiet = false } 
  * Runs a task. Resolves with its result, or null when it failed or AI isn't
  * set up (both already shown). `options` go to the task's system(options).
  */
-export async function runAi(task, { text = '', options = {}, image = null, label, quiet } = {}) {
+export async function runAi(task, { text = '', options = {}, image = null, label, quiet, onError } = {}) {
   if (!(await ensureAi())) return null;
-  const r = await aiCall('x:ai:run', { task, text, options, image }, { label, quiet });
+  const r = await aiCall('x:ai:run', { task, text, options, image }, { label, quiet, onError });
   return r && r.result;
 }
 

@@ -16,8 +16,8 @@ export const ACCEPT = 'image/*,video/*,.webp,.gif,.mp4,.webm';
 const EXT = { 'image/jpeg': 'jpg', 'image/svg+xml': 'svg', 'image/apng': 'png', 'video/quicktime': 'mov', 'video/x-m4v': 'mp4', 'video/ogg': 'ogv' };
 const extOf = (type) => EXT[type] || type.split('/')[1];
 
-const save = async (blob, ext) => window.cn.saveMedia(new Uint8Array(await blob.arrayBuffer()), ext);
-const toBlob = (cv, q = 0.92) => new Promise((ok, no) => { cv.toBlob((b) => (b ? ok(b) : no(new Error('No picture'))), 'image/webp', q); });
+export const save = async (blob, ext) => window.cn.saveMedia(new Uint8Array(await blob.arrayBuffer()), ext);
+export const toBlob = (cv, q = 0.92) => new Promise((ok, no) => { cv.toBlob((b) => (b ? ok(b) : no(new Error('No picture'))), 'image/webp', q); });
 
 async function hashOf(bytes) {
   const d = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
@@ -131,7 +131,7 @@ export async function importStickers(files, group = null) {
 // ---------- drawing a still one ----------
 
 /** The picture with its cut, outline and text, as a canvas. o: { shape, cut, outline, text } */
-function drawStill(img, o) {
+export function drawStill(img, o) {
   const k = Math.min(1, SIDE / Math.max(img.width, img.height));
   let w = Math.max(1, Math.round(img.width * k));
   let hh = Math.max(1, Math.round(img.height * k));

@@ -16,7 +16,8 @@
 //
 // Channels: x:ai:get, x:ai:setConfig, x:ai:setKey, x:ai:models, x:ai:run,
 // x:ai:transcribe ({ file } in the media folder, or { bytes, ext } from memory,
-// which is never written to disk), x:ai:resetUsage.
+// which is never written to disk), x:ai:picture (images and stickers from
+// OpenAI, see ../ai-pictures.js; drawings are the 'draw' task), x:ai:resetUsage.
 //
 // Other main-process features can use ctx.ai.run(task, { text, options, image }),
 // ctx.ai.transcribe({ file, duration }) and ctx.ai.featureOn(key). They throw an
@@ -29,11 +30,13 @@ const fsp = fs.promises;
 
 const PROVIDERS = ['anthropic', 'openai'];
 const { AiError } = require('../ai-tasks/_shared');
+const pictures = require('../ai-pictures');
 const EFFORTS = { anthropic: ['low', 'medium', 'high', 'xhigh', 'max'], openai: ['minimal', 'low', 'medium', 'high'] };
 const MAX_TEXT = 60000;
 const MAX_IMAGE_B64 = 5 * 1024 * 1024;
 const MAX_AUDIO = 25 * 1024 * 1024;
 const KEEP_RECORDS = 300;
+const DRAWING_TOKENS = 5000; // what a drawing usually takes, for the estimate
 
 // Estimated prices in USD per 1M tokens (input, output). Users can override
 // any of them in AI settings; models not listed have no estimate until they do.
@@ -59,6 +62,7 @@ const DEFAULTS = {
   features: {}, // { key: false } for switched-off actions; the rest are on
   limit: 5, // USD per calendar month
   transcribeModel: 'gpt-4o-mini-transcribe',
+  pictureModel: pictures.DEFAULT_MODEL,
   prices: {}, // { modelId: [in, out] } overrides
 };
 
@@ -201,11 +205,15 @@ exports.register = (ctx) => {
     };
   }
 
-  function checkLimit() {
+  /** next: what the request is expected to cost, for the ones that cost cents and not fractions of one. */
+  function checkLimit(next = 0) {
     const m = usage.months[monthKey()];
     const spent = m ? m.cost : 0;
     if (!(config.limit > 0) || spent >= config.limit) {
       throw new AiError(`This month's AI limit ($${Number(config.limit).toFixed(2)}) has been reached. Raise it in AI settings to keep going.`, 'limit');
+    }
+    if (spent + next > config.limit) {
+      throw new AiError(`This would cost about $${next.toFixed(2)} and go over this month's AI limit ($${Number(config.limit).toFixed(2)}). Raise the limit in AI settings, or choose fewer or a lower quality.`, 'limit');
     }
   }
 
@@ -354,15 +362,16 @@ exports.register = (ctx) => {
 
   const REASONING = /^(o\d|gpt-5)/;
 
-  async function openai(key, pathName, init = {}) {
+  async function openai(key, pathName, init = {}, ms = 180000) {
     let res;
     try {
       res = await fetch(`https://api.openai.com/v1/${pathName}`, {
         ...init,
         headers: { Authorization: `Bearer ${key}`, ...(init.headers || {}) },
-        signal: AbortSignal.timeout(180000),
+        signal: AbortSignal.timeout(ms),
       });
-    } catch {
+    } catch (err) {
+      if (err && err.name === 'TimeoutError') throw new AiError('OpenAI took too long to answer. Try again, or choose a lower quality.');
       throw new AiError('Can\'t reach OpenAI. Check your connection.');
     }
     const body = await res.json().catch(() => ({}));
@@ -372,6 +381,7 @@ exports.register = (ctx) => {
       if (res.status === 429) throw new AiError(`OpenAI: ${String(msg).slice(0, 300)}`);
       const e = new AiError(`OpenAI: ${String(msg).slice(0, 300)}`);
       e.status = res.status;
+      e.reason = body.error && body.error.code;
       e.raw = msg;
       throw e;
     }
@@ -392,7 +402,7 @@ exports.register = (ctx) => {
       price: price(id),
     }));
     const transcribe = ids.filter((id) => /transcribe|whisper/.test(id) && !/diarize/.test(id)).sort();
-    return { list, transcribe };
+    return { list, transcribe, pictures: pictures.pictureModels(ids) };
   }
 
   async function runOpenAI(key, task, req) {
@@ -461,7 +471,20 @@ exports.register = (ctx) => {
       encryption: await safeStorage.isAsyncEncryptionAvailable(),
       features: Object.values(FEATURES).sort((a, b) => a.order - b.order),
       perMinute: PER_MINUTE,
+      pictures: pictureCosts(),
       dev: !app.isPackaged,
+    };
+  }
+
+  /** Estimated cost of one picture, { quality: { square, wide, tall } }, and of one drawing by the chosen model. */
+  function pictureCosts() {
+    const model = config.pictureModel || pictures.DEFAULT_MODEL;
+    const p = price(config.model[config.provider] || '');
+    return {
+      model,
+      costs: Object.fromEntries(pictures.QUALITIES.map((quality) => [quality,
+        Object.fromEntries(Object.keys(pictures.SHAPES).map((shape) => [shape, pictures.estimate(model, { quality, shape })]))])),
+      drawing: p ? (DRAWING_TOKENS * p.out + 900 * p.in) / 1e6 : null,
     };
   }
 
@@ -484,6 +507,7 @@ exports.register = (ctx) => {
       config.limit = Math.round(v * 100) / 100;
     }
     if (typeof patch.transcribeModel === 'string' && patch.transcribeModel.length < 80) config.transcribeModel = patch.transcribeModel;
+    if (typeof patch.pictureModel === 'string' && /^gpt-image-[\w.-]{1,60}$/.test(patch.pictureModel)) config.pictureModel = patch.pictureModel;
     if (patch.price && typeof patch.price.model === 'string') {
       const { model, value } = patch.price;
       if (value === null) delete config.prices[model];
@@ -518,14 +542,14 @@ exports.register = (ctx) => {
   ipcMain.handle('x:ai:models', guard(async (_e, provider, refresh) => {
     if (!PROVIDERS.includes(provider)) throw new AiError('Unknown provider.');
     const key = await getKey(provider);
-    if (!key) return { list: [], transcribe: [] };
+    if (!key) return { list: [], transcribe: [], pictures: [] };
     const c = modelCache.get(provider);
-    if (c && !refresh && Date.now() - c.at < 30 * 60 * 1000) return { list: c.list, transcribe: c.transcribe || [] };
+    if (c && !refresh && Date.now() - c.at < 30 * 60 * 1000) return { list: c.list, transcribe: c.transcribe || [], pictures: c.pictures || [] };
     const listed = provider === 'anthropic'
       ? { list: await anthropicModels(key).catch((err) => { throw anthropicError(err, (SDK.default || SDK)); }) }
       : await openaiModels(key);
     modelCache.set(provider, { at: Date.now(), ...listed });
-    return { list: listed.list, transcribe: listed.transcribe || [] };
+    return { list: listed.list, transcribe: listed.transcribe || [], pictures: listed.pictures || [] };
   }));
 
   /** Runs one task and returns its cleaned result. Throws AiError. */
@@ -603,6 +627,34 @@ exports.register = (ctx) => {
   }
 
   ipcMain.handle('x:ai:transcribe', guard(async (_e, req) => transcribe(req)));
+
+  /** Makes or changes pictures with OpenAI. Resolves with { images: [base64 WebP] }. */
+  async function picture(req) {
+    await ensure();
+    if (config.features.draw === false) throw new AiError('Generating images is turned off in AI settings.', 'setup');
+    const key = await getKey('openai');
+    if (!key) throw new AiError('Real pictures use OpenAI. Add an OpenAI API key in AI settings.', 'setup');
+    const model = config.pictureModel || pictures.DEFAULT_MODEL;
+    let r;
+    try { r = pictures.pictureRequest(req, model); } catch (err) { throw new AiError(err.message); }
+    checkLimit(pictures.estimate(model, r.o) * r.o.count);
+    let body;
+    try {
+      body = await openai(key, r.path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(r.body) }, 300000);
+    } catch (err) {
+      if (err.reason === 'moderation_blocked') throw new AiError('OpenAI declined this request. Try describing it differently.');
+      if (/verif/i.test(err.raw || '')) throw new AiError('OpenAI needs your organization to be verified before it makes pictures. You can do that at platform.openai.com, under Settings.');
+      if (err.status === 404 || err.reason === 'model_not_found') throw new AiError('That picture model isn\'t available. Choose another in AI settings.', 'setup');
+      throw err;
+    }
+    const u = body.usage || {};
+    record({ provider: 'openai', model, task: 'picture', in: u.input_tokens || 0, out: u.output_tokens || 0, cost: body.usage ? pictures.costOf(u) : pictures.estimate(model, r.o) * r.o.count, priced: true });
+    const images = pictures.picturesIn(body);
+    if (!images.length) throw new AiError('OpenAI returned no picture. Try again.');
+    return { images };
+  }
+
+  ipcMain.handle('x:ai:picture', guard(async (_e, req) => picture(req)));
 
   ctx.ai = {
     run: runTask,

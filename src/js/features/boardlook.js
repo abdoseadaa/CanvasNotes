@@ -14,6 +14,7 @@ import { tidyTopHooks } from '../tidy.js';
 import { mediaUrl } from '../model.js';
 import { pickFiles, toast, closeMenu } from '../ui.js';
 import { EMOJI } from './emoji.js';
+import { imageForCover, picturesOn } from './ai-pictures.js';
 
 // ---------- icons ----------
 
@@ -183,8 +184,15 @@ function openCoverPicker(rect, current) {
     h('div', { class: 'ip-head' }, h('span', { class: 'pop-title cv-title' }, 'Cover'), h('span', { class: 'ip-gap' }),
       current ? h('button', { class: 'ip-remove', onclick: () => { closePanel(); setCover(null); } }, 'Remove') : null),
     h('div', { class: 'cv-grid' }, sw),
-    h('button', { class: 'btn cv-upload', onclick: () => { closePanel(); uploadCover(); } }, icon('upload', 15), h('span', {}, 'Upload an image')));
+    h('button', { class: 'btn cv-upload', onclick: () => { closePanel(); uploadCover(); } }, icon('upload', 15), h('span', {}, 'Upload an image')),
+    picturesOn() ? h('button', { class: 'btn cv-upload', onclick: () => { closePanel(); generateCover(); } }, icon('sparkles', 15), h('span', {}, 'Generate with AI')) : null);
   showPanel(panel, rect);
+}
+
+async function generateCover() {
+  const board = api.board();
+  const file = await imageForCover();
+  if (file && api.board() === board) setCover({ kind: 'image', file, pos: 50 });
 }
 
 async function uploadCover() {

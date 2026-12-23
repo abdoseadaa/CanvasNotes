@@ -93,6 +93,7 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Transcribe voice notes into text.
 - Summarize a note or a whole board, continue writing, extract tasks with their dates, or describe what you want with **Ask AI** and check the answer before it touches the board.
 - Rewrite (grammar, length, tone) and translate. Checklists, tables and cards keep their structure, and code, equations and formulas are left alone.
+- Type `/image` or `/sticker` to generate one from a description, or turn a note into an illustration or a board cover. Claude draws it as shapes that stay sharp at any size; with an OpenAI key you can also make real pictures. Pick a style, a shape and how many to choose from, then ask for changes such as "make it blue". The estimated cost shows before you start.
 - Type `/ai` to generate a table, a list or a few paragraphs, and let AI fill a table column from the rest of each row.
 - **Ask my notes** answers a question from all your boards, with numbered links to the notes it used. **Ask past you** answers in your own voice, using only what you wrote before a date you choose.
 - **Explain this** and **Argue with me** open beside your note: one makes it simpler, the other challenges it.

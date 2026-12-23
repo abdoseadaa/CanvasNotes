@@ -16,7 +16,9 @@ import {
 } from '../ai-core.js';
 
 /** Name of a task in the usage list: its feature's label, or the task's own name. */
+const TASK_NAME = { draw: 'Drawings', picture: 'Pictures by OpenAI' };
 const labelOf = (task) => {
+  if (Object.hasOwn(TASK_NAME, task)) return TASK_NAME[task];
   const f = aiState().features.find((x) => x.key === task);
   return f ? f.label : task.replace(/[-_]/g, ' ').replace(/^./, (c) => c.toUpperCase());
 };
@@ -192,6 +194,7 @@ function fillSettings(body) {
   const unsub = window.cn.on('x:ai:usage', (u) => { if (aiState()) aiState().usage = u; renderUsage(); });
   let models = { anthropic: null, openai: null };
   let transcribeModels = [];
+  let pictureModels = [];
   const usageBox = h('div', { class: 'ai-usage' });
 
   async function loadModels(provider, refreshList = false) {
@@ -199,7 +202,7 @@ function fillSettings(body) {
     const r = await window.cn.invoke('x:ai:models', provider, refreshList);
     if (r && r.ok) {
       models[provider] = r.list;
-      if (provider === 'openai') transcribeModels = r.transcribe || [];
+      if (provider === 'openai') { transcribeModels = r.transcribe || []; pictureModels = r.pictures || []; }
     } else {
       models[provider] = [];
       toast(r && r.error || 'Couldn\'t load the models.');
@@ -339,7 +342,13 @@ function fillSettings(body) {
         ? toggle(x.label, hasOpenAI ? 'Uses OpenAI, whichever provider is chosen above.' : 'Needs an OpenAI key, since Claude\'s API doesn\'t take audio.',
           aiFeatureOn('transcribe'), async (v) => { if (await save({ features: { transcribe: v } })) render(); })
         : toggle(x.label, x.hint || null, aiFeatureOn(x.key), (v) => save({ features: { [x.key]: v } })))));
-    if (!hasOpenAI && f.transcribe && p !== 'openai') kids.push(keyBlock('openai'));
+    if (!hasOpenAI && (f.transcribe || f.draw) && p !== 'openai') kids.push(keyBlock('openai'));
+    if (hasOpenAI && f.draw) {
+      const { model } = aiState().pictures;
+      const costs = aiState().pictures.costs.medium;
+      kids.push(field('Picture model', select([...new Set([model, ...pictureModels])].map((m) => [m, m]), model, async (v) => { if (await save({ pictureModel: v })) render(); }),
+        `Makes real pictures. About $${costs.square.toFixed(2)} for a square one at standard quality.`));
+    }
     if (hasOpenAI && f.transcribe) {
       const tm = transcribeModels.length ? transcribeModels : ['gpt-4o-mini-transcribe', 'gpt-4o-transcribe', 'whisper-1'];
       const rate = (m) => (aiState().perMinute[m] ? ` · $${aiState().perMinute[m]}/min` : '');

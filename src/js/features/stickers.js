@@ -9,6 +9,7 @@ import { closeMenu, openMenu, pickFiles, toast } from '../ui.js';
 import { mediaUrl, uid } from '../model.js';
 import { flush } from '../store.js';
 import { stopAll } from './sound-pins.js';
+import { stickerForVault, picturesOn } from './ai-pictures.js';
 import { vault, stickerView, stickerStill, stickerFields, itemFrom, addToVault, markUsed, inVault, hushStickers, beforeSound, loops, ratioOf } from '../stickers.js';
 
 const DRAG = 'application/x-canvasnotes-sticker';
@@ -128,13 +129,15 @@ export function openStickers(at = null) {
     const add = iconBtn('plus', 'Add stickers', () => {
       const r = add.getBoundingClientRect();
       openMenu({ x: r.left, y: r.bottom + 4, flipY: r.top }, [
+        ...(picturesOn() ? [{ label: 'Generate with AI', icon: 'sparkles', onClick: generate }] : []),
         { label: 'Import stickers', icon: 'upload', onClick: importFiles },
         { label: 'Make one from a picture or video', icon: 'wand-sparkles', onClick: create },
         { label: 'New group', icon: 'folder-plus', onClick: async () => { const g = await newGroup({ x: r.left - 120, y: r.bottom + 4 }); if (g) { tab = g.id; draw(); } } },
       ]);
     });
+    const gen = picturesOn() ? iconBtn('sparkles', 'Generate a sticker with AI', () => generate()) : null;
     const el = h('div', { class: 'popover stkp', role: 'dialog', 'aria-label': 'Stickers' },
-      h('div', { class: 'stkp-head' }, find, add), chips, grid);
+      h('div', { class: 'stkp-head' }, find, gen, add), chips, grid);
 
     const groupId = () => (vault().groups.some((g) => g.id === tab) ? tab : null);
     async function bring(files) {
@@ -149,6 +152,16 @@ export function openStickers(at = null) {
       if (!f) return;
       const s = await (await maker()).makeSticker(f, { group: groupId() });
       if (s) { if (!groupId()) tab = 'all'; find.value = ''; draw(); }
+    }
+
+    async function generate() {
+      const made = await stickerForVault(groupId());
+      if (!made) { if (document.querySelector('#app.in-settings')) finish(null); return; } // went to add a key
+      if (made.add && el.isConnected) { finish(made.sticker); return; }
+      if (!groupId()) tab = 'all';
+      find.value = '';
+      if (el.isConnected) draw();
+      toast('Sticker saved');
     }
 
     function shown() {
@@ -245,7 +258,8 @@ export function openStickers(at = null) {
         grid.replaceChildren(h('div', { class: 'stkp-empty' },
           icon('sticker', 26), h('div', { class: 'stkp-empty-t' }, 'No stickers yet'),
           h('div', {}, 'In WhatsApp, right-click a sticker and save it to your PC, then import it here. Pictures, GIFs and short videos work too.'),
-          h('div', { class: 'stkp-empty-b' }, h('button', { class: 'btn primary', onclick: importFiles }, 'Import stickers'), h('button', { class: 'btn', onclick: create }, 'Make one'))));
+          h('div', { class: 'stkp-empty-b' }, h('button', { class: 'btn primary', onclick: importFiles }, 'Import stickers'), h('button', { class: 'btn', onclick: create }, 'Make one'),
+            picturesOn() ? h('button', { class: 'btn', onclick: generate }, 'Generate') : null)));
       }
       grid.scrollTop = top;
     }
