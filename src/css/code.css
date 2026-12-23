@@ -1,19 +1,14 @@
-/* Code blocks (src/js/features/code.js).
-   The colors mix the theme's own pen, sticky and text colors, so every theme
-   gets a set that fits it and stays readable on its cards. */
+/* Code blocks (src/js/features/code.js). Colors are VS Code's, from
+   code-colors.css: .c-v1 and on. In a color theme they lean a little toward its
+   text color, so they stay readable on its cards. */
 
 :root {
-  --code-bg: color-mix(in oklab, var(--text) 3%, var(--card));
-  --code-text: var(--text);
-  --code-comment: var(--text-2);
-  --code-keyword: color-mix(in oklab, var(--st-purple-d) 52%, var(--st-purple-t));
-  --code-string: color-mix(in oklab, var(--pen-green) 62%, var(--st-green-t));
-  --code-number: color-mix(in oklab, var(--pen-orange) 48%, var(--st-yellow-t));
-  --code-title: color-mix(in oklab, var(--pen-blue) 82%, var(--text));
-  --code-type: color-mix(in oklab, var(--st-blue-d) 45%, var(--st-green-t));
-  --code-attr: color-mix(in oklab, var(--pen-red) 72%, var(--text));
-  --code-meta: color-mix(in oklab, var(--st-pink-d) 45%, var(--st-pink-t));
+  --code-bg: var(--card);
+  --code-text: var(--v0);
 }
+:root[data-theme="dark"]:not([data-palette]) { --code-bg: #1f1f1f; }
+:root[data-palette] { --code-mix: 70%; --code-text: var(--text); }
+:root[data-palette="slate"] { --code-mix: 61%; }
 
 .cb { background: var(--code-bg); overflow: hidden; }
 .cb-head { display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 5px 0 6px; }
@@ -77,16 +72,17 @@
 .cb-more[hidden] { display: none; }
 .cb-more:hover { background: var(--hover); color: var(--text); }
 
-.c-k { color: var(--code-keyword); }
-.c-s { color: var(--code-string); }
-.c-n { color: var(--code-number); }
-.c-c { color: var(--code-comment); }
-.c-f { color: var(--code-title); }
-.c-t { color: var(--code-type); }
-.c-a, .c-v { color: var(--code-attr); }
-.c-m { color: var(--code-meta); }
-.c-add { color: var(--code-string); background: color-mix(in oklab, var(--pen-green) 14%, transparent); }
-.c-del { color: var(--code-attr); background: color-mix(in oklab, var(--pen-red) 14%, transparent); }
+/* highlight.js, for languages without a VS Code grammar: the same colors by kind. */
+.c-k { color: color-mix(in srgb, var(--v-keyword) var(--code-mix), var(--text)); }
+.c-s { color: color-mix(in srgb, var(--v-string) var(--code-mix), var(--text)); }
+.c-n { color: color-mix(in srgb, var(--v-number) var(--code-mix), var(--text)); }
+.c-c { color: color-mix(in srgb, var(--v-comment) var(--code-mix), var(--text)); }
+.c-f { color: color-mix(in srgb, var(--v-function) var(--code-mix), var(--text)); }
+.c-t { color: color-mix(in srgb, var(--v-type) var(--code-mix), var(--text)); }
+.c-a, .c-v { color: color-mix(in srgb, var(--v-variable) var(--code-mix), var(--text)); }
+.c-m { color: color-mix(in srgb, var(--v-keyword) var(--code-mix), var(--text)); }
+.c-add { color: var(--v-number); background: color-mix(in oklab, var(--pen-green) 14%, transparent); }
+.c-del { color: var(--v-string); background: color-mix(in oklab, var(--pen-red) 14%, transparent); }
 
 .sitem.t-code .cb { cursor: default; }
 .sitem.t-code .cb-ta { cursor: text; }

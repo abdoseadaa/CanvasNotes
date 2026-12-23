@@ -21,6 +21,7 @@ import { soundPinWidget } from './features/sound-pins.js';
 import { objectWidget } from './objects.js';
 import { chartWidget } from './features/chart.js';
 import { embedWidget } from './features/embed.js';
+import { stickerWidget } from './features/stickers.js';
 import { applyTint } from './tints.js';
 import { dueSlot, tick } from './due.js';
 import { moveTask } from './due-core.js';
@@ -62,6 +63,7 @@ function widgetFor(it, c) {
     case 'math': return mathWidget(it, c);
     case 'chart': return chartWidget(it, c);
     case 'embed': return embedWidget(it, c);
+    case 'sticker': return stickerWidget(it, c);
     case 'divider': return h('div', { class: 'divider-wrap' }, h('div', { class: 'divider' }));
     case 'shape': case 'frame': case 'arrow': return objectWidget(it, c);
     default: return h('div', { class: 'unknown' }, `Unknown item: ${it.type}`);

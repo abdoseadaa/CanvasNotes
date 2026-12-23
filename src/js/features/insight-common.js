@@ -4,7 +4,7 @@
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, on } from '../api.js';
+import { api, on, emit } from '../api.js';
 import { toast } from '../ui.js';
 import { itemText, placeBelow } from '../model.js';
 import { flush, scheduleSave } from '../store.js';
@@ -17,6 +17,7 @@ import { aiState } from '../ai-core.js';
 let page = null;
 
 export function closePage() {
+  emit('page:close'); // Settings, which may hold the page that asks
   if (!page) return;
   const p = page;
   page = null;

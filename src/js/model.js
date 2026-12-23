@@ -24,6 +24,7 @@ export const DEFAULT_W = {
 DEFAULT_W.table = 480;
 DEFAULT_W.cards = 420;
 DEFAULT_W.code = 480;
+DEFAULT_W.sticker = 180;
 DEFAULT_W.math = 340;
 Object.assign(DEFAULT_W, { chart: 560, embed: 560 });
 
@@ -47,6 +48,8 @@ export function newItem(type, props = {}) {
     case 'soundpin': Object.assign(base, { file: '', duration: 0, label: '', play: 'zoom', color: 'blue' }); break;
     case 'chart': Object.assign(base, { table: null, kind: 'bar', labelCol: null, ys: [], group: null, agg: 'none', height: 320 }); break;
     case 'embed': Object.assign(base, { url: '', height: 420 }); break;
+    // kind: 'still' | 'anim' | 'video' (stickers.js). poster: { file }, a still of a video.
+    case 'sticker': Object.assign(base, { file: '', kind: 'still', iw: 512, ih: 512, shape: 'original', name: '' }); break;
     default: break;
   }
   return Object.assign(base, props);
@@ -69,6 +72,7 @@ export function estimateH(it) {
     }
     case 'sticky': return Math.max(96, 34 + lines(it.text, it.w - 28, 7.6) * 23);
     case 'checklist': return 70 + (it.rows || []).reduce((n, r) => n + lines(r.text, it.w - 50, 7.6) * 23 + 5, 0);
+    case 'sticker': return it.shape === 'square' || it.shape === 'circle' || !it.iw ? it.w : (it.w * it.ih) / it.iw;
     case 'image': {
       const g = imageGeom(it);
       return (g.ew ? (it.w * g.eh) / g.ew : 240) + (it.caption ? 30 : 0);
@@ -160,6 +164,8 @@ export function itemText(it) {
       return [it.title || '', it.url || ''].filter(Boolean).join('\n');
     case 'audio':
       return String(it.name || 'Voice note');
+    case 'sticker':
+      return String(it.name || '');
     case 'soundpin':
       return String(it.label || 'Sound pin');
     case 'image':

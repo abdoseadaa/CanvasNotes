@@ -1,0 +1,51 @@
+/* The Settings page (src/js/features/settings.js). Its cards are the ones of
+   the AI and Weekly recap pages (css/ai.css). */
+
+/* The tabs take the sidebar's place, also when the sidebar is hidden. */
+#app.in-settings { grid-template-columns: 252px minmax(0, 1fr); }
+#app.in-settings.ask-open { grid-template-columns: 252px minmax(0, 1fr) 372px; }
+#app.in-settings #sidebar { visibility: visible; }
+#app.in-settings #sidebar > :not(#st-nav) { display: none; }
+#st-nav { display: flex; flex-direction: column; min-height: 0; padding: 0 10px 10px; }
+.st-nav-title { display: flex; align-items: center; height: 50px; padding: 0 8px; font-weight: 600; font-size: 15px; flex-shrink: 0; }
+.st-find { position: relative; margin-bottom: 10px; }
+.st-find .ic { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--text-3); pointer-events: none; }
+.st-search { width: 100%; padding-left: 32px; }
+.st-search::-webkit-search-cancel-button { display: none; }
+.st-tabs { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+.st-tab { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 8px; color: var(--text-2); text-align: left; flex-shrink: 0; }
+.st-tab:hover { background: var(--hover); color: var(--text); }
+.st-tab.on { background: var(--active); color: var(--text); font-weight: 500; }
+.st-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.st-tab.on .ic { color: var(--accent); }
+
+.st-page .ai-scroll { scrollbar-gutter: stable; }
+.st-card { padding-bottom: 12px; }
+.st-head { margin-bottom: 8px; }
+.st-head h2 { font-size: 15px; font-weight: 600; margin: 0; }
+.st-head .ai-hint { margin: 4px 0 0; }
+.st-page .set-row { padding: 9px 2px; border-radius: 8px; }
+.st-page .set-row + .set-row { border-top: 1px solid var(--border); border-radius: 0; }
+.st-page .set-row > .ai-select, .st-page .set-row > .due-time { flex: none; width: 200px; }
+.st-page .set-row > .due-time { width: 120px; }
+/* AI's own headings, in the same style as the others. */
+.st-page .ai-section { font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--text); margin: 0 0 10px; }
+.st-page .ai-under { margin: -5px 0 6px; }
+
+.st-hit { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 10px; margin: 0; border-radius: 8px; text-align: left; }
+.st-card .st-hit { margin: 0 -8px; width: calc(100% + 16px); }
+.st-hit:hover, .st-hit:focus-visible { background: var(--hover); outline: none; }
+.st-hit > .ic { color: var(--text-3); }
+.st-lit { animation: st-lit 1.8s ease-out; }
+@keyframes st-lit { 0%, 45% { box-shadow: 0 0 0 6px var(--accent-bg); background: var(--accent-bg); } 100% { box-shadow: 0 0 0 6px transparent; } }
+
+/* Theme and background choices have more room here than in their popovers. */
+.st-page .tp-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.st-page .tp-swatch[aria-pressed="true"] .tp-frame { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }
+.st-page .tp-h:first-child { margin-top: 0; }
+.st-page .bgp-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.st-ver { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+@media (max-width: 760px) {
+  #app.in-settings { grid-template-columns: 190px minmax(0, 1fr); }
+  .st-page .ai-col { padding: 24px 18px 48px; }
+}

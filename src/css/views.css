@@ -6,7 +6,7 @@
   .seg button:not(.on) span { display: none; }
   .seg button { padding: 5px 10px; }
 }
-@container (max-width: 640px) { .seg button.on span { display: none; } }
+@container (max-width: 640px) { .seg button.on span { display: none; } #save-status { min-width: 0; } }
 
 /* ---------- shared head ---------- */
 

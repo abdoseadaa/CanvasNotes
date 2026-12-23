@@ -1,14 +1,15 @@
 // The first AI actions (format, checklist, bullet points, table, read image,
-// transcribe), the AI menus for selected text, and the AI settings page.
+// transcribe), the AI menus for selected text, and the AI tab in Settings.
 //
 // Shared pieces for other AI features are in ../ai-core.js.
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, on, registerItemActions, registerSettingsRow, registerCommand } from '../api.js';
+import { api, registerItemActions, registerSettingsTab, registerCommand } from '../api.js';
 import { toast, openMenu } from '../ui.js';
 import { newItem } from '../model.js';
 import { addBarButton } from '../rich.js';
+import { openSettings } from './settings.js';
 import {
   aiState, setAiState, refreshAi, aiBusy, aiCall, ensureAi, aiFeatureOn, aiEntries, registerAiAction, setAiSettingsPage,
   isTextual, hasVerbatim, expandList, sourceText, buildItems, place, imageData, runOnItems, holdItems, undoToast,
@@ -140,21 +141,7 @@ function barVisible(ed) {
   return !!it && (it.type === 'text' || it.type === 'sticky');
 }
 
-// ---------- settings page ----------
-// A full page over the board area (topbar and view); the sidebar stays.
-// Opening a board, or Back / Escape, closes it.
-
-let dialog = null;
-
-function closeDialog() {
-  if (!dialog) return;
-  document.removeEventListener('keydown', dialog.key, true);
-  dialog.off();
-  dialog.el.remove();
-  dialog = null;
-  const v = document.getElementById('view');
-  if (v) v.removeAttribute('inert');
-}
+// ---------- the AI tab in Settings ----------
 
 const money = (v) => (v < 0.01 && v > 0 ? `$${v.toFixed(4)}` : `$${(v || 0).toFixed(2)}`);
 const tokens = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}k` : String(v || 0));
@@ -189,43 +176,20 @@ function toggle(label, hint, checked, onChange, disabled = false) {
     input, h('span', { class: 'switch', 'aria-hidden': 'true' }));
 }
 
-async function openDialog() {
-  if (dialog) return;
-  await refreshAi();
-  if (!aiState()) { toast('AI settings are unavailable.'); return; }
-  const main = document.getElementById('main');
-  if (!main) return;
-  const body = h('div', { class: 'ai-body' });
-  const b = api.board();
-  const el = h('section', { class: 'ai-page', 'aria-label': 'AI settings' },
-    h('header', { class: 'ai-page-bar' },
-      h('button', { class: 'ai-back', onclick: closeDialog, title: 'Back (Esc)' }, icon('arrow-left', 16),
-        h('span', {}, b ? `Back to ${b.title || 'Untitled'}` : 'Back'))),
-    h('div', { class: 'ai-scroll' },
-      h('div', { class: 'ai-col' },
-        h('div', { class: 'ai-page-head' },
-          h('div', { class: 'ai-page-icon' }, icon('sparkles', 22)),
-          h('div', {},
-            h('h1', { class: 'ai-page-title' }, 'AI'),
-            h('p', { class: 'ai-page-sub' }, 'Write, summarize, tidy up and ask about your notes, read images and transcribe voice notes, with your own Anthropic or OpenAI key.'))),
-        body)));
-  const key = (e) => {
-    if (e.key !== 'Escape' || e.target.closest('select, input')) return;
-    if (document.querySelector('.menu, .popover')) return;
-    e.stopPropagation();
-    closeDialog();
-  };
-  document.addEventListener('keydown', key, true);
-  const unsub = window.cn.on('x:ai:usage', (u) => { if (aiState()) aiState().usage = u; if (dialog) renderUsage(); });
-  const unOpen = on('board:opened', () => closeDialog());
-  // Clicking the open board in the sidebar doesn't reopen it, so close on any board click too.
-  const side = (e) => { if (e.target.closest('#board-list [data-id], #board-list .board-item, #new-board')) closeDialog(); };
-  document.addEventListener('click', side, true);
-  main.append(el);
-  const v = document.getElementById('view');
-  if (v) v.setAttribute('inert', '');
-  dialog = { el, key, off: () => { if (typeof unsub === 'function') unsub(); unOpen(); document.removeEventListener('click', side, true); } };
+/** Fills the tab. Returns what to undo when it closes. */
+function mountSettings(body) {
+  let unsub = null;
+  let gone = false;
+  refreshAi().then(() => {
+    if (gone) return;
+    if (aiState()) { unsub = fillSettings(body); return; }
+    body.append(h('div', { class: 'ai-card' }, h('div', { class: 'ai-hint' }, 'AI settings are unavailable.')));
+  }).catch((err) => console.error(err));
+  return () => { gone = true; if (typeof unsub === 'function') unsub(); };
+}
 
+function fillSettings(body) {
+  const unsub = window.cn.on('x:ai:usage', (u) => { if (aiState()) aiState().usage = u; renderUsage(); });
   let models = { anthropic: null, openai: null };
   let transcribeModels = [];
   const usageBox = h('div', { class: 'ai-usage' });
@@ -394,24 +358,31 @@ async function openDialog() {
   }
 
   render();
+  return unsub;
+}
+
+/** What the settings search finds here. */
+function findSettings() {
+  const st = aiState();
+  const keyed = st && st.keys[st.config.provider].set;
+  return [
+    { label: 'Provider', hint: 'Anthropic or OpenAI, and your API key', kw: 'claude gpt key anthropic openai api' },
+    ...(keyed ? [{ label: 'Model', hint: 'Which model answers, its effort and thinking', kw: 'effort thinking claude gpt price' }] : []),
+    ...(st ? st.features.map((x) => ({ label: x.label, hint: x.hint || 'Turn this AI action on or off', kw: 'action switch' })) : []),
+    { label: 'Monthly limit', hint: 'AI stops when the estimated cost reaches it', kw: 'cost budget money spend' },
+    { label: 'Usage', hint: 'Requests, tokens and cost this month', kw: 'cost tokens money spend' },
+  ];
 }
 
 // ---------- setup ----------
 
 export function setup() {
-  setAiSettingsPage(openDialog);
+  setAiSettingsPage(() => openSettings('ai'));
   refreshAi().catch(() => {});
   registerCoreActions();
   registerItemActions((items, info) => (aiBusy() > 2 ? [] : actionsFor(items, info)));
-  registerSettingsRow((close) => {
-    const b = h('button', { class: 'set-row ai-set-row', onclick: () => { close(); openDialog(); } },
-      h('span', { class: 'set-text' },
-        h('span', { class: 'set-label' }, 'AI'),
-        h('span', { class: 'set-hint' }, 'Provider, API key, model, actions and usage')),
-      icon('chevron-right', 16));
-    return b;
-  });
-  registerCommand({ id: 'ai.settings', label: 'AI settings', icon: 'sparkles', run: openDialog });
+  registerSettingsTab('ai', { mount: mountSettings, find: findSettings });
+  registerCommand({ id: 'ai.settings', label: 'AI settings', icon: 'sparkles', run: () => openSettings('ai') });
   document.addEventListener('selectionchange', trackSelection);
   document.addEventListener('pointerdown', (e) => {
     const t = e.target;

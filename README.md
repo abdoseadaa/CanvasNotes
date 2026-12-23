@@ -25,7 +25,7 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Tables with text, number and checkbox columns, sorting and resizable columns. Paste cells straight from Excel or Google Sheets.
 - Table formulas: start a cell with `=`, for example `=[Price]*[Qty]` or `=SUM(B2:B8)`. References follow their cells when you sort, move, add or delete rows and columns. Add a sum, average or count under a column, and filter without deleting anything.
 - Charts: turn any table into a bar, line, area, pie, donut or scatter chart that updates as the table changes. AI can suggest the best one.
-- Code blocks: type three backticks for colored syntax, automatic language detection, line numbers and a copy button.
+- Code blocks with the colors of Visual Studio Code, for about 70 languages. Paste code from an editor and it becomes a block by itself (one click keeps it as text), or type three backticks. The language is detected, with line numbers and a copy button when you want them.
 - Math: type `$$` to write an equation in LaTeX, with a live preview and a symbol palette.
 - Sample data: insert a table of made-up people, prices and dates, or placeholder paragraphs. No AI needed.
 - `@` links to other boards and `#tags`. Every page shows which boards link to it.
@@ -39,6 +39,7 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Clip a web page with `/clip`: its full text, or an AI summary or key points, with the source and date.
 - Embed a live web page, including Figma, Google Docs, CodePen, Spotify and Loom links. Pages load only when you ask, and can't reach your notes. Many sites don't allow embedding, and the app says so when that happens.
 - YouTube and Vimeo links play inline. Other links become cards with the page's title, description and picture.
+- Stickers: still, animated, and video with sound. Moving ones play three times and stop, then play again when you hover. Video stickers start muted, with a button for the sound. Import them (save one from WhatsApp with right-click first) or make your own: cut something out of a photo, add an outline and text, or trim a video. They stay in your collection, in groups, for every board.
 - Image viewer with zoom, plus crop, rotate and captions that never change the original file.
 - `Ctrl+Alt+S` snips part of the screen from any app and adds it to the open board.
 
@@ -100,6 +101,8 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Export a board as Markdown, PDF or PNG.
 - Quick note from anywhere with `Ctrl+Alt+N`, and an optional tray icon.
 - Light, dark and ten color themes, from warm Paper to true-black Blackout. Follow Windows with one theme for light and one for dark.
+- Backgrounds behind the whole page: 20 drawn patterns, five made for each view, or your own picture. Set one for every board or just for one, and adjust how strong it is. Exports leave it out.
+- One Settings page with tabs and a search box, including AI and the weekly recap.
 - Settings shows which version you're running, with a **Check for updates** link.
 
 ![Searching every board for "tables"](docs/search-dark.png)

@@ -1,7 +1,7 @@
 {
   "name": "canvasnotes",
   "productName": "CanvasNotes",
-  "version": "2.2.1",
+  "version": "2.3.0",
   "description": "Boards for notes, images, videos, voice notes and drawings, in a tidy or free-form view.",
   "main": "main.js",
   "private": true,
@@ -23,6 +23,7 @@
       "!node_modules/pdfjs-dist/**/*.map",
       "!node_modules/highlight.js/{es,styles,scss,types}/**",
       "!node_modules/highlight.js/lib/languages/*.js.js",
+      "!node_modules/@shikijs/langs/dist/*.d.mts",
       "!node_modules/katex/{src,contrib,types}/**",
       "!node_modules/katex/dist/contrib/**",
       "!node_modules/katex/dist/fonts/*.{ttf,woff}",
@@ -45,6 +46,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",
+    "@shikijs/langs": "^4.8.2",
     "electron-updater": "^6.8.11",
     "highlight.js": "^11.13.0",
     "katex": "^0.19.1",
@@ -52,7 +54,11 @@
     "pdfjs-dist": "^6.5.438"
   },
   "devDependencies": {
+    "@shikijs/engine-javascript": "^4.8.2",
+    "@shikijs/primitive": "^4.8.2",
+    "@shikijs/themes": "^4.8.2",
     "electron": "^45.8.2",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
   }
 }

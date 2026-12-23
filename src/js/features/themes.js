@@ -8,13 +8,12 @@
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, registerCommand } from '../api.js';
+import { api, registerCommand, registerSettings } from '../api.js';
 import { closeMenu } from '../ui.js';
 import { PALETTES, validPalette } from '../palettes.js';
 
 const root = document.documentElement;
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
-const COLS = 3;
 const CHOICES = {
   light: [{ id: '', label: 'Light', theme: 'light' }, ...PALETTES.filter((p) => p.theme === 'light')],
   dark: [{ id: '', label: 'Dark', theme: 'dark' }, ...PALETTES.filter((p) => p.theme === 'dark')],
@@ -79,23 +78,17 @@ function mini(c) {
   return el;
 }
 
-export function openThemePicker() {
-  if (picker) { picker.close(); return; }
-  closeMenu();
-  const btn = document.getElementById('theme-btn');
-  const back = document.activeElement;
-
+/** The theme swatches and Follow Windows. onPick runs after a choice that needs no second one. */
+function themeChooser(onPick) {
   const follow = h('input', { type: 'checkbox', class: 'switch-input', role: 'switch' });
   const groups = h('div', { class: 'tp-groups' });
-  const pop = h('div', { class: 'popover theme-pop', role: 'dialog', 'aria-label': 'Theme' },
-    h('div', { class: 'pop-title' }, 'Theme'),
-    groups,
-    h('label', { class: 'set-row tp-follow' },
-      h('span', { class: 'set-text' },
-        h('span', { class: 'set-label' }, 'Follow Windows'),
-        h('span', { class: 'set-hint' }, 'One theme for light, one for dark')),
-      follow, h('span', { class: 'switch', 'aria-hidden': 'true' })));
+  const row = h('label', { class: 'set-row tp-follow' },
+    h('span', { class: 'set-text' },
+      h('span', { class: 'set-label' }, 'Follow Windows'),
+      h('span', { class: 'set-hint' }, 'One theme for light, one for dark')),
+    follow, h('span', { class: 'switch', 'aria-hidden': 'true' }));
 
+  const cols = () => getComputedStyle(groups.querySelector('.tp-grid')).gridTemplateColumns.split(' ').length;
   const swatches = () => [...groups.querySelectorAll('.tp-swatch')];
   const isOn = (c, x) => (c.theme === 'system' || c.theme === x.theme) && c[x.theme] === x.id;
 
@@ -124,7 +117,8 @@ export function openThemePicker() {
     const sys = chosen().theme === 'system';
     save({ [x.theme]: x.id, ...(sys ? {} : { theme: x.theme }) });
     // Following Windows takes two choices, so the picker stays open for the other.
-    if (sys) mark(); else close();
+    mark();
+    if (!sys && onPick) onPick();
   }
 
   /** Back to the theme under keyboard focus, or the saved one. */
@@ -157,7 +151,7 @@ export function openThemePicker() {
   groups.addEventListener('keydown', (e) => {
     const list = swatches();
     const i = list.indexOf(document.activeElement);
-    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: COLS, ArrowUp: -COLS }[e.key];
+    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols(), ArrowUp: -cols() }[e.key];
     let to = null;
     if (step) to = i + step;
     else if (e.key === 'Home') to = 0;
@@ -172,6 +166,19 @@ export function openThemePicker() {
     mark();
   });
   follow.addEventListener('focus', paintChosen);
+
+  mark();
+  (current() || swatches()[0]).tabIndex = 0;
+  return { nodes: [groups, row], focus: () => focusSwatch(current() || swatches()[0]) };
+}
+
+export function openThemePicker() {
+  if (picker) { picker.close(); return; }
+  closeMenu();
+  const btn = document.getElementById('theme-btn');
+  const back = document.activeElement;
+  const c = themeChooser(() => close());
+  const pop = h('div', { class: 'popover theme-pop', role: 'dialog', 'aria-label': 'Theme' }, h('div', { class: 'pop-title' }, 'Theme'), c.nodes);
 
   const off = (e) => { if (!pop.contains(e.target) && !btn.contains(e.target)) close(); };
   const key = (e) => {
@@ -192,7 +199,6 @@ export function openThemePicker() {
   }
 
   document.body.append(pop);
-  mark();
   const r = btn.getBoundingClientRect();
   if (r.width && r.right > 0 && getComputedStyle(btn).visibility !== 'hidden') {
     pop.style.left = `${Math.max(8, Math.round(r.left))}px`;
@@ -205,7 +211,7 @@ export function openThemePicker() {
   btn.setAttribute('aria-expanded', 'true');
   document.addEventListener('pointerdown', off, true);
   document.addEventListener('keydown', key, true);
-  focusSwatch(current() || swatches()[0]);
+  c.focus();
 }
 
 /** Called by app.js once the library is loaded, before the features. */
@@ -219,4 +225,13 @@ export function startThemes() {
   applyTheme();
 }
 
-export function setup() {}
+export function setup() {
+  registerSettings({
+    tab: 'look', id: 'theme', title: 'Theme', order: 10,
+    find: () => [
+      { label: 'Theme', hint: 'Light, dark and ten color themes', kw: `colors appearance ${PALETTES.map((p) => p.label).join(' ')}` },
+      { label: 'Follow Windows', hint: 'One theme for light, one for dark', kw: 'system automatic dark light' },
+    ],
+    render: () => themeChooser().nodes,
+  });
+}

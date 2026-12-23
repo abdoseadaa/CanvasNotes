@@ -10,7 +10,7 @@
 
 import { h, iconBtn } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, on, emit, settings, registerCommand, registerSettingsRow } from '../api.js';
+import { api, on, emit, settings, registerCommand, registerSettings } from '../api.js';
 import { newItem, placeBelow, estimateH, uid } from '../model.js';
 import { toast, closeMenu } from '../ui.js';
 import { tidyTopHooks } from '../tidy.js';
@@ -377,7 +377,7 @@ export function setup() {
   });
   on('board:trashed', refreshNav);
   on('library:changed', refreshNav);
-  registerSettingsRow(settingsRow);
+  registerSettings({ tab: 'planning', id: 'daily', title: 'Daily notes', order: 20, kw: 'journal today', render: settingsRow });
 
   lastDay = todayKey();
   setInterval(checkDay, 30000);

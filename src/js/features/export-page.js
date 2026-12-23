@@ -3,6 +3,7 @@
 //   pdf: a clean, light, print-friendly page in Tidy order
 //   png: the real Space view, fitted around every card, at 2x
 
+import { stickerStill } from '../stickers.js';
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
 import { itemText, mediaUrl, hostOf } from '../model.js';
@@ -192,6 +193,10 @@ function itemBlock(it) {
       return h('figure', { class: 'xp-img' },
         h('img', { src: mediaUrl(it.file), alt: it.caption || '', style: it.iw ? { maxWidth: `${Math.max(120, it.iw)}px` } : null }),
         it.caption ? h('figcaption', {}, it.caption) : null);
+    case 'sticker': {
+      const el = stickerStill(it);
+      return el && h('div', { class: 'xp-img', style: { width: `${Math.min(420, +it.w || 180)}px` } }, el);
+    }
     case 'video': return videoBlock(it);
     case 'table': {
       const cols = it.cols || [];

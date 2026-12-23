@@ -36,6 +36,9 @@ const features = [
   import('./voice.js'),
   import('./sound-pins.js'),
   import('./themes.js'),
+  import('./backgrounds.js'),
+  import('./stickers.js'),
+  import('./settings.js'),
 ];
 
 export async function loadFeatures() {

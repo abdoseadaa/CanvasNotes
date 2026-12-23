@@ -1,0 +1,48 @@
+/* Backgrounds behind the content area, and their picker (src/js/features/backgrounds.js). */
+
+#main { position: relative; }
+#backdrop { position: absolute; inset: 51px 0 0; overflow: hidden; pointer-events: none; display: none; background: var(--bg); }
+#backdrop.on { display: block; }
+#backdrop.in-space { background: var(--bg-canvas); }
+
+.bgd-pat { position: absolute; inset: 0; background: var(--text); mask-size: 480px; opacity: calc(var(--bgd-strength) * 0.34); }
+#backdrop.in-space .bgd-pat { inset: 0 calc(-1 * var(--bgd-tile, 480px)) calc(-1 * var(--bgd-tile, 480px)) 0; will-change: transform; }
+:root[data-theme="dark"] .bgd-pat { opacity: calc(var(--bgd-strength) * 0.26); }
+.bgd-img { position: absolute; inset: calc(-2 * var(--bgd-blur)); background: center / cover no-repeat; filter: blur(var(--bgd-blur)); }
+.bgd-dim { position: absolute; inset: 0; background: color-mix(in srgb, var(--bg) var(--bgd-dim), transparent); }
+
+/* Views let it through... */
+#view.has-bgd .space { background: none !important; }
+#view.has-bgd .cal-day.out { background: color-mix(in srgb, var(--bg-side) 75%, transparent); }
+/* ...and keep text readable on top of it. */
+#view.bgd-page .tidy { min-height: 100%; border-radius: 14px 14px 0 0; background: color-mix(in srgb, var(--bg) 90%, transparent); }
+#view.bgd-image .view-head { background: color-mix(in srgb, var(--bg) 82%, transparent); }
+#view.bgd-image .cal-main { background: color-mix(in srgb, var(--bg) 80%, transparent); }
+#view.bgd-image .kb-track { padding-top: 12px; }
+#view.bgd-image .kb-newcol { background: color-mix(in srgb, var(--bg-side) 88%, transparent); color: var(--text-2); }
+#view.bgd-image .sitem.t-text { background: color-mix(in srgb, var(--bg) 84%, transparent); box-shadow: 0 0 0 5px color-mix(in srgb, var(--bg) 84%, transparent); }
+#view.bgd-image .space-hint { color: var(--text-2); padding: 14px 20px; border-radius: 12px; background: color-mix(in srgb, var(--bg) 84%, transparent); }
+
+/* ---------- picker ---------- */
+
+.bgp-pop { width: 404px; }
+.bgp-pop .bgp-scroll { max-height: min(400px, calc(100vh - 330px)); overflow-y: auto; margin: 0 -8px; padding: 2px 8px; }
+.bgp-h { margin: 14px 0 7px; font-size: 12px; font-weight: 500; color: var(--text-2); }
+.bgp-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; }
+.bgp-tile { position: relative; display: block; width: 100%; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--bg); border: 1px solid var(--border-2); color: var(--text-2); }
+.bgp-tile:hover { border-color: var(--border-strong); color: var(--text); }
+.bgp-tile:focus-visible { outline: 2px solid var(--text-3); outline-offset: 2px; }
+.bgp-tile.on { border-color: transparent; box-shadow: 0 0 0 2px var(--accent); }
+.bgp-tile.plain { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.bgp-face { position: absolute; inset: 0; background: var(--text); opacity: 0.5; mask-size: 230px; mask-position: 12px 8px; }
+.bgp-name { font-size: 11px; line-height: 1.2; }
+.bgp-face + .bgp-name { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 2px; background: var(--bg); color: var(--text-2); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bgp-tile.on .bgp-name { color: var(--text); font-weight: 500; }
+.bgp-photo { position: absolute; inset: 0; background: center / cover; }
+.bgp-cell { position: relative; }
+.bgp-x { position: absolute; right: -5px; top: -5px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; opacity: 0; background: var(--popover); border: 1px solid var(--border-2); color: var(--text-2); }
+.bgp-cell:hover .bgp-x, .bgp-x:focus-visible { opacity: 1; }
+.bgp-foot { margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--border); }
+.bgp-slide { display: flex; align-items: center; gap: 14px; padding: 7px 2px; }
+.bgp-slide .set-label { width: 62px; flex-shrink: 0; }
+.bgp-range { flex: 1; min-width: 0; accent-color: var(--accent); }

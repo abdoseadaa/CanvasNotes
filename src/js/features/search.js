@@ -11,7 +11,7 @@ import { api, getCommands, registerCommand, settings, on } from '../api.js';
 import { closeMenu } from '../ui.js';
 
 const TYPE_ICON = {
-  sticky: 'sticky-note', checklist: 'list-checks', image: 'image', audio: 'mic', drawing: 'pencil', divider: 'minus',
+  sticky: 'sticky-note', checklist: 'list-checks', image: 'image', sticker: 'sticker', audio: 'mic', drawing: 'pencil', divider: 'minus',
   table: 'table', link: 'link', pdf: 'file-text', shape: 'shapes', frame: 'frame', arrow: 'move-up-right', cards: 'layers', code: 'code', math: 'sigma', soundpin: 'map-pin',
   chart: 'chart-column', embed: 'app-window',
 };

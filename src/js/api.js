@@ -97,6 +97,8 @@ export function settings() {
 // 'tag:clicked' (tag, lower-cased without '#'; from rich.js),
 // 'board:trashed' ({ id, meta, wasOpen }),
 // 'board:locked' ({ id }): the open board was put away; close anything that shows its notes
+// 'space:view' ({ x, y, z }): the canvas moved or zoomed
+// 'page:close': pages over the board area should close
 // 'tasks:changed' (a task was changed from outside the view)
 const bus = new Map();
 export function on(event, fn) {
@@ -153,8 +155,28 @@ export const getBoardMenu = (meta) => boardMenu.flatMap((fn) => {
   try { return fn(meta) || []; } catch (err) { console.error(err); return []; }
 });
 
-const settingsRows = [];
+const sections = [];
 
-/** fn(close) => element, added to the Settings panel. */
-export function registerSettingsRow(fn) { settingsRows.push(fn); }
-export function getSettingsRows() { return settingsRows; }
+/**
+ * A card on the Settings page (features/settings.js):
+ *   { tab, id, title, hint, order, render: () => nodes, find: () => [{ label, hint, kw }] }
+ * tab: general | look | editing | planning | privacy. find lists what the search
+ * should turn up, with the labels exactly as they are shown; without it, the
+ * labels are read from what render() returns.
+ */
+export function registerSettings(s) {
+  const find = s.find || (() => {
+    const rows = [s.render()].flat(9).filter((n) => n && n.querySelectorAll);
+    return rows.flatMap((n) => [n, ...n.querySelectorAll('*')]).filter((n) => n.classList.contains('set-label')).map((n) => ({
+      label: n.textContent.trim(), hint: n.nextElementSibling && n.nextElementSibling.classList.contains('set-hint') ? n.nextElementSibling.textContent : '', kw: s.kw || '',
+    }));
+  });
+  sections.push({ order: 50, ...s, find });
+}
+export const getSettings = (tab) => sections.filter((s) => s.tab === tab).sort((a, b) => a.order - b.order);
+
+const settingsTabs = new Map();
+
+/** A feature that fills a Settings tab itself: { mount: (body, opts) => cleanup, find: () => [{ label, hint, kw }] }. */
+export function registerSettingsTab(id, t) { settingsTabs.set(id, t); }
+export const getSettingsTab = (id) => settingsTabs.get(id) || null;

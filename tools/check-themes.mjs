@@ -89,7 +89,7 @@ function parse(value, vars, seen = 0) {
   if ((m = /^color-mix\((.*)\)$/.exec(v))) {
     const [space, a, b] = splitArgs(m[1]);
     if (space !== 'in srgb') return null;
-    const pct = /^(.*?)\s+([\d.]+)%$/.exec(a);
+    const pct = /^(.*?)\s+([\d.]+)%$/.exec(a.replace(/\s+var\((--[\w-]+)\)$/, (x, n) => ` ${vars.has(n) ? vars.get(n).value : ''}`));
     const ca = parse(pct ? pct[1] : a, vars, seen + 1);
     const cb = parse(b, vars, seen + 1);
     if (!ca || !cb) return null;
@@ -134,6 +134,10 @@ add('--rt-code-text', [['--bg', '--rt-code-bg'], ['--card', '--rt-code-bg'], ['-
 for (const c of PENS) add(`--pen-${c}`, ['--bg-canvas', '--card', '--bg'], 3);
 for (const c of LINES) add(`--so-line-${c}`, ['--bg-canvas'], 3);
 
+// Code: VS Code's colors, leaning toward the text color in a color theme (css/code-colors.css).
+const colorsCss = fs.readFileSync(new URL('../src/css/code-colors.css', import.meta.url), 'utf8');
+for (const n of new Set(colorsCss.match(/--v[b\d]\d*(?=:)/g))) add(`color-mix(in srgb, var(${n}) var(--code-mix), var(--text))`, ['--code-bg'], 4.5);
+
 // ---------- report ----------
 
 const themes = [['light', null], ['dark', null]];
@@ -151,7 +155,7 @@ for (const [theme, palette] of themes) {
   let worst = { r: 99 };
   for (const [fg, bgs, min] of pairs) {
     const layers = bgs.map((b) => parse(`var(${b})`, vars));
-    const f = parse(`var(${fg})`, vars);
+    const f = parse(fg.startsWith('--') ? `var(${fg})` : fg, vars);
     const label = `${fg} on ${bgs.join(' + ')}`;
     if (!f || layers.some((l) => !l)) { low.push(`${label}: not a color this script can read`); continue; }
     const under = layers.reduce((a, b) => over(b, a), [255, 255, 255, 1]);

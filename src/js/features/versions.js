@@ -6,6 +6,7 @@
 // save, play and fetch things. It only ever loads media files from the library.
 
 import { mathForPrint } from './math.js';
+import { stickerStill } from '../stickers.js';
 import { h, svgEl, fmtTime } from '../dom.js';
 import { icon } from '../icons.js';
 import { api, on, registerBoardMenu, registerCommand } from '../api.js';
@@ -48,6 +49,10 @@ function drawItem(it, missing) {
     case 'image':
       if (gone) return fileCard('image', it.caption || 'Image', 'File missing');
       return h('div', {}, h('img', { class: 'ver-img', src: mediaUrl(it.file), alt: it.caption || '', draggable: 'false' }), it.caption ? h('div', { class: 'ver-file-sub' }, it.caption) : null);
+    case 'sticker': {
+      const el = gone ? null : stickerStill(it);
+      return el ? h('div', { style: { width: `${Math.min(280, +it.w || 180)}px`, maxWidth: '100%' } }, el) : fileCard('sticker', it.name || 'Sticker', gone ? 'File missing' : '');
+    }
     case 'audio': return fileCard('mic', it.name || 'Voice note', sub(fmtTime(it.duration)));
     case 'video': return fileCard(it.kind === 'link' ? 'link' : 'film', it.title || hostOf(it.url) || 'Video', sub(it.url));
     case 'link': return fileCard('link', it.title || it.url || 'Link', it.url);

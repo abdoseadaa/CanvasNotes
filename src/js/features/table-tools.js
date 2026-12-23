@@ -19,7 +19,7 @@ const MAX_ROWS = 200;
 const PREVIEW = 6;
 
 /** A dialog over the app. body(close) => { nodes, focus }. Resolves with what close(value) is given, or null. */
-function dialog(label, cls, body) {
+export function dialog(label, cls, body) {
   return new Promise((resolve) => {
     const before = document.activeElement;
     const box = h('div', { class: `popover tt-dialog ${cls}`, role: 'dialog', 'aria-modal': 'true', 'aria-label': label });

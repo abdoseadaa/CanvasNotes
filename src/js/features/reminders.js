@@ -5,7 +5,7 @@
 import { addSideLink } from '../side-links.js';
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, on, registerCommand, registerItemActions, registerSettingsRow, settings } from '../api.js';
+import { api, on, registerCommand, registerItemActions, registerSettings, settings } from '../api.js';
 import { toast } from '../ui.js';
 import { atHooks } from '../rich.js';
 import { addDays, byDue, fmtDue, isOverdue, isoDate, parseDue, parseWhen, setDone, setDue, startsWhen } from '../due-core.js';
@@ -187,7 +187,7 @@ function settingsRow() {
 
 export function setup() {
   atHooks.push(atDate);
-  registerSettingsRow(settingsRow);
+  registerSettings({ tab: 'planning', id: 'reminders', title: 'Due dates', order: 10, kw: 'notification alert', render: settingsRow });
   // Upcoming covers the board, so opening one (even the one underneath) closes it.
   const { openBoard } = api;
   api.openBoard = (...args) => { closeUpcoming(); return openBoard(...args); };

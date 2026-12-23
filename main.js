@@ -35,6 +35,7 @@ const VENDOR_DIRS = {
   'pdfjs-wasm': path.join(__dirname, 'node_modules', 'pdfjs-dist', 'wasm'),
   'pdfjs-iccs': path.join(__dirname, 'node_modules', 'pdfjs-dist', 'iccs'),
   fonts: path.join(__dirname, 'node_modules', 'katex', 'dist', 'fonts'), // katex.css asks for fonts/<file>
+  'shiki-langs': path.join(__dirname, 'node_modules', '@shikijs', 'langs', 'dist'), // code-worker.js
   'hljs-languages': path.join(__dirname, 'node_modules', 'highlight.js', 'lib', 'languages'),
 };
 const HLJS = path.join(__dirname, 'node_modules', 'highlight.js');

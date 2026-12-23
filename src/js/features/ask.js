@@ -14,7 +14,7 @@ import { aiState, refreshAi, aiReady, aiFeatureOn, openAiSettings } from '../ai-
 
 const KEYS = 'Ctrl+J';
 const TYPE_ICON = {
-  text: 'type', sticky: 'sticky-note', checklist: 'list-checks', table: 'table', image: 'image', video: 'clapperboard', audio: 'mic', link: 'link', pdf: 'file-text', shape: 'square', frame: 'frame',
+  text: 'type', sticky: 'sticky-note', checklist: 'list-checks', table: 'table', image: 'image', sticker: 'sticker', video: 'clapperboard', audio: 'mic', link: 'link', pdf: 'file-text', shape: 'square', frame: 'frame',
 };
 const EXAMPLES = {
   notes: ['Which tasks are still open?', 'What did I write this week?'],

@@ -35,7 +35,7 @@ export function boardToMarkdown(board) {
   const assets = [];
   const n = { image: 0, drawing: 0, audio: 0, video: 0, chart: 0 };
   const asset = (kind, ext, data) => {
-    n[kind] += 1;
+    n[kind] = (n[kind] || 0) + 1;
     const name = `${kind === 'audio' ? 'voice-note' : kind}-${n[kind]}.${ext}`;
     assets.push({ name, ...data });
     return `${FILES_TOKEN}/${name}`;
@@ -81,6 +81,13 @@ export function boardToMarkdown(board) {
         if (!it.file) break;
         const link = asset('image', extOf(it.file, 'png'), { media: it.file });
         push(`![${escLabel(it.caption || '')}](${link})`);
+        break;
+      }
+      case 'sticker': {
+        if (!it.file) break;
+        const still = it.poster ? it.poster.file : it.file;
+        const link = asset('sticker', extOf(still, 'webp'), { media: still });
+        push(`![${escLabel(it.name || 'Sticker')}](${link})`);
         break;
       }
       case 'video': {

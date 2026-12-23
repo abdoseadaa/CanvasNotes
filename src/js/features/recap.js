@@ -7,11 +7,12 @@
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, settings, registerCommand, registerSettingsRow } from '../api.js';
+import { api, settings, registerCommand, registerSettingsTab } from '../api.js';
 import { toast } from '../ui.js';
 import { runAi, textFromBlock } from '../ai-core.js';
 import { newItem, placeBelow } from '../model.js';
-import { openPage, closePage, insights, providerName, aboutChars, count, boardLink, boardHtml, boardTitle, escapeHtml } from './insight-common.js';
+import { closePage, insights, providerName, aboutChars, count, boardLink, boardHtml, boardTitle, escapeHtml } from './insight-common.js';
+import { openSettings } from './settings.js';
 
 const MAX_SEND = 30000; // characters of notes in one recap
 const PER_NOTE = 500;
@@ -83,12 +84,10 @@ function sendable(data, span) {
 
 // ---------- page ----------
 
-export async function openRecap(which = 'this') {
-  const body = openPage({
-    name: 'recap', title: 'Weekly recap', icon: 'calendar-range',
-    sub: 'What changed on your boards, what moved forward, and what is still open.',
-  });
-  if (!body) return;
+export const openRecap = (which = 'this') => openSettings('recap', { which });
+
+/** Fills the Weekly recap tab in Settings. */
+function mountRecap(body, { which = 'this' } = {}) {
   let mode = which;
   let span = week(which === 'last' ? 1 : 0);
   let data = null;
@@ -98,7 +97,7 @@ export async function openRecap(which = 'this') {
   const range = h('div', { class: 'rec-range' });
   const card = h('div', { class: 'ai-card' });
   const out = h('div', { 'aria-live': 'polite' });
-  body.append(range, card, out, reminderRow());
+  body.append(range, card, out, h('section', { class: 'ai-card st-card' }, h('div', { class: 'st-head' }, h('h2', {}, 'Reminder')), reminderRow()));
 
   function paintRange() {
     const pick = (m, s) => { mode = m; if (s) span = s; paintRange(); load(); };
@@ -297,9 +296,13 @@ async function maybeOffer() {
 
 export function setup() {
   registerCommand({ id: 'insight.recap', label: 'Weekly recap', icon: 'calendar-range', run: () => openRecap() });
-  registerSettingsRow((close) => h('button', { class: 'set-row ai-set-row', onclick: () => { close(); openRecap(); } },
-    h('span', { class: 'set-text' }, h('span', { class: 'set-label' }, 'Weekly recap'), h('span', { class: 'set-hint' }, 'What changed on your boards, and a weekly reminder')),
-    icon('chevron-right', 16)));
+  registerSettingsTab('recap', {
+    mount: mountRecap,
+    find: () => [
+      { label: 'Remind me each week', hint: 'Offers last week\'s recap when you first open the app in a new week', kw: 'weekly recap reminder notification' },
+      { label: 'Weekly recap', hint: 'What changed on your boards this week or last week', kw: 'summary report changes' },
+    ],
+  });
   setTimeout(maybeOffer, 6000);
   window.addEventListener('focus', () => maybeOffer());
 }

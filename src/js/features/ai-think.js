@@ -18,7 +18,7 @@ import { escapeHtml, rerenderInPlace } from './insight-common.js';
 import { setupCollision } from './collision.js';
 import { setupDuplicates } from './duplicates.js';
 
-const SKIP = ['image', 'video', 'audio', 'drawing', 'divider', 'arrow', 'frame'];
+const SKIP = ['image', 'sticker', 'video', 'audio', 'drawing', 'divider', 'arrow', 'frame'];
 const hasText = (items) => items.length > 0 && items.every((it) => !SKIP.includes(it.type)) && items.some((it) => itemText(it).trim());
 /** Note text can't close the tags it is sent in. */
 const strip = (s) => String(s || '').replace(/<\/?(passage|around|idea|objection|reply)>/gi, '');

@@ -11,7 +11,8 @@ import { icon } from '../icons.js';
 import { newItem, estimateH } from '../model.js';
 import { toast } from '../ui.js';
 import { api, registerInsert, registerLineShortcut } from '../api.js';
-import { LANGS, PLAIN, langId, langLabel, searchLangs } from '../code-langs.js';
+import { LANGS, PLAIN, langId, langLabel, langFromVSCode, searchLangs } from '../code-langs.js';
+import { looksLikeCode, htmlIsCode } from '../code-signs.js';
 import { highlight, cached, shownLang, drawLine, shiftTokens } from '../code-highlight.js';
 import { codeHistory, indentUnit, indent, newLine, closeBracket } from '../code-editing.js';
 import { itemsFromFenced } from '../code-text.js';
@@ -369,21 +370,61 @@ export function codeForPrint(it) {
 
 const inField = (el) => !!el && (/^(TEXTAREA|INPUT|SELECT)$/.test(el.tagName) || el.isContentEditable);
 
-/** Fenced Markdown pasted on an empty line, or on the canvas, becomes code, math and text blocks. */
+/** The language VS Code put on the clipboard with the text, or ''. */
+function vsCodeMode(dt) {
+  try { return String(JSON.parse(dt.getData('vscode-editor-data')).mode || ''); } catch { return ''; }
+}
+
+/** Pasted code as a block, or null when it reads as ordinary writing. */
+function codeFrom(dt) {
+  const text = dt.getData('text/plain').replace(/\r\n?/g, '\n');
+  if (!text.trim() || text.length > 1e6) return null;
+  const mode = vsCodeMode(dt);
+  if (/^(markdown|plaintext|log)$/.test(mode)) return null;
+  const many = text.trim().includes('\n');
+  if (!(many && (mode || htmlIsCode(dt.getData('text/html')))) && !looksLikeCode(text)) return null;
+  // Lines copied from deep inside a file lose the indent they share.
+  const lines = text.replace(/^\s*\n|\s+$/g, '').split('\n');
+  const pad = lines.filter((l) => l.trim()).map((l) => /^[ \t]*/.exec(l)[0]).reduce((a, b) => { let n = 0; while (n < a.length && a[n] === b[n]) n++; return a.slice(0, n); });
+  return newItem('code', { text: lines.map((l) => l.slice(pad.length)).join('\n'), lang: langFromVSCode(mode) });
+}
+
+function keepAsText(board, it) {
+  if (api.board() !== board) return;
+  const i = board.items.indexOf(it);
+  if (i < 0) return;
+  const { x, y, w, z } = it;
+  board.items[i] = Object.assign(newItem('text', { text: it.text }), Number.isFinite(x) ? { x, y, w, z } : {});
+  api.change();
+  api.rerender();
+}
+
+/** Code pasted on a line in Tidy or on the canvas becomes a code block; fenced Markdown becomes code, math and text blocks. */
 function onPaste(e) {
   const dt = e.clipboardData;
   if (e.defaultPrevented || !dt || !api.board() || [...dt.types].some((t) => t.startsWith('application/x-canvasnotes'))) return;
+  const mode = api.mode();
+  if ((mode !== 'tidy' && mode !== 'space') || dt.files.length) return;
   const ae = document.activeElement;
   if (ae && ae.closest && ae.closest('.popover, .modal, .palette, .ai-page, #board-title')) return;
-  if (api.mode() === 'tidy') {
-    if (!ae || !ae.closest || !ae.closest('.tidy .b-text') || ae.textContent.trim()) return;
+  let empty = true;
+  if (mode === 'tidy') {
+    if (!ae || !ae.closest || !ae.closest('.tidy .b-text')) return;
+    empty = !ae.textContent.trim();
   } else if (inField(ae)) return;
-  const items = itemsFromFenced(dt.getData('text/plain'));
-  if (!items) return;
+  let items = empty ? itemsFromFenced(dt.getData('text/plain')) : null;
+  if (!items) {
+    const code = codeFrom(dt);
+    // On a line with text, a word or a short piece of code belongs in the line.
+    if (!code || (!empty && !code.text.includes('\n'))) return;
+    items = [code];
+    const board = api.board();
+    toast('Added as a code block', 6000, { label: 'Keep as text', onClick: () => keepAsText(board, code) });
+  }
   e.preventDefault();
   e.stopPropagation();
   api.insertItems(items);
-  if (api.mode() === 'space' && items.length > 1) {
+  if (mode === 'space' && items.length > 1) {
     // The canvas fans new cards out; blocks of one text read better as a column.
     let y = items[0].y;
     for (const it of items) { it.x = items[0].x; it.y = y; it.auto = true; y += estimateH(it) + 16; }

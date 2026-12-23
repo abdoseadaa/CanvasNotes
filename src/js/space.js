@@ -10,7 +10,7 @@ import { importFile } from './media.js';
 import { recordVoice } from './recorder.js';
 import { spaceObjects, OBJECT_TOOLS } from './space-objects.js';
 import { connectDots } from './space-connect.js';
-import { api, settings } from './api.js';
+import { api, emit, settings } from './api.js';
 import { snapRect, unionRect, intersects } from './space-snap.js';
 import { createMinimap } from './space-minimap.js';
 import { TINTS, TINTABLE, applyTint, tintDot } from './tints.js';
@@ -31,6 +31,7 @@ const TOOLS = [
 
 const MIN_W = { text: 60, sticky: 120, checklist: 160, image: 60, video: 220, audio: 220, drawing: 40, divider: 60, link: 200, pdf: 200 };
 MIN_W.table = 140;
+MIN_W.sticker = 40;
 MIN_W.code = 200;
 MIN_W.math = 100;
 const ZMIN = 0.2;
@@ -108,6 +109,7 @@ export function renderSpace(container, board, ctx) {
     root.style.backgroundSize = `${g}px ${g}px`;
     root.style.backgroundPosition = `${view.x}px ${view.y}px`;
     zoomLabel.textContent = `${Math.round(view.z * 100)}%`;
+    emit('space:view', view);
     scheduleChrome();
   }
   function saveView() {

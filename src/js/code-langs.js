@@ -1,5 +1,6 @@
-// Languages for code blocks. Each id is a highlight.js language file, served
-// from /vendor/hljs-languages/ (see main.js) and loaded when it's first needed.
+// Languages for code blocks. Each id is a highlight.js language file (razor
+// aside); code-worker.js has the VS Code grammar that goes with it. Both are
+// served from /vendor/ (see main.js) and loaded when first needed.
 
 // id, label, other names and file extensions
 const LIST = [
@@ -10,7 +11,7 @@ const LIST = [
   ['cmake', 'CMake', ''],
   ['coffeescript', 'CoffeeScript', 'coffee'],
   ['cpp', 'C++', 'c++ cc cxx hpp hh arduino ino'],
-  ['csharp', 'C#', 'cs c# dotnet'],
+  ['csharp', 'C#', 'cs c# dotnet .net'],
   ['css', 'CSS', ''],
   ['dart', 'Dart', 'flutter'],
   ['delphi', 'Delphi', 'pascal pas'],
@@ -32,7 +33,7 @@ const LIST = [
   ['http', 'HTTP', 'https'],
   ['ini', 'INI and TOML', 'ini toml cfg conf env'],
   ['java', 'Java', ''],
-  ['javascript', 'JavaScript', 'js jsx mjs cjs node'],
+  ['javascript', 'JavaScript', 'js jsx react mjs cjs node'],
   ['json', 'JSON', 'jsonc json5'],
   ['julia', 'Julia', 'jl'],
   ['kotlin', 'Kotlin', 'kt kts'],
@@ -56,6 +57,7 @@ const LIST = [
   ['protobuf', 'Protocol Buffers', 'proto'],
   ['python', 'Python', 'py pyw python3'],
   ['r', 'R', ''],
+  ['razor', 'Razor', 'cshtml blazor'],
   ['ruby', 'Ruby', 'rb'],
   ['rust', 'Rust', 'rs'],
   ['scala', 'Scala', 'sc'],
@@ -63,14 +65,14 @@ const LIST = [
   ['scss', 'SCSS', 'sass'],
   ['sql', 'SQL', 'mysql sqlite tsql'],
   ['swift', 'Swift', ''],
-  ['typescript', 'TypeScript', 'ts tsx mts cts'],
+  ['typescript', 'TypeScript', 'ts tsx mts cts angular'],
   ['vbnet', 'Visual Basic', 'vb'],
   ['verilog', 'Verilog', 'v sv systemverilog'],
   ['vhdl', 'VHDL', 'vhd'],
   ['vim', 'Vim script', 'vimrc'],
   ['wasm', 'WebAssembly', 'wat'],
   ['x86asm', 'x86 assembly', 'asm nasm'],
-  ['xml', 'HTML and XML', 'html xml htm svg xhtml vue svelte plist xaml'],
+  ['xml', 'HTML and XML', 'html xml htm svg xhtml vue svelte plist xaml csproj'],
   ['yaml', 'YAML', 'yml'],
 ];
 
@@ -99,6 +101,13 @@ export function langFromFile(name) {
   const m = /\.([a-z0-9+#]{1,12})$/.exec(base);
   return m ? langId(m[1]) : '';
 }
+
+// VS Code's own names, where they differ. It puts the name on the clipboard.
+const VSCODE = {
+  javascriptreact: 'javascript', typescriptreact: 'typescript', shellscript: 'bash', 'objective-c': 'objectivec', 'objective-cpp': 'objectivec',
+  bat: 'dos', vb: 'vbnet', dockercompose: 'yaml', viml: 'vim', 'cuda-cpp': 'cpp', 'aspnetcorerazor': 'razor',
+};
+export const langFromVSCode = (mode) => VSCODE[String(mode || '').toLowerCase()] || langId(mode);
 
 /** Languages the picker shows for what was typed, best matches first. */
 export function searchLangs(q) {

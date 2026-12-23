@@ -8,7 +8,7 @@
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, on, settings, registerBoardMenu, registerCommand, registerSettingsRow } from '../api.js';
+import { api, on, settings, registerBoardMenu, registerCommand, registerSettings } from '../api.js';
 import { closeMenu, toast } from '../ui.js';
 import { flush, isUnsaved, scheduleSave } from '../store.js';
 import { aiBusy } from '../ai-core.js';
@@ -297,7 +297,10 @@ export async function setup() {
     },
   });
   registerCommand({ id: 'lock.now', label: 'Lock now', icon: 'lock', run: () => { if (unlocked.size) lockNow(); else toast('No board with a password is open.'); } });
-  registerSettingsRow(idleRow);
+  registerSettings({
+    tab: 'privacy', id: 'lock', title: 'Locked boards', order: 10, kw: 'password encrypt security',
+    hint: 'To lock a board, open its menu in the sidebar and choose Lock with password.', render: idleRow,
+  });
 
   window.cn.on('x:lock:due', lockWhenIdle);
   window.cn.on('x:lock:locked', (ids) => {

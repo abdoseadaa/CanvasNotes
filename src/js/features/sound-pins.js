@@ -12,6 +12,7 @@
 //   - At most two pins play at once. Everything stops when the view, the board
 //     or the window changes. Mute (top bar) is remembered on this PC.
 
+import { hushStickers } from '../stickers.js';
 import { h, svgEl, iconBtn, fmtTime, clamp } from '../dom.js';
 import { icon } from '../icons.js';
 import { api, on, registerCommand, registerInsert, registerItemActions } from '../api.js';
@@ -101,6 +102,7 @@ function start(pin, by) {
   // Sound you asked for starts right away; the rest fades in.
   pin.level = by === 'click' ? targetVolume(pin) : 0;
   pin.audio.volume = pin.level;
+  hushStickers();
   pin.audio.play().catch((err) => {
     if (err && err.name === 'AbortError') return;
     if (pin.on) stop(pin);
@@ -121,7 +123,10 @@ function stop(pin, keep = false) {
   pin.paint();
 }
 
-export function stopAll() { for (const p of playing()) stop(p); }
+export function stopAll() {
+  hushStickers();
+  for (const p of playing()) stop(p);
+}
 
 function loop() {
   loopId = 0;

@@ -8,7 +8,7 @@
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, emit, settings, registerCommand, getSettingsRows, getCommands, getBoardMenu } from '../api.js';
+import { api, emit, settings, registerCommand, registerSettings, getCommands, getBoardMenu } from '../api.js';
 import { openMenu, closeMenu, toast } from '../ui.js';
 import { boardIconEl, pickIcon } from './boardlook.js';
 
@@ -526,16 +526,6 @@ function onDragKey(e) {
 
 // ---------- settings ----------
 
-let settingsPanel = null;
-
-function closeSettings() {
-  if (!settingsPanel) return;
-  document.removeEventListener('pointerdown', settingsPanel.off, true);
-  document.removeEventListener('keydown', settingsPanel.key, true);
-  settingsPanel.el.remove();
-  settingsPanel = null;
-}
-
 function toggleRow(label, hint, checked, onChange) {
   const input = h('input', { type: 'checkbox', class: 'switch-input' });
   input.checked = !!checked;
@@ -552,38 +542,38 @@ export function setKeepInTray(v) {
 }
 
 /** The app version, so it's easy to tell which build is installed. */
-function versionFooter() {
-  const ver = h('span', { class: 'set-version' }, 'CanvasNotes');
-  window.cn.invoke('x:update:state').then((s) => {
-    if (s && s.current) ver.textContent = `CanvasNotes ${s.current}${s.enabled ? '' : ' (from source)'}`;
+function versionRow() {
+  const ver = h('span', { class: 'set-label' }, 'CanvasNotes');
+  window.cn.invoke('x:update:state').then((st) => {
+    if (st && st.current) ver.textContent = `CanvasNotes ${st.current}${st.enabled ? '' : ' (from source)'}`;
   }).catch(() => {});
-  const check = h('button', {
-    class: 'set-link',
-    onclick: () => { const c = getCommands().find((x) => x.id === 'app.update'); closeSettings(); if (c) c.run(); },
-  }, 'Check for updates');
-  return h('div', { class: 'set-foot' }, ver, check);
+  return h('div', { class: 'st-ver' },
+    h('span', { class: 'set-text' }, ver, h('span', { class: 'set-hint' }, 'Updates download on their own. A button in the top bar shows when one is ready.')),
+    h('button', { class: 'btn', onclick: () => { const c = getCommands().find((x) => x.id === 'app.update'); if (c) c.run(); } }, icon('refresh-cw', 15), 'Check for updates'));
 }
 
-function openSettings(anchor) {
-  closeMenu();
-  if (settingsPanel) { closeSettings(); return; }
-  const el = h('div', { class: 'popover settings-panel', role: 'dialog', 'aria-label': 'Settings' },
-    h('div', { class: 'pop-title' }, 'Settings'),
-    toggleRow('Keep running in the tray when the window is closed',
+function registerSections() {
+  registerSettings({
+    tab: 'general', id: 'window', title: 'Window', order: 10,
+    render: () => toggleRow('Keep running in the tray when the window is closed',
       'Ctrl+Alt+N quick notes keep working. Quit from the tray icon.',
       settings().keepInTray === true, (v) => setKeepInTray(v)),
-    ...getSettingsRows().map((fn) => fn(closeSettings)),
-    versionFooter());
-  document.body.append(el);
-  const r = anchor.getBoundingClientRect();
-  const pr = el.getBoundingClientRect();
-  el.style.left = `${Math.round(Math.min(r.right + 8, innerWidth - pr.width - 8))}px`;
-  el.style.top = `${Math.round(Math.max(8, Math.min(r.bottom - pr.height, innerHeight - pr.height - 8)))}px`;
-  const off = (e) => { if (!el.contains(e.target) && !anchor.contains(e.target)) closeSettings(); };
-  const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeSettings(); } };
-  setTimeout(() => document.addEventListener('pointerdown', off, true));
-  document.addEventListener('keydown', key, true);
-  settingsPanel = { el, off, key };
+  });
+  registerSettings({
+    tab: 'editing', id: 'space', title: 'Space', order: 10, kw: 'canvas map overview',
+    render: () => toggleRow('Show minimap', 'A small map of the canvas in the corner. Click it to move around.',
+      settings().spaceMinimap !== false, (v) => { settings().spaceMinimap = v; api.saveLibrary(); api.rerender(); }),
+  });
+  registerSettings({
+    tab: 'general', id: 'library', title: 'Your notes', order: 20, hint: 'Boards and media are plain files in a folder you own.',
+    find: () => [{ label: 'Open library folder', hint: 'Where your boards and media are saved', kw: 'files location backup' }],
+    render: () => h('button', { class: 'btn', onclick: () => window.cn.revealLibrary() }, icon('folder-open', 15), h('span', { class: 'set-label' }, 'Open library folder')),
+  });
+  registerSettings({
+    tab: 'general', id: 'about', title: 'Version', order: 90,
+    find: () => [{ label: 'Version', hint: 'Which version is running, and updates', kw: 'about check for updates build' }],
+    render: versionRow,
+  });
 }
 
 // ---------- setup ----------
@@ -597,16 +587,10 @@ export function setup() {
     el.addEventListener('pointerdown', onPointerDown);
     el.addEventListener('click', (e) => { if (suppressClick) { e.stopPropagation(); e.preventDefault(); suppressClick = false; } }, true);
   }
-  const foot = document.querySelector('.side-foot');
-  if (foot) {
-    const btn = h('button', { class: 'side-foot-btn', id: 'settings-btn' }, icon('settings', 16), h('span', {}, 'Settings'));
-    btn.addEventListener('click', () => openSettings(btn));
-    foot.append(btn);
-  }
+  registerSections();
   registerCommand({ id: 'sidebar.folder', label: 'New folder', icon: 'folder-plus', run: () => newFolder(null) });
   registerCommand({
     id: 'board.pin', label: 'Pin or unpin this board', icon: 'star',
     run: () => { const b = api.board() && boardById(api.board().id); if (b) togglePin(b); },
   });
-  registerCommand({ id: 'app.settings', label: 'Settings', icon: 'settings', run: () => { const b = document.getElementById('settings-btn'); if (b) openSettings(b); } });
 }

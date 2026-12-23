@@ -90,7 +90,7 @@ blockquote.xp-text { border-inline-start: 3px solid #1f1f1e; padding-inline-star
 .xp-audio { max-width: 420px; }
 .xp-drawing svg { display: block; height: auto; }
 
-/* Code (colors are the light set of css/code.css) and equations. */
+/* Code (VS Code's light colors, from css/code-colors.css) and equations. */
 .xp-code { margin: 10px 0; }
 .xp-cap { font-size: 9pt; color: #65645f; margin-bottom: 3px; break-after: avoid; }
 .xp-pre {
@@ -102,15 +102,15 @@ blockquote.xp-text { border-inline-start: 3px solid #1f1f1e; padding-inline-star
 .xp-code.nums .xp-pre { padding-left: calc(var(--cb-digits, 1) * 1ch + 30px); counter-reset: line; }
 .xp-code.nums .cb-l { position: relative; counter-increment: line; }
 .xp-code.nums .cb-l::before { content: counter(line); position: absolute; right: 100%; margin-right: 12px; white-space: pre; color: #9b9a96; }
-.xp-pre .c-k { color: #6a51b5; }
-.xp-pre .c-s { color: #2b713b; }
-.xp-pre .c-n { color: #99600f; }
-.xp-pre .c-c { color: #74736e; }
-.xp-pre .c-f { color: #2a5cb3; }
-.xp-pre .c-t { color: #2f6f6b; }
-.xp-pre .c-a, .xp-pre .c-v { color: #a83434; }
-.xp-pre .c-m { color: #97466a; }
-.xp-pre .c-add { color: #2b713b; background: #e3f1e6; }
-.xp-pre .c-del { color: #a83434; background: #f9e5e5; }
+.xp-pre { --text: #000; }
+.xp-pre .c-k, .xp-pre .c-m { color: var(--v-keyword); }
+.xp-pre .c-s { color: var(--v-string); }
+.xp-pre .c-n { color: var(--v-number); }
+.xp-pre .c-c { color: var(--v-comment); }
+.xp-pre .c-f { color: var(--v-function); }
+.xp-pre .c-t { color: var(--v-type); }
+.xp-pre .c-a, .xp-pre .c-v { color: var(--v-variable); }
+.xp-pre .c-add { color: var(--v-number); background: #e3f1e6; }
+.xp-pre .c-del { color: var(--v-string); background: #f9e5e5; }
 .xp-math { margin: 12px 0; text-align: center; break-inside: avoid; }
 .xp-math code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 9pt; white-space: pre-wrap; }

@@ -1,3 +1,4 @@
+import { hushStickers } from './stickers.js';
 import { h, fmtTime } from './dom.js';
 import { icon } from './icons.js';
 import { newItem } from './model.js';
@@ -61,6 +62,7 @@ const micName = (track) => {
  * Resolves with a new audio item, or null if cancelled or blocked.
  */
 export async function recordVoice() {
+  hushStickers();
   if (busy) return null;
   busy = true;
   let stream;

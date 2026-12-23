@@ -169,8 +169,8 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; user-select: none;
   padding: 5px 8px; border-radius: 6px; min-width: 80px; flex: 0 1 380px; text-overflow: ellipsis;
 }
 #board-title:hover, #board-title:focus { background: var(--hover); }
-#save-status { font-size: 12px; color: var(--text-3); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#save-status.error { color: var(--danger); }
+#save-status { font-size: 12px; color: var(--text-3); flex: 1; min-width: 50px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#save-status.error { color: var(--danger); min-width: min-content; }
 .seg { display: flex; background: var(--hover); border-radius: 9px; padding: 3px; gap: 2px; flex-shrink: 0; }
 .seg button {
   display: flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 7px;
