@@ -197,7 +197,7 @@ async function make(kind) {
   };
   try {
     if (engine === 'draw') {
-      const source = s.source && s.source.svg;
+      const source = s.source && s.source.svg && s.source.svg.replace(/="([^"']*)"/g, "='$1'"); // the quotes it's asked to answer with
       const request = `<request>\n${text}\n</request>${source ? `\n\n<drawing>\n${source}\n</drawing>` : ''}`;
       await Promise.all(Array.from({ length: c.count }, async (_, take) => {
         const r = await runAi('draw', { text: request, options: { kind, shape: s.shape, style: c.style, take, change: !!source }, quiet: true, onError: fail });

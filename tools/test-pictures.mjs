@@ -48,11 +48,13 @@ const tests = {
   },
   'the drawing task'() {
     const t = tasks.draw;
-    assert.match(t.system({ kind: 'sticker', shape: 'tall', style: 'cute' }), /viewBox="0 0 1024 1536"[\s\S]*sticker[\s\S]*kawaii/);
+    assert.match(t.system({ kind: 'sticker', shape: 'tall', style: 'cute' }), /viewBox='0 0 1024 1536'[\s\S]*sticker[\s\S]*kawaii/);
     assert.match(t.system({ change: true }), /<drawing>/);
     assert.ok(!/undefined|\[object/.test(t.system({ style: 'constructor', shape: 'toString', take: 99 })));
     assert.equal(t.clean({ name: ' A  cat ', svg: `<svg viewBox="0 0 9 9">${RECT}</svg>` }, {}).name, 'A cat');
     assert.throws(() => t.clean({ svg: 'sorry' }, {}), /didn't return a drawing/);
+    assert.throws(() => t.clean({ svg: `<svg viewBox="0 0 9 9">${RECT}<circle cx=` }, {}), /didn't get finished/);
+    assert.equal(t.clean({ name: 'x', svg: `<svg viewBox='0 0 9 9'><rect width='9' height='9'/></svg>\n` }, {}).svg.includes(RECT), true);
   },
   'requests to OpenAI'() {
     const a = P.pictureRequest({ prompt: ' a fox ', kind: 'sticker', style: 'cute', shape: 'wide', quality: 'high', count: 9 }, 'm');

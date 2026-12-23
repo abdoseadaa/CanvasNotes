@@ -40,6 +40,8 @@ The app updates itself. When a new version is ready, an **Update** button appear
 
 ![A database of invoices with their status and due dates, and a chart that follows it](docs/database-light.png)
 
+![A live list of unpaid invoices from two boards, with their total](docs/live-list-light.png)
+
 ![The chart builder: every type in its group, with the chart and its settings](docs/chart-builder-dark.png)
 
 ![A table that calculates its totals, and a chart that follows it](docs/chart-light.png)
@@ -110,6 +112,13 @@ The app updates itself. When a new version is ready, an **Update** button appear
 |---|---|
 | ![Part of a note selected, with the AI menu open on the formatting bar](docs/ai-menu-dark.png) | ![The selected text turned into a checklist, with the line above it unchanged](docs/ai-checklist-dark.png) |
 | Select the messy part of a note and pick **Turn into checklist**. | Only the selection becomes a checklist. The line above stays as it was. |
+
+| | |
+|---|---|
+| ![Generating an image: four drawings of a campsite by a lake to choose from](docs/ai-image-dark.png) | ![Generating a sticker: four avocado stickers with a white outline](docs/ai-sticker-light.png) |
+| **Generate an image**: describe it, then pick one or ask for a change. | **Generate a sticker**: it comes with a clear background. |
+
+![A camping page with a generated cover and a generated sticker beside the packing list](docs/ai-page-light.png)
 
 ![Ask my notes answering a question about a trip, with a link to the note it used](docs/ask-midnight.png)
 
