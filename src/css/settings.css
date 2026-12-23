@@ -49,3 +49,10 @@
   #app.in-settings { grid-template-columns: 190px minmax(0, 1fr); }
   .st-page .ai-col { padding: 24px 18px 48px; }
 }
+
+/* About */
+.abt-who { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
+.abt-face { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.abt-name { font-size: 17px; font-weight: 600; margin: 0; }
+.abt-who .ai-hint { margin: 2px 0 0; }
+.abt-logo { display: grid; place-items: center; width: 24px; color: var(--text-2); flex-shrink: 0; }

@@ -40,6 +40,7 @@ const features = [
   import('./stickers.js'),
   import('./page-width.js'),
   import('./site.js'),
+  import('./about.js'),
   import('./settings.js'),
 ];
 

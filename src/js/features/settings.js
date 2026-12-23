@@ -2,7 +2,7 @@
 // and a search over every setting.
 //
 // Sections come from registerSettings() in api.js, each shown as a card. A
-// feature with a page of its own (AI, Weekly recap) fills a whole tab with
+// feature with a page of its own (AI, Weekly recap, About) fills a whole tab with
 // registerSettingsTab(). openSettings('ai') opens at a tab.
 
 import { h } from '../dom.js';
@@ -18,6 +18,7 @@ const TABS = [
   { id: 'privacy', label: 'Privacy', icon: 'lock', sub: 'Boards you lock with a password.' },
   { id: 'ai', label: 'AI', icon: 'sparkles', sub: 'Write, summarize, tidy up and ask about your notes, read images and transcribe voice notes, with your own Anthropic or OpenAI key.' },
   { id: 'recap', label: 'Weekly recap', icon: 'calendar-range', sub: 'What changed on your boards, what moved forward, and what is still open.' },
+  { id: 'about', label: 'About', icon: 'info', sub: 'The person behind CanvasNotes.' },
 ];
 
 let page = null; // { el, nav, tab, off, show }
