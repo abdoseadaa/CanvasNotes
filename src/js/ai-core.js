@@ -15,7 +15,7 @@ import { newItem, estimateH, itemText, uid } from './model.js';
 import { sanitizeHTML, htmlToText, joinContent } from './rich.js';
 import { tableFromGrid, tableReader } from './table-model.js';
 import { moveTask } from './due-core.js';
-import { codeFence, mathFence } from './code-text.js';
+import { codeFence, mathFence, requestAsCode } from './code-text.js';
 
 const TEXTUAL = ['text', 'sticky', 'checklist', 'table', 'db', 'code', 'math'];
 export const isTextual = (items) => items.length > 0 && items.every((it) => TEXTUAL.includes(it.type));
@@ -25,7 +25,7 @@ export const isTextual = (items) => items.length > 0 && items.every((it) => TEXT
  * after them instead of in their place. Actions that edit wording can use this
  * in `when` to stay off them.
  */
-export const hasVerbatim = (items) => items.some((it) => it.type === 'code' || it.type === 'math' || it.type === 'db');
+export const hasVerbatim = (items) => items.some((it) => it.type === 'code' || it.type === 'math' || it.type === 'db' || it.type === 'request');
 
 // ---------- state ----------
 
@@ -67,6 +67,7 @@ export function sourceText(items) {
       return (it.rows || []).map((r) => (it.cols || []).map((c) => read(r, c)).join('\t')).join('\n');
     }
     if (it.type === 'code') return codeFence(it);
+    if (it.type === 'request') return codeFence(requestAsCode(it));
     if (it.type === 'math') return mathFence(it);
     return itemText(it);
   }).filter((s) => s.trim()).join('\n\n');

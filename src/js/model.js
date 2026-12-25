@@ -8,6 +8,7 @@ import { newTable, tableText, tableHeight } from './table-model.js';
 import { newDeck, cardsText, cardsHeight } from './cards-model.js';
 import { newDb, newDbList, dbText, dbHeight } from './db-model.js';
 import { cardHeight, drawingText, CARD_H } from './draw-core.js';
+import { newRequest, requestText } from './request-core.js';
 
 export const uid = () => crypto.randomUUID();
 
@@ -29,6 +30,7 @@ DEFAULT_W.code = 480;
 DEFAULT_W.sticker = 180;
 DEFAULT_W.math = 340;
 DEFAULT_W.drawref = 640;
+DEFAULT_W.request = 560;
 Object.assign(DEFAULT_W, { chart: 560, embed: 560, site: 640, db: 760, dblist: 760 });
 
 export function newItem(type, props = {}) {
@@ -54,6 +56,7 @@ export function newItem(type, props = {}) {
     case 'soundpin': Object.assign(base, { file: '', duration: 0, label: '', play: 'zoom', color: 'blue' }); break;
     case 'chart': Object.assign(base, { table: null, kind: 'bar', labelCol: null, ys: [], group: null, agg: 'none', height: 320 }); break;
     case 'embed': Object.assign(base, { url: '', height: 420 }); break;
+    case 'request': Object.assign(base, newRequest()); break; // request-core.js
     case 'site': Object.assign(base, { file: null, entry: 'index.html', title: '', text: '', height: 440 }); break;
     // kind: 'still' | 'anim' | 'video' (stickers.js). poster: { file }, a still of a video.
     case 'sticker': Object.assign(base, { file: '', kind: 'still', iw: 512, ih: 512, shape: 'original', name: '' }); break;
@@ -94,6 +97,7 @@ export function estimateH(it) {
     case 'shape': case 'frame': return it.height || 100;
     case 'chart': return it.height || 320;
     case 'embed': return it.height || 420;
+    case 'request': return 120 + (it.bodyKind && it.bodyKind !== 'none' ? 70 + Math.min(30, String(it.body || '').split('\n').length) * 20 : 0);
     case 'site': return it.height || 440;
     case 'table': return tableHeight(it);
     case 'cards': return cardsHeight(it);
@@ -202,6 +206,8 @@ export function itemText(it) {
       return [it.title || '', it.text || ''].filter(Boolean).join('\n');
     case 'embed':
       return [it.title || '', it.url || ''].filter(Boolean).join('\n');
+    case 'request':
+      return requestText(it);
     default:
       return String(it.text || it.title || '');
   }
@@ -210,7 +216,7 @@ export function itemText(it) {
 /** #tags in an item's text, lower-cased, without the '#'. */
 export function itemTags(it) {
   const out = new Set();
-  if (it && (it.type === 'code' || it.type === 'math' || it.type === 'site')) return []; // #include and #fff aren't tags
+  if (it && (it.type === 'code' || it.type === 'math' || it.type === 'site' || it.type === 'request')) return []; // #include and #fff aren't tags
   const re = /(^|[\s(])#([\p{L}\p{N}_-]{1,40})/gu;
   let m;
   const text = itemText(it);

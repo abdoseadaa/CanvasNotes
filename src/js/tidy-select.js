@@ -11,11 +11,11 @@ import { itemText, uid } from './model.js';
 import { sanitizeHTML } from './rich.js';
 import { getItemActions } from './api.js';
 import { dbPrint, dbTable } from './db-print.js';
-import { codeFence, mathFence, codeHtml, mathHtml } from './code-text.js';
+import { codeFence, mathFence, codeHtml, mathHtml, requestAsCode } from './code-text.js';
 import { openMenu, toast } from './ui.js';
 
 const MIME = 'application/x-canvasnotes-blocks+json';
-const NO_DRAG = 'button, input, select, textarea, video, audio, iframe, canvas, a[href], .gutter, .b-table, .b-drawing, .tbl, .db, .free-drag > .blk-body, .stk-size';
+const NO_DRAG = 'button, input, select, textarea, video, audio, iframe, canvas, a[href], .gutter, .b-table, .b-drawing, .tbl, .db, .free-drag > .blk-body, .stk-size, .rq-res, .rq-panel';
 
 /**
  * opts: { board, ctx, scroller, col, rows (Map id -> row), removeBlock(it, save), insertItems(items) }
@@ -209,6 +209,7 @@ export function setupBlockSelect(opts) {
         if (all) { e.preventDefault(); selectAll(); }
         return; // first press: the editor selects its own text
       }
+      if (ae && ae.closest && ae.closest('.rq-scroll')) return; // the answer selects its own text
       if (!inTextField(ae) && (!ae || ae === document.body || scroller.contains(ae))) { e.preventDefault(); selectAll(); }
       return;
     }
@@ -278,7 +279,7 @@ export function setupBlockSelect(opts) {
     if (!items) return;
     const ae = document.activeElement;
     if (ae && ae.closest && ae.closest('.popover, .modal, .palette, .ai-page, #board-title')) return;
-    if (ae && ae.closest && ae.closest('.b-table, .b-code, .b-math')) return;
+    if (ae && ae.closest && ae.closest('.b-table, .b-code, .b-math, .b-request')) return;
     if (!items.length) return;
     e.preventDefault();
     e.stopPropagation();
@@ -342,6 +343,7 @@ function plainBlock(it) {
   }
   if (it.type === 'divider') return '---';
   if (it.type === 'code') return codeFence(it);
+  if (it.type === 'request') return codeFence(requestAsCode(it));
   if (it.type === 'math') return mathFence(it);
   const t = itemText(it);
   return t || null;
@@ -375,6 +377,8 @@ function htmlBlock(it) {
     node = el('hr');
   } else if (it.type === 'code') {
     node = codeHtml(it);
+  } else if (it.type === 'request') {
+    node = codeHtml(requestAsCode(it));
   } else if (it.type === 'math') {
     node = mathHtml(it);
   } else if (it.type === 'table') {

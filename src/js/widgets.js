@@ -22,6 +22,7 @@ import { objectWidget } from './objects.js';
 import { chartWidget } from './features/chart.js';
 import { embedWidget } from './features/embed.js';
 import { siteWidget } from './features/site.js';
+import { requestWidget } from './features/request.js';
 import { stickerWidget } from './features/stickers.js';
 import { applyTint } from './tints.js';
 import { dueSlot, tick } from './due.js';
@@ -69,6 +70,7 @@ function widgetFor(it, c) {
     case 'chart': return chartWidget(it, c);
     case 'embed': return embedWidget(it, c);
     case 'site': return siteWidget(it, c);
+    case 'request': return requestWidget(it, c);
     case 'sticker': return stickerWidget(it, c);
     case 'divider': return h('div', { class: 'divider-wrap' }, h('div', { class: 'divider' }));
     case 'shape': case 'frame': case 'arrow': return objectWidget(it, c);

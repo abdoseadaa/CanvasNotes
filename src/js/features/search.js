@@ -13,13 +13,13 @@ import { closeMenu } from '../ui.js';
 const TYPE_ICON = {
   sticky: 'sticky-note', checklist: 'list-checks', image: 'image', sticker: 'sticker', audio: 'mic', drawing: 'pencil', drawref: 'pencil', divider: 'minus',
   table: 'table', link: 'link', pdf: 'file-text', shape: 'shapes', frame: 'frame', arrow: 'move-up-right', cards: 'layers', code: 'code', math: 'sigma', soundpin: 'map-pin',
-  db: 'database', dblist: 'radio', chart: 'chart-column', embed: 'app-window', site: 'panels-top-left',
+  db: 'database', dblist: 'radio', chart: 'chart-column', embed: 'app-window', request: 'send', site: 'panels-top-left',
 };
 const STYLE_ICON = { h1: 'heading-1', h2: 'heading-2', bullet: 'list', quote: 'quote' };
 const TYPE_LABEL = {
   text: 'Text', sticky: 'Sticky note', checklist: 'Checklist', image: 'Image', video: 'Video', audio: 'Voice note', drawing: 'Drawing', drawref: 'Linked drawing',
   table: 'Table', link: 'Link', pdf: 'PDF', shape: 'Shape', frame: 'Frame', arrow: 'Arrow', cards: 'Flashcards', code: 'Code', math: 'Equation', soundpin: 'Sound pin',
-  db: 'Database', dblist: 'Live list', chart: 'Chart', embed: 'Web page', site: 'Imported page',
+  db: 'Database', dblist: 'Live list', chart: 'Chart', embed: 'Web page', request: 'API request', site: 'Imported page',
 };
 
 export function itemIcon(r) {

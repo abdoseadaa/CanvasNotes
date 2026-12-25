@@ -3,6 +3,7 @@
 
 import { h } from './dom.js';
 import { newItem } from './model.js';
+import { requestHttp } from './request-core.js';
 import { langId } from './code-langs.js';
 import { shownLang } from './code-highlight.js';
 import { mathML } from './math-render.js';
@@ -17,6 +18,9 @@ export function codeFence(it) {
   const lang = shownLang(it) || (name ? 'text' : '');
   return `${fence}${lang}${name ? ` title="${name}"` : ''}\n${text}\n${fence}`;
 }
+
+/** A request as a code block, for everywhere that shows one as text. */
+export const requestAsCode = (it) => ({ id: `${it.id}-http`, type: 'code', lang: 'http', name: String(it.title || ''), text: it.url || it.body ? requestHttp(it) : '' });
 
 /** $$ … $$ on its own lines. Blank lines would end the block in Markdown, so they go. */
 export function mathFence(it) {

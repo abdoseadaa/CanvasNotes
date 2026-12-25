@@ -16,6 +16,7 @@ import { cardsPrint } from '../cards.js';
 import { calcTable, summaryTexts } from '../table-model.js';
 import { dueNote } from '../due-core.js';
 import { codeForPrint } from './code.js';
+import { requestAsCode } from '../code-text.js';
 import { mathForPrint, fitMath } from './math.js';
 import { chartSvg } from '../chart-draw.js';
 import { dbPrint, dbTable } from '../db-print.js';
@@ -244,6 +245,7 @@ function itemBlock(it) {
     case 'site': return h('div', { class: 'xp-drawing' }, siteStill(it));
     case 'divider': return h('hr', { class: 'xp-hr' });
     case 'code': return codeForPrint(it);
+    case 'request': return codeForPrint(requestAsCode(it));
     case 'math': return mathForPrint(it);
     default: {
       const t = itemText(it);

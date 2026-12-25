@@ -1,0 +1,95 @@
+/* The request block (src/js/features/request.js) */
+
+.rq { display: flex; flex-direction: column; min-width: 0; padding-bottom: 8px; }
+.rq-head { display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 5px 0 13px; color: var(--text-3); }
+.rq-name {
+  flex: 1; min-width: 0; height: 26px; padding: 0 6px; border: 0; border-radius: 6px; outline: none; background: none;
+  font-size: 13px; font-weight: 500; color: var(--text); text-overflow: ellipsis;
+}
+.rq-name::placeholder { color: var(--text-3); font-weight: 400; }
+.rq-name:focus { background: var(--hover); }
+.rq .ibtn { width: 26px; height: 26px; }
+.rq .ibtn[hidden] { display: none; }
+
+.rq-line { display: flex; gap: 8px; padding: 2px 10px 0; }
+.rq-addr { flex: 1; min-width: 0; display: flex; border: 1px solid var(--border-2); border-radius: 8px; background: var(--bg); }
+.rq-addr:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+.rq-method {
+  display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 0 9px 0 11px; border-right: 1px solid var(--border);
+  border-radius: 7px 0 0 7px; font-size: 12px; font-weight: 600; color: var(--text-2);
+}
+.rq-method:hover { background: var(--hover); }
+.rq-method .ic { color: var(--text-3); }
+.rq-method[data-m="GET"], .rq-status.s2 { color: var(--st-green-t); }
+.rq-method[data-m="POST"], .rq-status.s3, .rq-status.s1 { color: var(--st-blue-t); }
+.rq-method[data-m="PUT"], .rq-method[data-m="PATCH"], .rq-status.s4 { color: var(--st-yellow-t); }
+.rq-method[data-m="DELETE"], .rq-status.s5 { color: var(--st-pink-t); }
+.rq-url, .rq-in, .rq-hlist, .rq-secret { font-family: "Cascadia Mono", Consolas, ui-monospace, monospace; font-variant-ligatures: none; }
+.rq-url { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 0; outline: none; background: none; font-size: 12.5px; direction: ltr; text-overflow: ellipsis; }
+.rq-url::placeholder, .rq-in::placeholder { font-family: var(--font, inherit); color: var(--text-3); }
+.rq-send { height: 34px; min-width: 66px; justify-content: center; }
+
+.rq-tabs { display: flex; gap: 2px; padding: 8px 8px 0; }
+.rq-tab { height: 26px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; color: var(--text-2); }
+.rq-tab:hover { background: var(--hover); color: var(--text); }
+.rq-tab.on { background: var(--hover); color: var(--text); font-weight: 500; }
+.rq-n { margin-left: 5px; color: var(--accent); font-weight: 600; }
+.rq-n:empty { display: none; }
+
+.rq-panel { padding: 8px 10px 2px; cursor: default; }
+.rq-panel[hidden], .rq-res[hidden] { display: none; }
+.rq-rows { display: flex; flex-direction: column; gap: 4px; }
+.rq-row { display: flex; align-items: center; gap: 4px; }
+.rq-in {
+  flex: 1 1 0; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; outline: none; background: var(--bg);
+  font-size: 12.5px; direction: ltr;
+}
+.rq-in:focus { border-color: var(--accent); }
+.rq-row .rq-val { flex-grow: 1.5; }
+.rq-row.off .rq-in { color: var(--text-3); text-decoration: line-through; }
+.rq-check { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 26px; flex-shrink: 0; color: var(--text-2); }
+.rq-row.blank .rq-check, .rq-row.blank .ibtn { visibility: hidden; }
+.rq-row .ibtn { color: var(--text-3); }
+.rq-auth { display: flex; gap: 6px; margin-top: 8px; }
+.rq-hint { margin-top: 6px; font-size: 12px; color: var(--text-3); }
+.rq-hint:empty { display: none; }
+.rq-bodytop { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.rq-link { height: 24px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; color: var(--text-2); }
+.rq-link:hover { background: var(--hover); color: var(--text); }
+.rq-seg { display: inline-flex; gap: 1px; padding: 2px; border-radius: 7px; background: var(--hover); }
+.rq-seg button { height: 22px; padding: 0 8px; border-radius: 5px; font-size: 12px; color: var(--text-2); white-space: nowrap; }
+.rq-seg button:hover { color: var(--text); }
+.rq-seg button.on { background: var(--card); color: var(--text); box-shadow: 0 0 0 1px var(--border-2); }
+
+/* The body is a code block without its header. */
+.rq-panel .cb { border: 1px solid var(--border); border-radius: 8px; box-shadow: none; }
+.rq-panel .cb:focus-within { border-color: var(--accent); }
+.rq-panel .cb-head { display: none; }
+.rq-panel .cb-layer, .rq-panel .cb-ta { padding-top: 8px; padding-bottom: 8px; }
+.rq-panel .cb-in { min-height: 56px; }
+
+.rq-res { margin-top: 10px; border-top: 1px solid var(--border); cursor: default; }
+.rq-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 7px 6px 5px 13px; }
+.rq-status { font-size: 12.5px; font-weight: 600; }
+.rq-meta { font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.rq-gap { flex: 1; }
+.rq-btns { display: flex; gap: 1px; }
+.rq-res > .rq-hint { margin: 0; padding: 0 13px 5px; }
+.rq-msg { display: flex; align-items: center; gap: 8px; padding: 10px 13px 4px; font-size: 13px; color: var(--text-3); }
+.rq-err { color: var(--danger); overflow-wrap: anywhere; }
+.rq-err .ic { flex-shrink: 0; }
+.rq-scroll { max-height: 300px; overflow: auto; outline: none; user-select: text; border-top: 1px solid transparent; }
+.rq-scroll.tall { max-height: 72vh; }
+.rq-scroll:focus-visible { border-top-color: var(--accent); }
+.rq-scroll .cb-layer { white-space: pre-wrap; overflow-wrap: anywhere; padding: 2px 14px 8px 13px; color: var(--code-text); cursor: text; }
+.rq-more { display: block; width: 100%; height: 28px; margin-bottom: -8px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--text-2); }
+.rq-more[hidden] { display: none; }
+.rq-more:hover { background: var(--hover); color: var(--text); }
+.rq-hlist { padding: 2px 13px 8px; font-size: 12.5px; line-height: 20px; cursor: text; }
+.rq-hlist > div { display: flex; gap: 12px; overflow-wrap: anywhere; }
+.rq-hlist b { flex: 0 0 34%; font-weight: 400; color: var(--text-2); }
+.rq-hlist span { flex: 1; min-width: 0; }
+.rq-img { padding: 6px 13px 10px; }
+.rq-img img { display: block; max-width: 100%; border-radius: 6px; }
+
+.sitem.t-request { cursor: grab; }

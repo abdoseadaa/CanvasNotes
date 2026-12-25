@@ -84,6 +84,7 @@ function drawItem(it, missing) {
     case 'soundpin': return fileCard('map-pin', it.label || 'Sound pin', sub(fmtTime(it.duration)));
     case 'chart': return h('div', { class: 'ver-card' }, drawChart(it, { width: 480, height: Math.max(200, Math.min(600, +it.height || 320)) }).svg);
     case 'cards': return h('div', { class: 'ver-card' }, itemText(it).trim() || 'No cards yet');
+    case 'request': return h('div', { class: 'ver-card' }, h('pre', { class: 'ver-code', dir: 'ltr' }, itemText(it) || 'Empty request'));
     case 'embed': return fileCard('app-window', it.title || it.url || 'Web page', it.title ? String(it.url || '') : 'Web page');
     case 'site': return siteStill(it);
     case 'divider': return h('div', { class: 'ver-line' });

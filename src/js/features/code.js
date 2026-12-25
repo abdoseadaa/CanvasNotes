@@ -25,7 +25,7 @@ const nameOf = (id) => langLabel(id) || id;
 // ---------- the colored copy ----------
 
 /** One div per line. set(text) keeps it equal to the field; color(lines) applies the worker's answer. */
-function codeLayer() {
+export function codeLayer() {
   const el = h('div', { class: 'cb-layer', 'aria-hidden': 'true' });
   let texts = [];
   let toks = []; // per line, or null

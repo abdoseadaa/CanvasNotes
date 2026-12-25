@@ -39,6 +39,7 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Live lists: one list of rows from the databases on all your boards, such as every unpaid invoice. Edit a row there and it changes on its own board. Boards with a password are left out.
 - Charts: 57 types in six groups, from columns, lines and donuts to heatmaps, funnels, timelines, flows and gauges. Add one anywhere with `/chart`, type or paste its numbers, or point it at a table, database or live list and it follows the rows. Types that don't fit your numbers are dimmed. AI can suggest the best one.
 - Code blocks with the colors of Visual Studio Code, for about 70 languages. Paste code from an editor and it becomes a block by itself (one click keeps it as text), or type three backticks. The language is detected, with line numbers and a copy button when you want them.
+- API requests: type `/request`, or `GET https://…` on an empty line, and press Send. Set parameters, headers, a token and a JSON, form or text body, and read the answer in color with its status, time and size. Paste a cURL command to fill it in, or copy one out. It works with servers on your own PC, and tokens are kept encrypted outside your notes.
 - Math: type `$$` to write an equation in LaTeX, with a live preview and a symbol palette.
 - Sample data: insert a table of made-up people, prices and dates, or placeholder paragraphs. No AI needed.
 - `@` links to other boards and `#tags`. Every page shows which boards link to it.

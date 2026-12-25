@@ -16,7 +16,7 @@ import { drawingName, elsOf } from '../draw-core.js';
 import { cardsMarkdown } from '../cards.js';
 import { tableReader, summaryTexts } from '../table-model.js';
 import { dueNote } from '../due-core.js';
-import { codeFence, mathFence } from '../code-text.js';
+import { codeFence, mathFence, requestAsCode } from '../code-text.js';
 import { chartSvg } from '../chart-draw.js';
 import { buildModel, dataOf } from '../chart-data.js';
 import { dbPrint } from '../db-print.js';
@@ -172,6 +172,7 @@ export function boardToMarkdown(board) {
         push(cardsMarkdown(it));
         break;
       case 'code': push(codeFence(it)); break;
+      case 'request': push(codeFence(requestAsCode(it))); break;
       case 'math': push(mathFence(it)); break;
       default: {
         // Item types added later still export their text.
