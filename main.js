@@ -173,12 +173,17 @@ async function loadLibrary() {
   for (const id of ids) {
     if (lib.boards.some((b) => b.id === id)) continue;
     const b = await readJson(path.join(BOARDS, `${id}.json`));
-    if (b) lib.boards.push({ id, title: b.title || 'Untitled', updatedAt: b.updatedAt || 0 });
+    if (b) lib.boards.push({ id, title: b.title || 'Untitled', updatedAt: b.updatedAt || 0, mode: b.mode });
   }
   // The files say which boards have a password, not library.json.
   await Promise.all(lib.boards.map(async (b) => {
     const locked = await boards.checkLocked(b.id).catch(() => null);
     if (locked) b.locked = true; else if (locked === false) delete b.locked;
+  }));
+  // Boards from before 2.7 have no view here yet, and the sidebar shows its icon.
+  await Promise.all(lib.boards.filter((b) => !b.mode && !b.locked).map(async (b) => {
+    const board = await readJson(path.join(BOARDS, `${b.id}.json`));
+    if (board) b.mode = board.mode || 'tidy';
   }));
   return lib;
 }

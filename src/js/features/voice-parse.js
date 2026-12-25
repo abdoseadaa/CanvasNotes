@@ -62,7 +62,7 @@ export function splitItems(s) {
 // Commands that have an action of their own.
 const AS_ACTION = {
   'board.new': { type: 'new_board', title: '' }, 'view.tidy': { type: 'set_view', view: 'tidy' }, 'view.space': { type: 'set_view', view: 'space' },
-  'view.kanban': { type: 'set_view', view: 'kanban' }, 'view.calendar': { type: 'set_view', view: 'calendar' },
+  'view.kanban': { type: 'set_view', view: 'kanban' }, 'view.calendar': { type: 'set_view', view: 'calendar' }, 'view.draw': { type: 'set_view', view: 'draw' },
   'edit.undo': { type: 'undo' }, 'edit.redo': { type: 'redo' }, 'search.open': { type: 'search', query: '' },
 };
 export const commandAction = (id) => (Object.hasOwn(AS_ACTION, id) ? { ...AS_ACTION[id] } : { type: 'run_command', command: id });
@@ -127,8 +127,8 @@ export function parse(text, ctx, { loose = false } = {}) {
   if (m) { const b = findBoards(unquote(m[1]), ctx.boards); return b.length ? either(b.map((x) => ({ type: 'delete_board', board: x.id }))) : null; }
   if (/^(?:delete|remove)\s+(?:this|that|it|these|those|the selection|selected (?:notes?|cards?|blocks?)|the selected (?:notes?|cards?|blocks?)|this (?:note|card|block))$/i.test(s)) return sure({ type: 'delete_selection' });
 
-  m = /^(?:(?:switch|change|go|turn)\s+(?:me\s+)?(?:back\s+)?to\s+|show\s+(?:me\s+)?)?(?:the\s+)?(space|tidy|kanban|calendar)(?:\s+(?:view|mode))?$/i.exec(s);
-  if (m) return sure({ type: 'set_view', view: m[1].toLowerCase() });
+  m = /^(?:(?:switch|change|go|turn)\s+(?:me\s+)?(?:back\s+)?to\s+|show\s+(?:me\s+)?)?(?:the\s+)?(space|tidy|kanban|calendar|draw|drawing)(?:\s+(?:view|mode))?$/i.exec(s);
+  if (m) return sure({ type: 'set_view', view: m[1].toLowerCase().replace('drawing', 'draw') });
 
   m = /^(?:add|make|create|new|start|write)?\s*(?:me\s+)?(?:a\s+|an\s+)?(?:new\s+)?(?:(\w+)\s+)?(?:checklist|check list|to-?\s?do list|todo|list)(?:\s+(?:called|named|titled)\s+(.+?))?\s*(?::|\bwith\b|\bof\b|\bcontaining\b)\s*(.+)$/i.exec(s);
   if (m && !/^(?:a|an|the|my|new|bullet|bulleted)$/i.test(m[1] || '')) {

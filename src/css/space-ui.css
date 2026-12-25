@@ -13,7 +13,7 @@
 .txwrap.tint { border-radius: 8px; padding: 2px 10px; }
 .sitem .txwrap.tint { padding: 6px 12px; border-radius: 10px; }
 .drawing.tint { border-radius: 10px; }
-.pad.tint { border-color: color-mix(in srgb, var(--tint-d) 45%, transparent); }
+.dw-frame-card.tint { border-color: color-mix(in srgb, var(--tint-d) 45%, transparent); }
 
 /* ---------- lock ---------- */
 
@@ -83,9 +83,6 @@
 .pen-tool { width: 28px; height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: var(--text-2); flex-shrink: 0; }
 .pen-tool:hover { background: var(--hover); color: var(--text); }
 .pen-tool.on { background: var(--accent-bg); color: var(--accent); }
-.pad-tools { gap: 4px; }
-.pad-tools .pen-dot { margin: 0 1px; }
-.pad-sep { width: 1px; height: 18px; background: var(--border-2); margin: 0 3px; }
 .eraser-ring {
   position: absolute; left: 0; top: 0; z-index: 4; display: none; pointer-events: none; border-radius: 50%;
   border: 1.5px solid var(--text-2); background: var(--hover);

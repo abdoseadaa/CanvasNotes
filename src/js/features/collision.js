@@ -3,7 +3,7 @@
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, registerCommand, registerInsert } from '../api.js';
+import { api, registerCommand, registerInsert, viewIcon } from '../api.js';
 import { toast, openMenu } from '../ui.js';
 import { ensureAi, runAi, textFromBlock } from '../ai-core.js';
 import { newItem } from '../model.js';
@@ -123,7 +123,7 @@ export async function openCollision() {
     if (!r || !body.isConnected) return;
     const usable = new Set(r.boards.map((b) => b.id));
     const list = api.library().boards.filter((b) => usable.has(b.id)).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 40);
-    openMenu({ x: r0.left, y: r0.bottom + 4, flipY: r0.top }, [{ heading: 'Keep on' }, ...list.map((b) => ({ label: b.title || 'Untitled', icon: 'file-text', onClick: () => keep(b.id) }))]);
+    openMenu({ x: r0.left, y: r0.bottom + 4, flipY: r0.top }, [{ heading: 'Keep on' }, ...list.map((b) => ({ label: b.title || 'Untitled', icon: viewIcon(b.mode), onClick: () => keep(b.id) }))]);
   }
 
   async function keep(boardId) {

@@ -129,7 +129,7 @@ export function openDay(key = todayKey()) {
     const t = (await fromTemplate()) || {};
     const title = longDate(key);
     const b = await api.createBoard({
-      title: title.charAt(0).toLocaleUpperCase() + title.slice(1), items: t.items || [], mode: ['space', 'kanban', 'calendar'].includes(t.mode) ? t.mode : 'tidy',
+      title: title.charAt(0).toLocaleUpperCase() + title.slice(1), items: t.items || [], mode: ['space', 'kanban', 'calendar', 'draw'].includes(t.mode) ? t.mode : 'tidy',
       extra: { ...(t.extra || {}), daily: key }, open: false,
     });
     const m = api.library().boards.find((x) => x.id === b.id);

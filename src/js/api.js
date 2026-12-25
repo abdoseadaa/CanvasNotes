@@ -12,13 +12,15 @@ export const api = {
   library: () => null,
   /** The open board object (live; mutate it and call api.change()). */
   board: () => null,
-  /** Current view: 'tidy' | 'space' | 'kanban' | 'calendar'. */
+  /** Current view: 'tidy' | 'space' | 'kanban' | 'calendar' | 'draw'. */
   mode: () => 'tidy',
   /** Mark the open board as changed (saves and records undo). */
   change: () => {},
+  /** Make what changed so far an undo step now, instead of once typing settles. */
+  commit: () => {},
   /** Re-render the current view from the board data. */
   rerender: () => {},
-  /** Open a board. opts.reveal = item id to scroll to and highlight. */
+  /** Open a board. opts.reveal = item id to scroll to and highlight; opts.draw = drawing to open in the Draw view. */
   openBoard: async (_id, _opts) => {},
   /** Id of the board on screen, also when it's locked and board() is null. */
   openId: () => null,
@@ -50,6 +52,11 @@ export const api = {
 
 const commands = new Map();
 const listeners = new Set();
+
+const VIEW_ICONS = { tidy: 'layout-list', space: 'layout-grid', kanban: 'square-kanban', calendar: 'calendar-days', draw: 'pen-tool' };
+
+/** The icon of a view; a board without an icon of its own shows it (meta.mode in the library). */
+export const viewIcon = (mode) => (Object.hasOwn(VIEW_ICONS, mode) ? VIEW_ICONS[mode] : 'file-text');
 
 export function registerCommand(cmd) {
   commands.set(cmd.id, cmd);
@@ -100,6 +107,9 @@ export function settings() {
 // 'space:view' ({ x, y, z }): the canvas moved or zoomed
 // 'page:close': pages over the board area should close
 // 'tasks:changed' (a task was changed from outside the view)
+// 'drawing:changed' ({ id, from }): a drawing of the open board changed; from: the card it changed on
+// 'drawings:elsewhere' ([board ids]): drawings on other boards changed
+// 'draw:show' (item id): the Draw view should show this drawing
 const bus = new Map();
 export function on(event, fn) {
   if (!bus.has(event)) bus.set(event, new Set());

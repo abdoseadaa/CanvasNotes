@@ -7,12 +7,13 @@
 
 import { h, iconBtn } from './dom.js';
 import { icon } from './icons.js';
-import { api, on } from './api.js';
+import { api, emit, on } from './api.js';
 import { openMenu, toast } from './ui.js';
 import { boardTasks, addDays, addMonths, byDue, dayDate, fmtTimeOf, isOverdue, isoDate, monthWeeks, parseDue, setDue, weekStart } from './due-core.js';
 import { addTask, allTasks, closePopover, firstDay, flash, fullDate, openDuePicker, patchTask, patchWithUndo, popover, removeTask, showTask, tick, tickTask, weekdays } from './due.js';
 import { appendItems, showOnPage } from './kanban.js';
 import { setRich } from './rich.js';
+import { mentionedDrawing } from './draw-card.js';
 
 const PREFS = 'cn.calendar';
 const prefs = (() => {
@@ -128,14 +129,16 @@ export function renderCalendar(container, board, ctx) {
     const time = fmtTimeOf(t.due);
     const over = t.due && !t.done && isOverdue(t.due);
     const other = t.boardId !== board.id;
+    const pic = mentionedDrawing(t.o && t.o.html);
     const check = h('button', { class: `cl-check${t.done ? ' on' : ''}`, role: 'checkbox', 'aria-checked': String(t.done), 'aria-label': 'Done', tabindex: '-1', onclick: () => toggle(t) }, icon('check', 10));
     const el = h('div', {
       class: `cal-entry${t.done ? ' done' : ''}${over ? ' over' : ''}${other ? ' other' : ''}`, role: 'button', tabindex: inSide ? '0' : '-1', 'data-key': t.key,
       title: `${t.text.slice(0, 300)}${time ? `\n${time}` : ''}${other ? `\n${t.board.title || 'Untitled'}` : ''}`,
       oncontextmenu: (e) => { e.preventDefault(); e.stopPropagation(); menu(t, { x: e.clientX, y: e.clientY }); },
     }, check, h('span', { class: 'cal-text' }, time && !inSide ? h('b', {}, time) : null, t.text.trim().replace(/\s+/g, ' ') || 'Untitled',
-      other ? h('i', {}, t.board.title || 'Untitled') : null), t.repeat ? icon('repeat', 11) : null);
-    el.addEventListener('pointerdown', (e) => { if (e.button === 0 && !e.target.closest('button')) startDrag(e, t, el); });
+      other ? h('i', {}, t.board.title || 'Untitled') : null), t.repeat ? icon('repeat', 11) : null,
+      pic ? h('a', { class: 'cal-draw', 'data-board': pic.board, 'data-item': pic.item, 'aria-label': 'Open the drawing', onclick: (e) => { e.stopPropagation(); emit('drawing:clicked', pic); } }, icon('pencil', 11)) : null);
+    el.addEventListener('pointerdown', (e) => { if (e.button === 0 && !e.target.closest('button, a')) startDrag(e, t, el); });
     el.addEventListener('keydown', (e) => { if (e.target === el) entryKey(e, t, el); });
     return el;
   }

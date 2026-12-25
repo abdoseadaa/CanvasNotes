@@ -406,7 +406,7 @@ function onPaste(e) {
   const mode = api.mode();
   if ((mode !== 'tidy' && mode !== 'space') || dt.files.length) return;
   const ae = document.activeElement;
-  if (ae && ae.closest && ae.closest('.popover, .modal, .palette, .ai-page, #board-title')) return;
+  if (document.body.classList.contains('dw-open') || (ae && ae.closest && ae.closest('.popover, .modal, .palette, .ai-page, .dw, #board-title'))) return;
   let empty = true;
   if (mode === 'tidy') {
     if (!ae || !ae.closest || !ae.closest('.tidy .b-text')) return;

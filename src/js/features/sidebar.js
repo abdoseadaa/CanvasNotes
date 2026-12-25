@@ -8,7 +8,7 @@
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, emit, settings, registerCommand, registerSettings, getCommands, getBoardMenu } from '../api.js';
+import { api, emit, settings, viewIcon, registerCommand, registerSettings, getCommands, getBoardMenu } from '../api.js';
 import { openMenu, closeMenu, toast } from '../ui.js';
 import { boardIconEl, pickIcon } from './boardlook.js';
 
@@ -93,7 +93,7 @@ function boardRow(b, depth, activeId, pinnedRow) {
     onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); api.openBoard(b.id); } },
     oncontextmenu: (e) => { e.preventDefault(); boardMenu(b, { x: e.clientX, y: e.clientY }); },
   },
-  boardIconEl(b.icon, 16),
+  boardIconEl(b.icon, 16, viewIcon(b.mode)),
   h('span', { class: 'side-title', dir: 'auto' }, b.title || 'Untitled'),
   b.locked ? h('span', { class: 'side-lock', title: 'Has a password', 'aria-label': 'Has a password' }, icon('lock', 13)) : null,
   h('button', {

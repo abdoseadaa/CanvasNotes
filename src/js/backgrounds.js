@@ -12,7 +12,7 @@
 
 import { settings } from './api.js';
 
-export const VIEW_IDS = ['tidy', 'space', 'kanban', 'calendar'];
+export const VIEW_IDS = ['tidy', 'space', 'kanban', 'calendar', 'draw'];
 export const PATTERNS = [
   { id: 'stationery', label: 'Stationery', view: 'tidy' },
   { id: 'library', label: 'Library', view: 'tidy' },

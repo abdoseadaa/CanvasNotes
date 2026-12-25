@@ -26,7 +26,7 @@ const LABEL_H = 28; // a frame's name sits this far above it
 const FRAME_PAD = 24;
 const IDEA_W = 340; // at most; short ideas get narrower cards
 const MAX_CARDS = 400; // sent to AI in one go
-const NO_TEXT = { image: 'image', sticker: 'sticker', drawing: 'drawing', video: 'video', shape: 'shape', audio: 'voice note', pdf: 'PDF', link: 'web link', site: 'web page' };
+const NO_TEXT = { image: 'image', sticker: 'sticker', drawing: 'drawing', drawref: 'drawing', video: 'video', shape: 'shape', audio: 'voice note', pdf: 'PDF', link: 'web link', site: 'web page' };
 // Arrows have no pink, so pink branches get red ones.
 const ARROW_COLOR = { yellow: 'yellow', pink: 'red', blue: 'blue', green: 'green', purple: 'purple' };
 

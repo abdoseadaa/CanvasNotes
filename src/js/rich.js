@@ -3,7 +3,7 @@
 // Content is modelled as a flat list of segments:
 //   { t: 'text', text, m: { href, color, mark, code, b, i, u, s } }
 //   { t: 'br' }                         a line break
-//   { t: 'board', id, title }           a link to another board (an atomic chip)
+//   { t: 'board', id, title, item }     a link to another board, or to a drawing (item) on any board (an atomic chip)
 // Everything goes through segments: parsing stored HTML, parsing pasted HTML,
 // reading the live editor and every formatting command. Rendering segments
 // always gives the same small, canonical HTML, which is also what is stored in
@@ -15,9 +15,10 @@
 
 import { h } from './dom.js';
 import { icon } from './icons.js';
-import { api, emit } from './api.js';
+import { api, emit, viewIcon } from './api.js';
 import { parseVideo } from './model.js';
 import { toast } from './ui.js';
+import { drawingName } from './draw-core.js';
 
 export const TEXT_COLORS = ['gray', 'red', 'orange', 'green', 'blue', 'purple'];
 const MARKS = ['href', 'color', 'mark', 'code', 'b', 'i', 'u', 's'];
@@ -74,7 +75,8 @@ function parseTree(root, mode) {
       if (tag === 'a' && n.hasAttribute('data-board')) {
         const id = n.getAttribute('data-board');
         const title = (n.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 200);
-        if (validId(id)) out.push({ t: 'board', id, title: title || 'Untitled' });
+        const item = n.getAttribute('data-item'); // a drawing on that board
+        if (validId(id)) out.push({ t: 'board', id, title: title || 'Untitled', ...(item && validId(item) ? { item } : {}) });
         continue;
       }
       const m = { ...marks };
@@ -263,9 +265,20 @@ function markEl(k, v, live) {
   }
 }
 
+/** A mention of a drawing. */
+function drawingChip(s, meta) {
+  const cur = api.board();
+  const here = cur && cur.id === s.id ? cur.items.find((x) => x.id === s.item && x.type === 'drawing') : null;
+  const broken = (!meta && !!api.library()) || (cur && cur.id === s.id && !here);
+  const title = here ? drawingName(here, cur.items) : s.title;
+  return h('a', { class: `rt-board rt-drawing${broken ? ' broken' : ''}`, 'data-board': s.id, 'data-item': s.item, contenteditable: 'false', title: broken ? 'This drawing was deleted' : `Open "${title}"` },
+    icon('pencil', 13), h('span', {}, title));
+}
+
 function chipEl(s, live) {
-  if (!live) return h('a', { 'data-board': s.id }, s.title);
+  if (!live) return h('a', { 'data-board': s.id, 'data-item': s.item || null }, s.title);
   const meta = boardMeta(s.id);
+  if (s.item) return drawingChip(s, meta);
   // Pages without the library (the export page) can't tell, so keep the stored title.
   const broken = !meta && !!api.library();
   const title = meta ? (meta.title || 'Untitled') : s.title;
@@ -274,7 +287,7 @@ function chipEl(s, live) {
     'data-board': s.id,
     contenteditable: 'false',
     title: broken ? 'This board was deleted' : `Open "${title}"`,
-  }, icon(broken ? 'file-x' : 'file-text', 13), h('span', {}, title));
+  }, icon(broken ? 'file-x' : viewIcon(meta && meta.mode), 13), h('span', {}, title));
 }
 
 function build(segs, live) {
@@ -702,7 +715,7 @@ export function createEditor(opts = {}) {
     if (!p || !b) return;
     const sel = getSel(root) || { start: p.at + 1, end: p.at + 1 };
     if (b.run) { insert([], { start: p.at, end: Math.max(sel.end, p.at + 1) }); b.run(); return; }
-    insert([{ t: 'board', id: b.id, title: b.title || 'Untitled' }, { t: 'text', text: ' ', m: {} }],
+    insert([{ t: 'board', id: b.id, title: b.title || 'Untitled', ...(b.item ? { item: b.item } : {}) }, { t: 'text', text: ' ', m: {} }],
       { start: p.at, end: Math.max(sel.end, p.at + 1) });
   }
 
@@ -873,7 +886,8 @@ export function createEditor(opts = {}) {
     if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
     if (d.chip) {
       const id = d.chip.getAttribute('data-board');
-      if (boardMeta(id)) api.openBoard(id);
+      if (d.chip.hasAttribute('data-item')) emit('drawing:clicked', { board: id, item: d.chip.getAttribute('data-item') });
+      else if (boardMeta(id)) api.openBoard(id);
       else toast('That board was deleted.');
     } else if (d.link) {
       const href = safeHref(d.link.getAttribute('href'));
@@ -986,6 +1000,8 @@ export function createEditor(opts = {}) {
 /** Features can add an entry to the '@' menu: fn(query, editorRoot) => { title, icon, run, group } or null.
  * fn.keepOpen(query) => true while a longer entry is still being typed. */
 export const atHooks = [];
+/** Lists of things to mention besides boards: fn(query) => [{ id, item, title, icon, group, sub }]. query is lower-cased and may be empty. */
+export const atLists = [];
 
 function boardMenu(rect, onPick, onClose, root) {
   const m = h('div', { class: 'menu slash rt-picker', role: 'listbox', 'aria-label': 'Link to board' });
@@ -998,22 +1014,24 @@ function boardMenu(rect, onPick, onClose, root) {
     const cur = api.board();
     const all = (lib && lib.boards ? lib.boards : []).filter((b) => !cur || b.id !== cur.id);
     const query = q.trim().toLowerCase();
-    if (!query) return all.slice(0, 8);
+    const others = atLists.flatMap((fn) => fn(query));
+    if (!query) return [...all.slice(0, others.length ? 5 : 8), ...others.slice(0, 5)];
     const hits = all.filter((b) => (b.title || 'Untitled').toLowerCase().includes(query));
     hits.sort((a, b) => ((b.title || '').toLowerCase().startsWith(query) ? 1 : 0) - ((a.title || '').toLowerCase().startsWith(query) ? 1 : 0));
     const extra = atHooks.map((fn) => fn(query, root)).filter(Boolean);
     // A board whose name starts like this comes before the extras.
     const named = hits.length && (hits[0].title || '').toLowerCase().startsWith(query);
-    return (named ? [...hits.slice(0, 7), ...extra] : [...extra, ...hits]).slice(0, 8);
+    const own = (named ? [...hits.slice(0, 7), ...extra] : [...extra, ...hits]).slice(0, others.length ? 5 : 8);
+    return [...own, ...others.slice(0, 9 - own.length)];
   }
   function draw() {
     m.replaceChildren(h('div', { class: 'menu-label' }, (list[0] && list[0].group) || 'Link to board'), ...(list.length
-      ? list.map((b, i) => h('button', {
+      ? list.flatMap((b, i) => [i && b.item && !list[i - 1].item ? h('div', { class: 'menu-label' }, b.group) : null, h('button', {
         class: `menu-item${i === idx ? ' on' : ''}`,
         role: 'option',
         onpointerdown: (e) => { e.preventDefault(); onPick(b); },
         onmousemove: () => { if (idx !== i) { idx = i; mark(); } },
-      }, icon(b.icon && b.run ? b.icon : 'file-text', 16), h('span', {}, b.title || 'Untitled')))
+      }, icon(b.icon && (b.run || b.item) ? b.icon : viewIcon(b.mode), 16), h('span', {}, b.title || 'Untitled'), b.sub ? h('span', { class: 'menu-keys' }, b.sub) : null)].filter(Boolean))
       : [h('div', { class: 'menu-empty' }, 'No boards found')]));
   }
   function mark() {

@@ -272,15 +272,6 @@ body.grabbing, body.grabbing * { cursor: grabbing !important; user-select: none;
 .wave span.on { background: var(--accent); }
 .a-time { font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 34px; text-align: right; }
 
-.drawing svg { display: block; width: 100%; height: auto; overflow: visible; }
-.pad { border: 1px solid var(--border-2); border-radius: 12px; background: var(--card); position: relative; overflow: hidden; }
-.pad svg { cursor: crosshair; touch-action: none; overflow: hidden; }
-.pad-tools {
-  position: absolute; top: 8px; right: 8px; display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 8px;
-  background: var(--popover); border: 1px solid var(--border-2); border-radius: 9px; opacity: 0; transition: opacity 0.12s;
-}
-.pad:hover .pad-tools { opacity: 1; }
-.pad-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-3); pointer-events: none; }
 .pen-dot { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; }
 .pen-dot.on { box-shadow: 0 0 0 2px var(--popover), 0 0 0 4px var(--accent); }
 

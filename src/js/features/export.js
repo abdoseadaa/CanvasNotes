@@ -10,7 +10,9 @@ import { api, registerCommand } from '../api.js';
 import { openMenu, toast } from '../ui.js';
 import { flush } from '../store.js';
 import { itemText } from '../model.js';
-import { drawingSvg, itemMarkdownText, fmtDuration } from './export-common.js';
+import { itemMarkdownText, fmtDuration } from './export-common.js';
+import { drawingFile } from '../draw-dom.js';
+import { drawingName, elsOf } from '../draw-core.js';
 import { cardsMarkdown } from '../cards.js';
 import { tableReader, summaryTexts } from '../table-model.js';
 import { dueNote } from '../due-core.js';
@@ -110,9 +112,15 @@ export function boardToMarkdown(board) {
         break;
       }
       case 'drawing': {
-        if (!Array.isArray(it.strokes) || !it.strokes.length) break;
-        const link = asset('drawing', 'svg', { svg: drawingSvg(it) });
-        push(`![Drawing](${link})`);
+        if (!it.svg) break; // see withDrawings()
+        const link = asset('drawing', 'svg', { svg: it.svg });
+        push(`![${escLabel(it.title || 'Drawing')}](${link})`);
+        break;
+      }
+      case 'drawref': {
+        if (!it.svg) break;
+        const link = asset('drawing', 'svg', { svg: it.svg });
+        push(`![${escLabel(drawingName(it.snap))}](${link})`);
         break;
       }
       case 'chart': {
@@ -185,12 +193,30 @@ export function boardToMarkdown(board) {
 
 let busy = false;
 
+/** The drawing a linked card shows, or undefined. */
+async function drawingBehind(it, board) {
+  if (it.board === board.id) return board.items.find((x) => x.id === it.item && x.type === 'drawing');
+  const r = await window.cn.invoke('x:draw:get', it.board, it.item).catch(() => null);
+  return r ? r.item : undefined;
+}
+
+/** A copy of the board with every drawing as SVG, for Markdown. */
+async function withDrawings(board) {
+  const items = await Promise.all(board.items.map(async (it) => {
+    if (it.type !== 'drawing' && it.type !== 'drawref') return it;
+    const src = it.type === 'drawing' ? it : await drawingBehind(it, board);
+    return src && elsOf(src).length ? { ...it, snap: src, svg: await drawingFile(src) } : it;
+  }));
+  return { ...board, items };
+}
+
 /** A copy of the board to draw. Live lists and their charts get their rows with it, as those are on other boards. */
 async function snapshot(board) {
   const copy = JSON.parse(JSON.stringify(board));
   for (const it of copy.items) {
     if (it.type === 'dblist') it.snap = await resolveList(it).catch(() => null);
     else if (it.type === 'chart' && !it.data) it.data = dataOf(it) || undefined;
+    else if (it.type === 'drawref') it.snap = await drawingBehind(it, copy);
   }
   return copy;
 }
@@ -208,7 +234,7 @@ export async function exportBoard(kind, opts = {}) {
     const title = board.title || 'Untitled';
     let res = null;
     if (kind === 'markdown') {
-      const { md, assets } = boardToMarkdown(await snapshot(board));
+      const { md, assets } = boardToMarkdown(await withDrawings(await snapshot(board)));
       res = await window.cn.invoke('x:export:markdown', { title, md, assets, testPath: opts.testPath });
     } else if (kind === 'pdf') {
       toast('Making the PDF…', 2000);

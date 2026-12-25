@@ -4,7 +4,7 @@
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, on, emit, registerCommand } from '../api.js';
+import { api, on, emit, registerCommand, viewIcon } from '../api.js';
 import { toast, closeMenu } from '../ui.js';
 import { boardIconEl } from './boardlook.js';
 
@@ -70,7 +70,7 @@ export async function openTrash(anchor) {
       list.replaceChildren(h('div', { class: 'trash-none' }, icon('trash-2', 18), h('span', {}, 'Trash is empty')));
     } else {
       list.replaceChildren(...items.map((t) => h('div', { class: 'trash-row', 'data-id': t.id },
-        boardIconEl(t.icon, 16),
+        boardIconEl(t.icon, 16, viewIcon(t.meta && t.meta.mode)),
         h('div', { class: 'trash-info' },
           h('div', { class: 'trash-title' }, t.title || 'Untitled'),
           h('div', { class: 'trash-when' }, `Deleted ${ago(t.deletedAt)}`)),

@@ -4,7 +4,7 @@
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, on, emit } from '../api.js';
+import { api, on, emit, viewIcon } from '../api.js';
 import { toast } from '../ui.js';
 import { itemText, placeBelow } from '../model.js';
 import { flush, scheduleSave } from '../store.js';
@@ -180,7 +180,7 @@ export async function addToBoard(id, it) {
 export function boardLink(id, title, item = null) {
   return h('button', {
     class: 'in-board', title: `Open "${title}"`, onclick: () => { closePage(); api.openBoard(id, item ? { reveal: item } : {}); },
-  }, icon('file-text', 13), h('span', {}, title));
+  }, icon(viewIcon((api.library()?.boards.find((b) => b.id === id) || {}).mode), 13), h('span', {}, title));
 }
 
 export const escapeHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

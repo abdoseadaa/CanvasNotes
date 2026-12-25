@@ -2,7 +2,7 @@
 
 # CanvasNotes
 
-A Windows desktop app for notes that don't fit in a list. Every board has four views of the same content: **Tidy** keeps everything in rows like a page, **Space** puts it on a free canvas where anything can go anywhere, and **Kanban** and **Calendar** show its to-dos in columns and by date.
+A Windows desktop app for notes that don't fit in a list. Every board has five views of the same content: **Tidy** keeps everything in rows like a page, **Space** puts it on a free canvas where anything can go anywhere, **Kanban** and **Calendar** show its to-dos in columns and by date, and **Draw** opens its drawings in a full editor.
 
 ![A product roadmap in Space: frames, sticky notes, shapes and arrows](docs/space-dark.png)
 
@@ -33,6 +33,8 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Headings, bullets, quotes, checklists, sticky notes and dividers.
 - Tables with text, number and checkbox columns, sorting and resizable columns. Paste cells straight from Excel or Google Sheets.
 - Table formulas: start a cell with `=`, for example `=[Price]*[Qty]` or `=SUM(B2:B8)`. References follow their cells when you sort, move, add or delete rows and columns. Add a sum, average or count under a column, and filter without deleting anything.
+- Drawings: rectangles, diamonds, ellipses, arrows that stay attached to shapes, lines, pens, text, notes and pictures, in a hand-drawn or clean style. Every kind has its own settings: colors, fill, line style, sloppiness, edges, arrowheads, fonts, opacity and layers. Draw on a card in the page, open it in the full window, or use the Draw view. Hold the right mouse button to move around.
+- Show a drawing anywhere: type `@` to mention one, or `/show a drawing` to put a live copy on another board. To-dos that mention a drawing show it on their Kanban card.
 - Databases: give notes fields such as status, price, date, tags, links and pictures, and see the same rows as a table, a Kanban or a gallery. Each view keeps its own filters, sorting, hidden fields and totals. Open a row to write notes inside it, and turn a table into a database or back.
 - Live lists: one list of rows from the databases on all your boards, such as every unpaid invoice. Edit a row there and it changes on its own board. Boards with a password are left out.
 - Charts: 57 types in six groups, from columns, lines and donuts to heatmaps, funnels, timelines, flows and gauges. Add one anywhere with `/chart`, type or paste its numbers, or point it at a table, database or live list and it follows the rows. Types that don't fit your numbers are dimmed. AI can suggest the best one.
@@ -161,7 +163,7 @@ The app updates itself. When a new version is ready, an **Update** button appear
 |---|---|
 | `Ctrl+K` | Search and commands |
 | `Ctrl+N` | New board |
-| `Ctrl+1` to `Ctrl+4` | Tidy, Space, Kanban, Calendar |
+| `Ctrl+1` to `Ctrl+5` | Tidy, Space, Kanban, Calendar, Draw |
 | `Ctrl+J` | Ask my notes |
 | `Ctrl+Shift+T` | Today's note |
 | `Ctrl+Shift+D` | Set a due date |

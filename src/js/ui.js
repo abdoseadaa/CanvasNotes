@@ -45,7 +45,8 @@ export function placeFloating(el, at) {
 }
 
 /**
- * entries: [{ label, icon, danger, onClick } | 'sep' | { heading }].
+ * entries: [{ label, icon, danger, onClick } | 'sep' | { heading }]. keys shows a
+ * shortcut at the end; picture is an element used instead of an icon.
  * An entry with children: () => entries opens those in the menu's place, with
  * a way back.
  */
@@ -62,7 +63,7 @@ export function openMenu(at, entries) {
         if (!en.children) { closeMenu(); en.onClick(); return; }
         openMenu(at, [{ label: en.label, icon: 'arrow-left', onClick: () => openMenu(at, entries) }, 'sep', ...en.children()]);
       },
-    }, en.icon ? icon(en.icon, 16) : null, h('span', {}, en.label), en.children ? h('span', { class: 'menu-more' }, icon('chevron-right', 14)) : null));
+    }, en.picture || (en.icon ? icon(en.icon, 16) : null), h('span', {}, en.label), en.keys ? h('span', { class: 'menu-keys' }, en.keys) : null, en.children ? h('span', { class: 'menu-more' }, icon('chevron-right', 14)) : null));
   }
   document.body.append(m);
   placeFloating(m, at);

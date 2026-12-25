@@ -7,6 +7,7 @@
 import { newTable, tableText, tableHeight } from './table-model.js';
 import { newDeck, cardsText, cardsHeight } from './cards-model.js';
 import { newDb, newDbList, dbText, dbHeight } from './db-model.js';
+import { cardHeight, drawingText, CARD_H } from './draw-core.js';
 
 export const uid = () => crypto.randomUUID();
 
@@ -27,6 +28,7 @@ DEFAULT_W.cards = 420;
 DEFAULT_W.code = 480;
 DEFAULT_W.sticker = 180;
 DEFAULT_W.math = 340;
+DEFAULT_W.drawref = 640;
 Object.assign(DEFAULT_W, { chart: 560, embed: 560, site: 640, db: 760, dblist: 760 });
 
 export function newItem(type, props = {}) {
@@ -35,7 +37,8 @@ export function newItem(type, props = {}) {
     case 'text': Object.assign(base, { text: '', style: 'p' }); break;
     case 'sticky': Object.assign(base, { text: '', color: 'yellow' }); break;
     case 'checklist': Object.assign(base, { title: '', rows: [{ id: uid(), text: '', done: false }] }); break;
-    case 'drawing': Object.assign(base, { vw: 640, vh: 280, strokes: [] }); break;
+    case 'drawing': Object.assign(base, { els: [], height: CARD_H }); break; // draw-core.js. Ink from the Space pen has vw, vh and strokes instead.
+    case 'drawref': Object.assign(base, { board: '', item: '', height: CARD_H }); break; // shows a drawing from this or another board
     // Shapes and frames keep the height you give them in `height` (`h` is measured).
     case 'shape': Object.assign(base, { kind: 'rounded', text: '', height: 100, fill: 'white', stroke: 'ink' }); break;
     case 'frame': Object.assign(base, { title: '', height: 320 }); break;
@@ -86,7 +89,8 @@ export function estimateH(it) {
     case 'video': return (it.w * 9) / 16 + 44;
     case 'audio': return 84;
     case 'soundpin': return it.label ? 66 : 44;
-    case 'drawing': return (it.w * it.vh) / it.vw;
+    case 'drawing': return cardHeight(it);
+    case 'drawref': return it.height || CARD_H;
     case 'shape': case 'frame': return it.height || 100;
     case 'chart': return it.height || 320;
     case 'embed': return it.height || 420;
@@ -190,6 +194,8 @@ export function itemText(it) {
       return [it.name || '', it.text || ''].filter(Boolean).join('\n');
     case 'math':
       return String(it.tex || '');
+    case 'drawing':
+      return drawingText(it);
     case 'chart':
       return String(it.title || 'Chart');
     case 'site':

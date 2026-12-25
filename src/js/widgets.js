@@ -26,7 +26,8 @@ import { stickerWidget } from './features/stickers.js';
 import { applyTint } from './tints.js';
 import { dueSlot, tick } from './due.js';
 import { moveTask } from './due-core.js';
-import { strokeEl, paintStroke, newStroke, addPoint, eraseAt, penToolPicker } from './strokes.js';
+import { strokeEl } from './strokes.js';
+import { drawingWidget, drawrefWidget } from './draw-card.js';
 
 export { strokeEl };
 import { tableWidget } from './table.js';
@@ -59,6 +60,7 @@ function widgetFor(it, c) {
     case 'audio': return audioWidget(it, c);
     case 'soundpin': return soundPinWidget(it, c);
     case 'drawing': return drawingWidget(it, c);
+    case 'drawref': return drawrefWidget(it, c);
     case 'table': return tableWidget(it, c);
     case 'cards': return cardsWidget(it, c);
     case 'db': case 'dblist': return dbWidget(it, c);
@@ -333,7 +335,7 @@ function audioWidget(it) {
   return box;
 }
 
-// ---------- drawing ----------
+// ---------- pen colors (the Space pen) ----------
 
 export function penPicker(onPick) {
   const dots = PEN_COLORS.map((col) => h('button', {
@@ -349,76 +351,4 @@ export function penPicker(onPick) {
   }));
   dots.forEach((d, i) => { d.dataset.col = PEN_COLORS[i]; });
   return dots;
-}
-
-function drawingWidget(it, c) {
-  const s = svgEl('svg', { viewBox: `0 0 ${it.vw} ${it.vh}`, class: 'draw-svg' });
-  const paint = () => s.replaceChildren(...it.strokes.map(strokeEl));
-  paint();
-  const box = h('div', { class: 'drawing' }, s);
-  if (c.mode !== 'tidy') return box;
-
-  // In Tidy a drawing is a pad you can draw on directly.
-  box.classList.add('pad');
-  // Show sketches at the size they were drawn, never stretched past it.
-  box.style.maxWidth = `${Math.max(160, it.w)}px`;
-  const hint = it.strokes.length ? null : h('div', { class: 'pad-hint' }, 'Draw here');
-  box.append(h('div', { class: 'pad-tools' }, penToolPicker(), h('span', { class: 'pad-sep' }), penPicker(), iconBtn('trash-2', 'Clear drawing', () => {
-    if (!it.strokes.length) return;
-    if (window.confirm('Clear this drawing? This can\'t be undone.')) { it.strokes = []; paint(); c.change(); }
-  })));
-  if (hint) box.append(hint);
-
-  s.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    s.setPointerCapture(e.pointerId);
-    const r = s.getBoundingClientRect();
-    const sx = it.vw / r.width;
-    const sy = it.vh / r.height;
-    const local = (ev) => [clamp((ev.clientX - r.left) * sx, 0, it.vw), clamp((ev.clientY - r.top) * sy, 0, it.vh)];
-    let add;
-    if (pen.tool === 'eraser') {
-      // Removes whole strokes it touches.
-      let erased = 0;
-      add = (ev) => {
-        const [x, y] = local(ev);
-        if (eraseAt(it.strokes, x, y, 8 * sx)) { erased++; paint(); }
-      };
-      add(e);
-      const up0 = () => { if (erased) c.change(); };
-      track(add, up0);
-      return;
-    }
-    const st = newStroke(e.pointerType === 'pen');
-    it.strokes.push(st);
-    const path = strokeEl(st);
-    s.append(path);
-    add = (ev) => {
-      const [x, y] = local(ev);
-      const l = st.pts[st.pts.length - 1];
-      if (l && Math.hypot(x - l[0], y - l[1]) < 1.2) return;
-      addPoint(st, x, y, ev);
-      paintStroke(path, st);
-    };
-    add(e);
-    track(add, () => { if (hint) hint.remove(); c.change(); });
-  });
-
-  function track(add, done) {
-    const move = (ev) => {
-      const evs = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [];
-      (evs.length ? evs : [ev]).forEach(add);
-    };
-    const up = () => {
-      s.removeEventListener('pointermove', move);
-      s.removeEventListener('pointerup', up);
-      s.removeEventListener('pointercancel', up);
-      done();
-    };
-    s.addEventListener('pointermove', move);
-    s.addEventListener('pointerup', up);
-    s.addEventListener('pointercancel', up);
-  }
-  return box;
 }

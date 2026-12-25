@@ -517,7 +517,7 @@ export function renderSpace(container, board, ctx) {
   /** Strokes drawn close together in one go become one drawing item. */
   function commitStroke(stroke) {
     const worldPts = stroke.pts;
-    let it = sessionDrawing && board.items.includes(sessionDrawing) && sessionDrawing.w === sessionDrawing.vw ? sessionDrawing : null;
+    let it = sessionDrawing && board.items.includes(sessionDrawing) && sessionDrawing.w === sessionDrawing.vw && Array.isArray(sessionDrawing.strokes) ? sessionDrawing : null;
     const xs = worldPts.map((p) => p[0]);
     const ys = worldPts.map((p) => p[1]);
     if (it) {
@@ -540,7 +540,7 @@ export function renderSpace(container, board, ctx) {
     const isNew = !it;
     if (isNew) it = newItem('drawing');
     Object.assign(it, { x: ox, y: oy, w, vw: w, vh: hh, strokes });
-    delete it.h;
+    for (const k of ['h', 'els', 'height']) delete it[k]; // ink on the canvas, not a drawing with a frame
     sessionDrawing = it;
     if (isNew) {
       it.z = ++topZ;

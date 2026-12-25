@@ -8,6 +8,7 @@
 //   - a capturing pointerdown on the canvas runs the shape, frame and arrow
 //     tools, arrow editing and the two-way resize of shapes and frames.
 
+import { isInk, MIN_CARD } from './draw-core.js';
 import { h, svgEl, clamp } from './dom.js';
 import { icon } from './icons.js';
 import { newItem, estimateH } from './model.js';
@@ -25,7 +26,8 @@ export const OBJECT_TOOLS = [
 const MINE = new Set(OBJECT_TOOLS.map((t) => t.tool));
 
 // Smallest size of the types with a two-way resize (they keep their height in `height`).
-const MIN = { shape: [40, 30], frame: [120, 80], chart: [240, 180], embed: [240, 160], site: [240, 160] };
+const MIN = { shape: [40, 30], frame: [120, 80], chart: [240, 180], embed: [240, 160], site: [240, 160], drawing: MIN_CARD, drawref: MIN_CARD };
+const twoWay = (it) => !!MIN[it.type] && !(it.type === 'drawing' && isInk(it)); // ink keeps its proportions
 const DEFAULT_SIZE = { shape: [160, 100], frame: [480, 320] };
 const GAP = 6; // space between an arrow tip and the card it points at
 const PAD = 24; // room around an arrow's path inside its box
@@ -713,7 +715,7 @@ export function spaceObjects(s) {
     const it = f && byId(f.dataset.id);
     if (!it) return;
     if (isArrow(it)) { arrowDown(e, it, f); return; }
-    if (MIN[it.type] && e.target.closest('.s-resize')) { resizeDown(e, it, f); return; }
+    if (twoWay(it) && e.target.closest('.s-resize')) { resizeDown(e, it, f); return; }
     if (isFrame(it) && !e.target.closest('.s-bar, input, .s-resize')) {
       const r = frameRect(it);
       const kids = [];

@@ -14,7 +14,7 @@ const { JSON_ONLY, obj, arr, str, oneOf } = require('./_shared');
 const TYPES = ['new_board', 'open_board', 'rename_board', 'delete_board', 'add_text', 'add_sticky', 'add_checklist', 'set_view',
   'search', 'undo', 'redo', 'delete_selection', 'ai_action', 'run_command'];
 const LIST_FOR = { open_board: 'boards', delete_board: 'boards', ai_action: 'ai', run_command: 'commands' };
-const VIEWS = ['tidy', 'space', 'kanban', 'calendar'];
+const VIEWS = ['tidy', 'space', 'kanban', 'calendar', 'draw'];
 const MAX = { boards: 200, commands: 160, ai: 120 };
 
 const line = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -48,7 +48,7 @@ Actions (type), and the fields each one uses. Leave other fields empty ("" or []
 - add_text: text. Writes text on the open board.
 - add_sticky: text. Adds a sticky note.
 - add_checklist: title (may be empty), items = only the items the user named
-- set_view: view = tidy (a page), space (a free canvas), kanban (to-dos in columns) or calendar (due dates)
+- set_view: view = tidy (a page), space (a free canvas), kanban (to-dos in columns), calendar (due dates) or draw (drawings)
 - search: text = what to look for in all notes
 - undo, redo
 - delete_selection: deletes the selected notes

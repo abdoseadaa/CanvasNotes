@@ -16,11 +16,12 @@
 
 import { h, iconBtn } from './dom.js';
 import { icon } from './icons.js';
-import { api, getItemActions, on } from './api.js';
+import { api, emit, getItemActions, on } from './api.js';
 import { openMenu, toast } from './ui.js';
 import { estimateH, placeBelow, uid } from './model.js';
 import { contentSegs, createEditor, setRich, toStored } from './rich.js';
 import { boardTasks, setDone } from './due-core.js';
+import { drawingPicture, mentionedDrawing } from './draw-card.js';
 import { addTask, dueSlot, flash, popover, removeTask, showTask, tick } from './due.js';
 
 const DEFAULTS = [
@@ -169,6 +170,7 @@ export function renderKanban(container, board, ctx) {
 
   function cardFor(t) {
     const { o } = t;
+    const pic = mentionedDrawing(o.html);
     const check = h('button', { class: `cl-check${o.done ? ' on' : ''}`, role: 'checkbox', 'aria-checked': String(!!o.done), 'aria-label': 'Done', tabindex: '-1' }, icon('check', 12));
     check.addEventListener('click', () => toggle(t));
     const el = h('div', {
@@ -178,7 +180,7 @@ export function renderKanban(container, board, ctx) {
       oncontextmenu: (e) => { if (e.target.closest('[contenteditable="true"]')) return; e.preventDefault(); cardMenu(t, { x: e.clientX, y: e.clientY }); },
     },
     check,
-    h('div', { class: 'kb-main' }, textEl(t),
+    h('div', { class: 'kb-main' }, textEl(t), pic ? drawingPicture(pic) : null,
       h('div', { class: 'kb-foot' },
         dueSlot(o, { change: () => changed(t.key), add: true }),
         t.list ? h('span', { class: 'kb-list', title: `In the checklist "${t.list}"` }, t.list) : null)),
@@ -404,7 +406,8 @@ export function renderKanban(container, board, ctx) {
       click: (ev) => {
         const link = ev.target.closest && ev.target.closest('a');
         if (link) {
-          if (link.dataset.board) api.openBoard(link.dataset.board); else window.cn.openExternal(link.getAttribute('href'));
+          if (link.dataset.item) emit('drawing:clicked', { board: link.dataset.board, item: link.dataset.item });
+          else if (link.dataset.board) api.openBoard(link.dataset.board); else window.cn.openExternal(link.getAttribute('href'));
           return;
         }
         editCard(t);

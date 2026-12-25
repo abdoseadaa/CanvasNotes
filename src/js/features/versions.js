@@ -14,7 +14,8 @@ import { api, on, registerBoardMenu, registerCommand } from '../api.js';
 import { toast } from '../ui.js';
 import { flush } from '../store.js';
 import { itemText, estimateH, hostOf, mediaUrl, STICKY_COLORS } from '../model.js';
-import { strokeEl } from '../strokes.js';
+import { drawingSvgNode } from '../draw-dom.js';
+import { drawingName, elsOf } from '../draw-core.js';
 import { tableReader } from '../table-model.js';
 import { drawChart } from '../chart-draw.js';
 import { dbPrint, dbTable } from '../db-print.js';
@@ -60,9 +61,11 @@ function drawItem(it, missing) {
     case 'link': return fileCard('link', it.title || it.url || 'Link', it.url);
     case 'pdf': return fileCard('file-text', it.name || 'PDF', sub('PDF'));
     case 'drawing': {
-      const s = svgEl('svg', { viewBox: `0 0 ${+it.vw || 640} ${+it.vh || 280}`, class: 'ver-draw' });
-      s.append(...arr(it.strokes).filter((x) => x && Array.isArray(x.pts) && x.pts.length).map(strokeEl));
-      return s;
+      if (!elsOf(it).length) return h('div', { class: 'ver-card' }, `${drawingName(it)} (empty)`);
+      const s = drawingSvgNode(it);
+      s.classList.add('ver-draw');
+      s.style.maxWidth = `${s.getAttribute('width')}px`;
+      return h('div', {}, it.title ? h('div', { class: 'ver-cl-title', dir: 'auto' }, String(it.title)) : null, s);
     }
     case 'table': {
       const t = { ...it, rows: arr(it.rows).filter(Boolean), cols: arr(it.cols).filter(Boolean) };
@@ -76,6 +79,7 @@ function drawItem(it, missing) {
     }
     case 'dblist': return h('div', { class: 'ver-card' }, h('div', { class: 'ver-cl-title', dir: 'auto' }, String(it.title || 'Live list')), 'A live list. Its rows are on the boards they come from.');
     case 'code': return h('div', { class: 'ver-card' }, it.name ? h('div', { class: 'ver-cl-title' }, it.name) : null, h('pre', { class: 'ver-code', dir: 'ltr' }, String(it.text || '')));
+    case 'drawref': return fileCard('pencil', 'Linked drawing', 'It is kept where it was drawn.');
     case 'math': return mathForPrint(it) || h('div', { class: 'ver-card' }, 'Empty equation');
     case 'soundpin': return fileCard('map-pin', it.label || 'Sound pin', sub(fmtTime(it.duration)));
     case 'chart': return h('div', { class: 'ver-card' }, drawChart(it, { width: 480, height: Math.max(200, Math.min(600, +it.height || 320)) }).svg);

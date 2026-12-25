@@ -23,6 +23,7 @@ const features = [
   import('./backlinks.js'),
   import('./daily.js'),
   import('./views.js'),
+  import('./drawings.js'),
   import('./reminders.js'),
   import('./code.js'),
   import('./math.js'),

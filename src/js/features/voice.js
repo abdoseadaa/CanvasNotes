@@ -14,7 +14,7 @@
 
 import { h, fmtTime } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, emit, on, getCommands, registerCommand } from '../api.js';
+import { api, emit, on, getCommands, registerCommand, viewIcon } from '../api.js';
 import { toast, closeMenu } from '../ui.js';
 import { newItem, uid } from '../model.js';
 import { aiState, aiReady, aiFeatureOn, aiEntries, refreshAi, openAiSettings, isTextual, sourceText } from '../ai-core.js';
@@ -25,7 +25,7 @@ import { parse, suggest, commandAction } from './voice-parse.js';
 const MAX_SECONDS = 60;
 const HOLD_MS = 350; // a shorter press keeps listening until the next press
 const KEYS = 'Ctrl+Shift+Space';
-const VIEWS = { tidy: ['Tidy', 'layout-list'], space: ['Space', 'layout-grid'], kanban: ['Kanban', 'square-kanban'], calendar: ['Calendar', 'calendar-days'] };
+const VIEWS = { tidy: ['Tidy', 'layout-list'], space: ['Space', 'layout-grid'], kanban: ['Kanban', 'square-kanban'], calendar: ['Calendar', 'calendar-days'], draw: ['Draw', 'pen-tool'] };
 const PROVIDER = { anthropic: 'Anthropic', openai: 'OpenAI' };
 
 /** Speech to text. Tests replace this. */
@@ -159,7 +159,7 @@ function resolveAction(a) {
       const before = board ? board.id : null;
       const name = boardName(meta);
       return {
-        label: `Open ${name}`, icon: 'file-text',
+        label: `Open ${name}`, icon: viewIcon(meta.mode),
         run: async () => {
           if (meta.id === before) { say(`${name} is already open.`); return; }
           await api.openBoard(meta.id);

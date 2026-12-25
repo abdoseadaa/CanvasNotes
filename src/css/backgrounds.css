@@ -13,6 +13,7 @@
 
 /* Views let it through... */
 #view.has-bgd .space { background: none !important; }
+#view.has-bgd .dw-full .dw-stage { background: none; }
 #view.has-bgd .cal-day.out { background: color-mix(in srgb, var(--bg-side) 75%, transparent); }
 /* ...and keep text readable on top of it. */
 #view.bgd-page .tidy { min-height: 100%; border-radius: 14px 14px 0 0; background: color-mix(in srgb, var(--bg) 90%, transparent); }

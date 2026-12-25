@@ -1,26 +1,7 @@
 // Helpers shared by the exporters (export.js builds Markdown, export-page.js
 // renders PDF and PNG in a hidden window).
 
-import { itemText, strokePath, PEN_COLORS } from '../model.js';
-
-/** Pen colors as printed: exports always use the light palette. */
-export const PEN_HEX = { ink: '#1f1f1e', red: '#e03e3e', blue: '#2f6fde', green: '#2f9e44', orange: '#e8890c' };
-
-/** A drawing as a standalone SVG document. */
-export function drawingSvg(it, colors = PEN_HEX) {
-  const vw = Math.max(1, +it.vw || 640);
-  const vh = Math.max(1, +it.vh || 280);
-  const esc = (s) => String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
-  const paths = (Array.isArray(it.strokes) ? it.strokes : []).map((st) => {
-    if (!st || !Array.isArray(st.pts) || !st.pts.length) return '';
-    const pts = st.pts.filter((p) => Array.isArray(p) && Number.isFinite(+p[0]) && Number.isFinite(+p[1])).map((p) => [+p[0], +p[1]]);
-    if (!pts.length) return '';
-    const col = colors[PEN_COLORS.includes(st.color) ? st.color : 'ink'];
-    const size = Math.max(0.5, Math.min(64, +st.size || 4));
-    return `<path d="${esc(strokePath(pts))}" fill="none" stroke="${col}" stroke-width="${size}" stroke-linecap="round" stroke-linejoin="round"/>`;
-  }).join('');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${vw} ${vh}" width="${Math.round(+it.w || vw)}" height="${Math.round(((+it.w || vw) * vh) / vw)}">${paths}</svg>`;
-}
+import { itemText } from '../model.js';
 
 // ---------- rich text ----------
 

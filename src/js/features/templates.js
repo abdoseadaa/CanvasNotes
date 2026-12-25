@@ -224,7 +224,7 @@ export function userTemplates() {
   return s.templates.filter((t) => t && typeof t === 'object' && Array.isArray(t.items));
 }
 
-const MODES = { tidy: 'Tidy', space: 'Space', kanban: 'Kanban', calendar: 'Calendar' };
+const MODES = { tidy: 'Tidy', space: 'Space', kanban: 'Kanban', calendar: 'Calendar', draw: 'Draw' };
 /** Every { file } in the items: pictures, posters and the images inside a database. */
 function withFiles(x, out = []) {
   if (Array.isArray(x)) x.forEach((v) => withFiles(v, out));

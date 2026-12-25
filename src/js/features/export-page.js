@@ -9,7 +9,9 @@ import { h } from '../dom.js';
 import { icon } from '../icons.js';
 import { itemText, mediaUrl, hostOf } from '../model.js';
 import { renderSpace } from '../space.js';
-import { drawingSvg, sanitizedNodes, fmtDuration, videoThumb } from './export-common.js';
+import { sanitizedNodes, fmtDuration, videoThumb } from './export-common.js';
+import { drawingSvgNode } from '../draw-dom.js';
+import { elsOf, isInk } from '../draw-core.js';
 import { cardsPrint } from '../cards.js';
 import { calcTable, summaryTexts } from '../table-model.js';
 import { dueNote } from '../due-core.js';
@@ -220,12 +222,14 @@ function itemBlock(it) {
       return h('div', { class: 'xp-card xp-audio' }, icon(it.type === 'soundpin' ? 'map-pin' : 'mic', 15),
         h('span', { class: 'xp-strong' }, itemText(it)), d ? h('span', { class: 'xp-muted' }, d) : null);
     }
+    case 'drawref': return it.snap ? itemBlock(it.snap) : null;
     case 'drawing': {
-      if (!Array.isArray(it.strokes) || !it.strokes.length) return null;
-      const svg = svgNode(drawingSvg(it));
+      if (!elsOf(it).length) return null;
+      const svg = drawingSvgNode(it, { live: false });
+      const w = +svg.getAttribute('width');
       svg.removeAttribute('height');
       svg.setAttribute('width', '100%');
-      return h('div', { class: 'xp-drawing', style: { maxWidth: `${Math.max(80, Math.round(+it.w || it.vw || 640))}px` } }, svg);
+      return h('div', { class: 'xp-drawing', style: { maxWidth: `${Math.max(60, isInk(it) ? Math.round(+it.w) : Math.min(1000, w))}px` } }, svg);
     }
     case 'db':
     case 'dblist': {

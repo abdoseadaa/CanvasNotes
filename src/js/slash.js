@@ -14,7 +14,7 @@ export const SLASH_ITEMS = [
   { key: 'image', label: 'Image', icon: 'image', kw: 'picture photo upload file' },
   { key: 'video', label: 'Video link', icon: 'clapperboard', kw: 'youtube vimeo embed link movie' },
   { key: 'audio', label: 'Voice note', icon: 'mic', kw: 'record audio voice sound microphone' },
-  { key: 'drawing', label: 'Drawing', icon: 'pencil', kw: 'sketch draw pen' },
+  { key: 'drawing', label: 'Drawing', icon: 'pencil', kw: 'sketch draw pen diagram flowchart shapes whiteboard excalidraw' },
   { key: 'divider', label: 'Divider', icon: 'minus', kw: 'line separator hr' },
   { key: 'boardlink', label: 'Link to board', icon: 'link-2', kw: 'board page mention link @' },
 ];

@@ -6,10 +6,11 @@ import { renderTidy } from './tidy.js';
 import { renderSpace } from './space.js';
 import { renderKanban } from './kanban.js';
 import { renderCalendar } from './calendar.js';
+import { renderDraw, showNext } from './draw-view.js';
 import { importFile } from './media.js';
 import { toast, closeMenu } from './ui.js';
 import { createHistory } from './history.js';
-import { api, emit, registerCommand } from './api.js';
+import { api, emit, registerCommand, viewIcon } from './api.js';
 import { loadFeatures } from './features/index.js';
 import { renderSidebar, sidebarOrder } from './features/sidebar.js';
 import { startThemes } from './features/themes.js';
@@ -27,10 +28,11 @@ const statusEl = $('#save-status');
 const modeBtns = [...document.querySelectorAll('.seg button')];
 // The views of a board. Unknown modes (from a newer version) open as Tidy.
 const VIEWS = {
-  tidy: { icon: 'layout-list', label: 'Tidy', render: renderTidy },
-  space: { icon: 'layout-grid', label: 'Space', render: renderSpace },
-  kanban: { icon: 'square-kanban', label: 'Kanban', render: renderKanban },
-  calendar: { icon: 'calendar-days', label: 'Calendar', render: renderCalendar },
+  tidy: { icon: viewIcon('tidy'), label: 'Tidy', render: renderTidy },
+  space: { icon: viewIcon('space'), label: 'Space', render: renderSpace },
+  kanban: { icon: viewIcon('kanban'), label: 'Kanban', render: renderKanban },
+  calendar: { icon: viewIcon('calendar'), label: 'Calendar', render: renderCalendar },
+  draw: { icon: viewIcon('draw'), label: 'Draw', render: renderDraw },
 };
 let undoBtn = null;
 let redoBtn = null;
@@ -136,10 +138,12 @@ async function openBoard(id, opts = {}) {
   titleInput.disabled = false;
   b.items = Array.isArray(b.items) ? b.items.filter((i) => i && i.id && i.type) : [];
   b.mode = Object.hasOwn(VIEWS, b.mode) ? b.mode : 'tidy';
+  if (opts.draw) { b.mode = 'draw'; showNext(id, opts.draw); }
   if (S.history) S.history.dispose();
   S.board = b;
   S.history = createHistory(b);
   S.lib.lastBoard = id;
+  noteMode(b);
   saveLibrary();
   titleInput.value = b.title || '';
   document.title = `${b.title || 'Untitled'} · CanvasNotes`;
@@ -212,6 +216,14 @@ function renderView() {
   emit('view:rendered', { mode: board.mode, board });
 }
 
+/** Keeps a board's view in its library entry, for its icon in the sidebar. True if it changed. */
+function noteMode(b) {
+  const meta = S.lib.boards.find((m) => m.id === b.id);
+  if (!meta || meta.mode === b.mode) return false;
+  meta.mode = b.mode;
+  return true;
+}
+
 function setMode(mode) {
   if (!S.board || S.board.mode === mode || !Object.hasOwn(VIEWS, mode)) return;
   if (document.activeElement) document.activeElement.blur();
@@ -219,6 +231,7 @@ function setMode(mode) {
   S.board.items = S.board.items.filter((i) => !(i.type === 'text' && !String(i.text || '').trim()));
   S.board.mode = mode;
   scheduleSave(S.board);
+  if (noteMode(S.board)) { saveLibrary(); renderSidebar(); }
   if (S.history) S.history.commit();
   renderView();
   absorbRenderChanges();
@@ -228,11 +241,11 @@ async function createBoard(opts = {}) {
   await flush();
   const b = newBoard(opts.title || 'Untitled');
   // A new board starts empty, so from Kanban or Calendar it opens as a page.
-  b.mode = opts.mode || (S.board && S.board.mode === 'space' ? 'space' : 'tidy');
+  b.mode = opts.mode || (S.board && ['space', 'draw'].includes(S.board.mode) ? S.board.mode : 'tidy');
   if (Array.isArray(opts.items)) b.items = opts.items;
   if (opts.extra) b.extra = opts.extra;
   await window.cn.saveBoard(b);
-  S.lib.boards.unshift({ id: b.id, title: b.title, updatedAt: b.updatedAt });
+  S.lib.boards.unshift({ id: b.id, title: b.title, updatedAt: b.updatedAt, mode: b.mode });
   await saveLibrary();
   if (opts.open === false) { renderSidebar(); return b; }
   await openBoard(b.id);
@@ -435,6 +448,7 @@ function setupKeys() {
     else if (k === '2') { e.preventDefault(); setMode('space'); }
     else if (k === '3') { e.preventDefault(); setMode('kanban'); }
     else if (k === '4') { e.preventDefault(); setMode('calendar'); }
+    else if (k === '5') { e.preventDefault(); setMode('draw'); }
     else if (k === 's') { e.preventDefault(); flush(); }
   });
 }
@@ -447,6 +461,7 @@ function setupApi() {
     board: () => S.board,
     mode: () => (S.board ? S.board.mode : 'tidy'),
     change: () => boardChanged(),
+    commit: () => { if (S.history) S.history.commit(); updateHistoryButtons(); },
     rerender: () => { if (S.board) renderView(); },
     openBoard,
     openId,

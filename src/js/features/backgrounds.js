@@ -12,7 +12,7 @@ import { closeMenu, pickFiles, toast } from '../ui.js';
 import { mediaUrl } from '../model.js';
 import { PATTERNS, VIEW_IDS, patternUrl, backgroundFor, chosenFor, sameInAll, choose, validBackground, onPage } from '../backgrounds.js';
 
-const VIEW_NAMES = { tidy: 'Tidy', space: 'Space', kanban: 'Kanban', calendar: 'Calendar' };
+const VIEW_NAMES = { tidy: 'Tidy', space: 'Space', kanban: 'Kanban', calendar: 'Calendar', draw: 'Draw' };
 const TILE = 480; // px of one pattern tile at 100%
 const MAX_SIDE = 2560; // larger photos are scaled down
 const MAX_RECENT = 9;
@@ -164,7 +164,7 @@ function chooser({ scope, view, pickView = false }) {
     const top = scroll ? scroll.scrollTop : 0;
     const cur = chosenFor(board(), view);
     const all = isSame();
-    const groups = [view, ...VIEW_IDS.filter((v) => v !== view)].map((v) => [
+    const groups = [view, ...VIEW_IDS.filter((v) => v !== view)].filter((v) => PATTERNS.some((p) => p.view === v)).map((v) => [
       h('div', { class: 'bgp-h' }, `Made for ${VIEW_NAMES[v]}`),
       h('div', { class: 'bgp-grid' }, PATTERNS.filter((p) => p.view === v).map((p) => {
         const face = h('span', { class: 'bgp-face' });

@@ -189,8 +189,11 @@ export function setupBlockSelect(opts) {
 
   const inTextField = (el) => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
+  /** Keys and the clipboard belong to a drawing being edited. */
+  const inDrawing = () => document.body.classList.contains('dw-open') || !!(document.activeElement && document.activeElement.closest('.dw'));
+
   function onKey(e) {
-    if (e.defaultPrevented || e.isComposing) return;
+    if (e.defaultPrevented || e.isComposing || inDrawing()) return;
     const ae = document.activeElement;
     const mod = (e.ctrlKey || e.metaKey) && !e.altKey;
     const k = e.key.toLowerCase();
@@ -270,6 +273,7 @@ export function setupBlockSelect(opts) {
 
   // Blocks copied here paste back in as blocks, after the current line.
   function onPaste(e) {
+    if (inDrawing()) return;
     const items = pastedBlocks(e.clipboardData);
     if (!items) return;
     const ae = document.activeElement;

@@ -4,7 +4,7 @@
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, on, registerCommand } from '../api.js';
+import { api, on, registerCommand, viewIcon } from '../api.js';
 import { toast, closeMenu } from '../ui.js';
 import { flush } from '../store.js';
 import { contentSegs, toStored, setRich } from '../rich.js';
@@ -132,7 +132,7 @@ function group(b, mention) {
   const go = (item) => { closePop(); api.openBoard(b.id, { reveal: item }); };
   return h('div', { class: 'bl-group' },
     h('div', { class: 'bl-head' },
-      h('button', { class: 'bl-title', onclick: () => go(b.items[0].id) }, boardIconEl(m && m.icon, 15), h('span', {}, title)),
+      h('button', { class: 'bl-title', onclick: () => go(b.items[0].id) }, boardIconEl(m && m.icon, 15, viewIcon(m && m.mode)), h('span', {}, title)),
       mention ? h('button', { class: 'bl-link', title: 'Turn the mention into a link to this board', onclick: () => linkMention(b) }, icon('link-2', 13), 'Link') : null),
     b.items.map((it) => h('button', { class: 'bl-line', onclick: () => go(it.id) }, it.context || 'Link')));
 }

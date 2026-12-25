@@ -7,17 +7,17 @@
 
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, getCommands, registerCommand, settings, on } from '../api.js';
+import { api, getCommands, registerCommand, settings, on, viewIcon } from '../api.js';
 import { closeMenu } from '../ui.js';
 
 const TYPE_ICON = {
-  sticky: 'sticky-note', checklist: 'list-checks', image: 'image', sticker: 'sticker', audio: 'mic', drawing: 'pencil', divider: 'minus',
+  sticky: 'sticky-note', checklist: 'list-checks', image: 'image', sticker: 'sticker', audio: 'mic', drawing: 'pencil', drawref: 'pencil', divider: 'minus',
   table: 'table', link: 'link', pdf: 'file-text', shape: 'shapes', frame: 'frame', arrow: 'move-up-right', cards: 'layers', code: 'code', math: 'sigma', soundpin: 'map-pin',
   db: 'database', dblist: 'radio', chart: 'chart-column', embed: 'app-window', site: 'panels-top-left',
 };
 const STYLE_ICON = { h1: 'heading-1', h2: 'heading-2', bullet: 'list', quote: 'quote' };
 const TYPE_LABEL = {
-  text: 'Text', sticky: 'Sticky note', checklist: 'Checklist', image: 'Image', video: 'Video', audio: 'Voice note', drawing: 'Drawing',
+  text: 'Text', sticky: 'Sticky note', checklist: 'Checklist', image: 'Image', video: 'Video', audio: 'Voice note', drawing: 'Drawing', drawref: 'Linked drawing',
   table: 'Table', link: 'Link', pdf: 'PDF', shape: 'Shape', frame: 'Frame', arrow: 'Arrow', cards: 'Flashcards', code: 'Code', math: 'Equation', soundpin: 'Sound pin',
   db: 'Database', dblist: 'Live list', chart: 'Chart', embed: 'Web page', site: 'Imported page',
 };
@@ -186,7 +186,7 @@ export function openPalette(initial = '') {
   function boardRow(b, ranges) {
     const cur = api.board() && api.board().id === b.id;
     return row([
-      h('span', { class: 'pal-ic' }, icon('file-text', 16)),
+      h('span', { class: 'pal-ic' }, icon(viewIcon((api.library().boards.find((m) => m.id === b.id) || {}).mode), 16)),
       h('span', { class: 'pal-text pal-board' }, marked(b.title || 'Untitled', ranges)),
       cur ? h('span', { class: 'pal-type' }, 'Open now') : null,
     ], () => go(b.id));

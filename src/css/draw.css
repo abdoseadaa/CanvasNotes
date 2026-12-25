@@ -1,0 +1,194 @@
+/* Drawings: the editor, its cards and the Draw view (src/js/draw-*.js). */
+
+/* More pens and soft fills than the app's own colors; themes set the first ones. */
+:root {
+  --dw-gray: #8a8983; --dw-pink: #d6457e; --dw-purple: #7a52cc; --dw-teal: #0c8f94; --dw-brown: #8d5a3b;
+  --dw-yellow: #f5c211; --dw-mix: 38%;
+}
+:root[data-theme="dark"] { --dw-gray: #9b9a95; --dw-pink: #ee7fae; --dw-purple: #ab8ef0; --dw-teal: #4cc3c6; --dw-brown: #c39270; --dw-yellow: #d9b43a; --dw-mix: 36%; }
+:root {
+  --dw-bg-red: color-mix(in srgb, var(--pen-red) var(--dw-mix), var(--card)); --dw-bg-green: color-mix(in srgb, var(--pen-green) var(--dw-mix), var(--card));
+  --dw-bg-blue: color-mix(in srgb, var(--pen-blue) var(--dw-mix), var(--card)); --dw-bg-orange: color-mix(in srgb, var(--pen-orange) var(--dw-mix), var(--card));
+  --dw-bg-yellow: color-mix(in srgb, var(--dw-yellow) calc(var(--dw-mix) + 8%), var(--card)); --dw-bg-pink: color-mix(in srgb, var(--dw-pink) var(--dw-mix), var(--card));
+  --dw-bg-purple: color-mix(in srgb, var(--dw-purple) var(--dw-mix), var(--card)); --dw-bg-teal: color-mix(in srgb, var(--dw-teal) var(--dw-mix), var(--card));
+  --dw-bg-gray: color-mix(in srgb, var(--dw-gray) var(--dw-mix), var(--card));
+}
+
+/* ---------- the canvas ---------- */
+
+.dw { position: absolute; inset: 0; outline: none; overflow: hidden; border-radius: inherit; user-select: none; }
+.dw-stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; }
+.dw-full .dw-stage { background-color: var(--bg-canvas); background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.3px); }
+.dw-svg { display: block; width: 100% !important; height: 100% !important; overflow: hidden; }
+.dw[data-tool="hand"] .dw-stage, .dw.hand .dw-stage { cursor: grab !important; }
+.dw.panning .dw-stage, .dw.panning .dw-stage * { cursor: grabbing !important; }
+.dw:is([data-tool="rect"], [data-tool="diamond"], [data-tool="ellipse"], [data-tool="arrow"], [data-tool="line"], [data-tool="pen"], [data-tool="note"], [data-tool="laser"]):not(.hand) .dw-stage { cursor: crosshair !important; }
+.dw[data-tool="text"]:not(.hand) .dw-stage { cursor: text !important; }
+.dw[data-tool="eraser"]:not(.hand) .dw-stage { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20'%3E%3Ccircle cx='10' cy='10' r='6' fill='white' fill-opacity='.7' stroke='%23777' stroke-width='1.5'/%3E%3C/svg%3E") 10 10, crosshair !important; }
+
+.dw-over { pointer-events: none; }
+.dw-frame { fill: none; stroke: var(--accent); stroke-width: 1.2; }
+.dw-frame.thin { stroke-opacity: 0.55; stroke-width: 1; }
+.dw-frame.dashed { stroke-dasharray: 5 4; }
+.dw-h { fill: var(--card); stroke: var(--accent); stroke-width: 1.4; }
+.dw-hit { fill: transparent; pointer-events: all; }
+.dw-hit.turn { cursor: grab; }
+.dw-dot { cursor: move; }
+.dw-dot circle:last-child { fill: var(--card); stroke: var(--accent); stroke-width: 1.6; pointer-events: none; }
+.dw-mid { cursor: copy; }
+.dw-mid circle:last-child { fill: var(--accent); fill-opacity: 0.45; pointer-events: none; }
+.dw-aim { fill: var(--accent-bg); stroke: var(--accent); stroke-width: 3; stroke-opacity: 0.5; stroke-linejoin: round; }
+.dw-marquee { fill: var(--accent-bg); stroke: var(--accent); stroke-width: 1; }
+.dw-guide { stroke: var(--danger); stroke-width: 1; fill: none; }
+.dw-laser { fill: none; stroke: #ff3b30; stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+
+.dw-type { position: absolute; }
+.dw-ta { position: absolute; display: block; margin: 0; padding: 0; border: 0; outline: none; resize: none; overflow: hidden; background: transparent; overflow-wrap: break-word; caret-color: var(--accent); user-select: text; }
+.dw-ta.label { background: var(--card); border-radius: 4px; }
+.dw-full .dw-ta.label { background: var(--bg-canvas); }
+
+.dw-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; color: var(--text-3); pointer-events: none; padding: 12px; }
+.dw-empty[hidden] { display: none; }
+.dw-full .dw-empty-t { font-size: 17px; font-weight: 500; color: var(--text-2); }
+
+/* ---------- bars ---------- */
+
+.dw-bar, .dw-box { display: flex; align-items: center; gap: 2px; padding: 4px; background: var(--card); border: 1px solid var(--border-2); border-radius: 11px; box-shadow: var(--shadow); }
+.dw-bar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 3; }
+.dw-tool { position: relative; width: 34px; height: 34px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--text-2); flex-shrink: 0; }
+.dw-tool[hidden] { display: none; }
+.dw-tool:hover { background: var(--hover); color: var(--text); }
+.dw-tool.on { background: var(--accent-bg); color: var(--accent); }
+.dw-tool:focus-visible, .dw-opt:focus-visible, .dw-sw:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dw-key { position: absolute; right: 3px; bottom: 1px; font-size: 9px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.dw-tool.on .dw-key { color: inherit; }
+.dw-sep { width: 1px; height: 20px; background: var(--border-2); margin: 0 3px; flex-shrink: 0; }
+.dw-more { display: none; }
+.dw:is(.dw-card.narrow, .tiny) .dw-extra { display: none; }
+.dw:is(.dw-card.narrow, .tiny) .dw-more { display: flex; }
+
+.dw.mini .dw-minor, .dw.mini .dw-sep { display: none; }
+
+.dw-tl, .dw-tr, .dw-bl { position: absolute; z-index: 3; display: flex; gap: 8px; }
+.dw-tl { left: 14px; top: 14px; }
+.dw-tr { right: 14px; top: 14px; }
+.dw-bl { left: 14px; bottom: 14px; }
+.dw-bl .dw-tool { width: 28px; height: 28px; }
+.dw-hint { position: absolute; top: 66px; left: 50%; transform: translateX(-50%); z-index: 2; max-width: min(640px, 60%); text-align: center; font-size: 12px; color: var(--text-3); pointer-events: none; }
+.dw-pick { display: flex; align-items: center; gap: 7px; height: 34px; padding: 0 8px 0 10px; border-radius: 8px; max-width: clamp(80px, calc(var(--dw-w) / 2 - 346px), 220px); color: var(--text); font-weight: 500; }
+.dw-pick:hover { background: var(--hover); }
+.dw-pick .ic { color: var(--text-2); flex-shrink: 0; }
+.dw-pick-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dw.narrow .dw-pick { max-width: 200px; }
+.dw-titlebox { padding-left: 11px; color: var(--text-2); }
+.dw-title { width: 190px; height: 34px; padding: 0 6px; border: 0; outline: none; background: none; color: var(--text); font-weight: 500; border-radius: 6px; }
+.dw-title:focus { background: var(--hover); }
+.dw.tiny .dw-title { width: 100px; }
+.dw-collapse { gap: 7px; }
+/* When there isn't room side by side, the tools go under the corners. */
+.dw-full.narrow .dw-bar { top: 66px; }
+.dw-full.narrow .dw-hint { top: 116px; max-width: 80%; }
+.dw-full.narrow .dw-panel:not(.dw-pop) { top: 118px; }
+
+/* ---------- settings of an element ---------- */
+
+.dw-panel { position: absolute; left: 14px; top: 66px; z-index: 3; width: 202px; max-height: calc(100% - 132px); overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 11px; background: var(--card); border: 1px solid var(--border-2); border-radius: 12px; box-shadow: var(--shadow); scrollbar-width: thin; }
+.dw-panel[hidden] { display: none; }
+.dw-panel.dw-pop { position: fixed; z-index: 99; max-height: min(440px, calc(100vh - 24px)); background: var(--popover); box-shadow: var(--shadow-lg); }
+.dw-sec { flex-shrink: 0; }
+.dw-sec-t { font-size: 11.5px; color: var(--text-2); margin-bottom: 5px; }
+.dw-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.dw-opt { min-width: 31px; height: 30px; padding: 0 5px; border-radius: 7px; display: flex; align-items: center; justify-content: center; color: var(--text); background: var(--hover); }
+.dw-opt:hover { background: var(--active); }
+.dw-opt.on { background: var(--accent-bg); color: var(--accent); }
+.dw-gap { width: 100%; height: 0; }
+.dw-colors { display: grid; grid-template-columns: repeat(6, 24px); gap: 6px; }
+.dw-sw { position: relative; width: 24px; height: 24px; border-radius: 7px; box-shadow: inset 0 0 0 1px var(--border-2); cursor: pointer; }
+.dw-sw:hover { box-shadow: inset 0 0 0 1px var(--border-strong); }
+.dw-sw.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px var(--accent); }
+.dw-pop .dw-sw.on { box-shadow: 0 0 0 2px var(--popover), 0 0 0 3.5px var(--accent); }
+.dw-sw.none { background: linear-gradient(to top right, transparent calc(50% - 1px), var(--danger) calc(50% - 1px), var(--danger) calc(50% + 1px), transparent calc(50% + 1px)); }
+.dw-sw.custom { display: flex; align-items: center; justify-content: center; color: var(--text-2); }
+.dw-color-in { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.dw-head { display: flex; align-items: center; gap: 3px; }
+.dw-head .ic:last-child { color: var(--text-3); }
+.dw-f { font-size: 12.5px; font-weight: 500; }
+.dw-f.hand { font-family: "Ink Free", "Segoe Print", "Comic Sans MS", cursive; font-weight: 700; font-size: 15px; }
+.dw-f.code { font-family: "Cascadia Code", Consolas, monospace; font-size: 11.5px; }
+.dw-range { flex: 1; min-width: 0; accent-color: var(--accent); }
+.dw-op-n { width: 26px; text-align: right; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+
+.menu-keys { margin-left: auto; padding-left: 18px; font-size: 11.5px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+
+/* ---------- cards ---------- */
+
+.drawing { position: relative; }
+.dw-frame-card { min-height: 140px; }
+.dw-still { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
+.dw-still[hidden] { display: none; }
+.drawing.ink { overflow: visible; }
+.drawing.ink .dw-still, .drawing.ink .dw-svg { overflow: visible; }
+.b-drawing .dw-frame-card .dw-still { cursor: crosshair; }
+.dw-ctools { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 2px; padding: 3px; background: var(--popover); border: 1px solid var(--border-2); border-radius: 9px; opacity: 0; transition: opacity 0.12s; z-index: 1; }
+.drawing.ink .dw-ctools { right: 0; bottom: auto; top: 0; }
+.drawing:hover > .dw-ctools, .dw-ctools:focus-within { opacity: 1; }
+.drawing-on > .dw-ctools { display: none; }
+.sitem.t-drawing .dw-ctools { display: none; } /* Space has them in its selection bar */
+.dw-name { position: absolute; left: 12px; bottom: 9px; max-width: 60%; padding: 1px 7px; border-radius: 6px; font-size: 12px; color: var(--text-2); background: color-mix(in srgb, var(--card) 82%, transparent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.dw-name[hidden] { display: none; }
+.drawing-on { box-shadow: 0 0 0 2px var(--accent-bg); border-color: var(--accent); }
+.dw-card .dw-bar { top: 8px; padding: 3px; }
+.dw-card .dw-tool { width: 30px; height: 30px; }
+.dw-br { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: flex; gap: 2px; padding: 3px; background: var(--popover); border: 1px solid var(--border-2); border-radius: 9px; }
+.dw-br .dw-tool { width: 28px; height: 28px; }
+.dw-look { width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--text); }
+.dw-looks.dim { opacity: 0.45; }
+.sel-btn.dw-seltool { width: 28px; height: 28px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; color: var(--text-2); }
+.sel-btn.dw-seltool:hover { background: var(--hover); color: var(--text); }
+
+.drawref { position: relative; display: flex; flex-direction: column; min-height: 140px; }
+.drawref .dw-still { position: relative; inset: auto; flex: 1; min-height: 0; border-radius: 0 0 11px 11px; }
+.dw-ref-head { display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--border); color: var(--text-2); flex-shrink: 0; }
+.dw-ref-t { font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dw-ref-from { flex: 1; min-width: 0; font-size: 12px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* in Kanban and Calendar */
+.dw-pic { display: block; height: 120px; margin: 6px 0 4px; border: 1px solid var(--border-2); border-radius: 8px; background: var(--card); overflow: hidden; cursor: pointer; }
+.dw-pic[hidden] { display: none; }
+.dw-pic svg { display: block; width: 100%; height: 100%; pointer-events: none; }
+.cal-draw { display: inline-flex; flex-shrink: 0; padding: 2px; border-radius: 4px; color: var(--text-2); cursor: pointer; }
+.cal-draw:hover { background: var(--active); color: var(--text); }
+
+.xp .dw-ref-head .ibtn { display: none; } /* a picture of the board has no buttons */
+
+/* ---------- the full window ---------- */
+
+.dw-window { position: fixed; inset: 0; z-index: 50; background: var(--bg-canvas); animation: dw-in 0.14s ease-out; }
+@keyframes dw-in { from { opacity: 0; transform: scale(0.985); } }
+@media (prefers-reduced-motion: reduce) { .dw-window { animation: none; } }
+#view > .dw { position: absolute; }
+
+/* ---------- lists of drawings ---------- */
+
+.dw-list { width: 372px; padding: 12px; }
+.dw-list-h { display: flex; align-items: center; justify-content: space-between; font-weight: 600; margin-bottom: 10px; }
+.dw-list-h .btn { font-weight: 500; }
+.dw-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-height: min(420px, 60vh); overflow-y: auto; margin: 0 -4px; padding: 2px 4px; }
+.dw-cell { border: 1px solid var(--border-2); border-radius: 10px; overflow: hidden; background: var(--card); }
+.dw-cell:hover { border-color: var(--border-strong); }
+.dw-cell.on { border-color: transparent; box-shadow: 0 0 0 2px var(--accent); }
+.dw-cell-b { display: block; width: 100%; }
+.dw-thumb { height: 96px; }
+.dw-thumb svg, .dw-mini svg, .dw-peek svg { display: block; width: 100%; height: 100%; }
+.dw-cell-f { display: flex; align-items: center; gap: 4px; height: 34px; padding: 0 4px 0 10px; border-top: 1px solid var(--border); font-size: 12.5px; }
+.dw-cell-f > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dw-rename { flex: 1; min-width: 0; height: 26px; padding: 0 6px; margin-left: -6px; border-radius: 6px; border: 1px solid var(--accent); background: var(--bg); color: var(--text); outline: none; }
+
+.dw-choose { width: 340px; }
+.dw-choose .pop-input { width: 100%; box-sizing: border-box; }
+.dw-choose-list { margin: 8px -6px -6px; max-height: 320px; overflow-y: auto; }
+.dw-choose-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px; border-radius: 8px; text-align: left; }
+.dw-choose-row:hover, .dw-choose-row.on { background: var(--hover); }
+.dw-choose-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.dw-mini { width: 62px; height: 42px; flex-shrink: 0; border: 1px solid var(--border-2); border-radius: 6px; background: var(--card); overflow: hidden; }
+.dw-peek { position: fixed; z-index: 98; width: 280px; height: 180px; background: var(--popover); border: 1px solid var(--border-2); border-radius: 10px; box-shadow: var(--shadow-lg); pointer-events: none; overflow: hidden; }
