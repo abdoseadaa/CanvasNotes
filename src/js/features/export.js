@@ -24,7 +24,7 @@ import { resolveList } from '../db-source.js';
 
 // ---------- markdown ----------
 
-const FILES_TOKEN = '\u0000FILES\u0000';
+export const FILES_TOKEN = '\u0000FILES\u0000';
 
 const escLabel = (s) => String(s || '').replace(/([\\[\]])/g, '\\$1').replace(/\s+/g, ' ').trim();
 const escUrl = (u) => String(u || '').replace(/ /g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
@@ -34,7 +34,7 @@ const extOf = (f, dflt) => {
 };
 
 /** Board -> { md, assets }. Asset links use FILES_TOKEN for the folder name; main fills it in. */
-export function boardToMarkdown(board) {
+export function boardToMarkdown(board, { bare = false } = {}) { // bare: without the title
   const blocks = []; // { md, list }
   const assets = [];
   const n = { image: 0, drawing: 0, audio: 0, video: 0, chart: 0 };
@@ -51,7 +51,7 @@ export function boardToMarkdown(board) {
   const title = String(board.title || 'Untitled').replace(/\s+/g, ' ').trim();
   const first = (board.items || []).find((it) => it && !(it.type === 'text' && !itemText(it).trim()));
   const startsWithTitle = first && first.type === 'text' && first.style === 'h1' && itemText(first).replace(/\s+/g, ' ').trim().toLowerCase() === title.toLowerCase();
-  if (!startsWithTitle) push(`# ${title}`);
+  if (!startsWithTitle && !bare) push(`# ${title}`);
 
   for (const it of board.items || []) {
     if (!it || !it.type) continue;
@@ -212,7 +212,7 @@ async function withDrawings(board) {
 }
 
 /** A copy of the board to draw. Live lists and their charts get their rows with it, as those are on other boards. */
-async function snapshot(board) {
+export async function snapshot(board) {
   const copy = JSON.parse(JSON.stringify(board));
   for (const it of copy.items) {
     if (it.type === 'dblist') it.snap = await resolveList(it).catch(() => null);

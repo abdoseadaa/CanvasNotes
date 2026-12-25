@@ -35,7 +35,7 @@ export async function restoreBoard(id, { open = false } = {}) {
   return true;
 }
 
-function ago(t) {
+export function ago(t) {
   const s = Math.max(0, (Date.now() - t) / 1000);
   if (s < 60) return 'just now';
   if (s < 3600) return `${Math.floor(s / 60)} min ago`;

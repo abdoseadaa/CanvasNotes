@@ -25,13 +25,13 @@ CanvasNotes is a Windows Electron app for boards of notes. The README covers wha
   - `tidyTopHooks` in `tidy.js` (things above the first row, such as covers).
   - `f.cnSelTools` on a Space card frame: buttons shown in the selection toolbar when that card is selected alone.
   - `registerInsert()` in `api.js` adds entries to the `/` menu and the Space "More" menu.
-  - `registerItemActions(fn)` in `api.js`: `fn(items, { mode, board })` returns menu entries for those items. Space shows them behind the sparkles button in the selection bar, Tidy in each block's menu.
+  - `registerItemActions(fn)` in `api.js`: `fn(items, { mode, board })` returns menu entries for those items. Space shows them behind the sparkles button in the selection bar, Tidy in each block's menu. `top: true` puts an entry first.
   - `registerSettings({ tab, id, title, hint, order, kw, render, find })` in `api.js` adds a section (a card with a header) to a tab of the Settings page; `kw` and `find` feed its search. `registerSettingsTab(id, { mount, find })` takes over a whole tab, as AI and Weekly recap do.
   - `toast(text, ms, { label, onClick })` shows an action button.
   - `viewIcon(mode)` in `api.js`: a board without an icon of its own shows the icon of its view, which its library entry keeps as `mode`.
   - `api.deleteBoard(id)` moves a board to the trash and emits `board:trashed`.
   - `featureCtx.closeToTray` and `keepAlive` in `main.js` let the window close without quitting.
-- Feature IPC channels in use: `x:search:*`, `x:export:*`, `x:templates:*`, `x:trash:*`, `x:quick:*`, `x:tray:*`, `x:link:*`, `x:snip:*`, `x:media:*`, `x:update:*`, `x:ai:*`, `x:ask:*`, `x:backlinks:*`, `x:daily:*`, `x:lock:*`, `x:versions:*`, `x:reminders:*`, `x:insights:*`, `x:themes:*`, `x:embed:*`, `x:site:*`, `x:db:*`, `x:clip:*`, `x:draw:*` and `x:request:*`.
+- Feature IPC channels in use: `x:search:*`, `x:export:*`, `x:templates:*`, `x:trash:*`, `x:quick:*`, `x:tray:*`, `x:link:*`, `x:snip:*`, `x:media:*`, `x:update:*`, `x:ai:*`, `x:ask:*`, `x:backlinks:*`, `x:daily:*`, `x:lock:*`, `x:versions:*`, `x:reminders:*`, `x:insights:*`, `x:themes:*`, `x:embed:*`, `x:site:*`, `x:db:*`, `x:clip:*`, `x:draw:*`, `x:request:*` and `x:claude:*`.
 - **AI tasks** (`main/ai-tasks/*.js`, loaded automatically; `_shared.js` has the schemas and cleaners). Each file exports `tasks`: `{ name: { feature: { key, label, hint, order }, system, schema, clean(data, options, text), image, maxTokens } }`. `feature` gives the task an on/off switch in AI settings; tasks may share one by naming its key (`feature: 'key'`). `system` and `schema` can be functions of `options`. Check `options` there: it comes from the page. Schemas must list every property in `required` with `additionalProperties: false` (use `obj`, `arr`, `str`). `clean` must bound and validate the model's answer, and throws `AiError` with a message for the user.
 - **AI in the page** (`src/js/ai-core.js`): `registerAiAction()` adds an entry to the AI menus (blocks, selected text, Space selection); `runOnItems()` runs a task on items and puts the result on the board; `runAi(task, { text, options })` just returns the result. Also `holdItems`, `place`, `buildItems`, `undoToast`, `aiFeatureOn`, `ensureAi`. Use these instead of calling `x:ai:run` yourself, so settings, limits, errors and undo behave the same everywhere.
 - **Generated images and stickers** (`features/ai-pictures.js`): one dialog, two engines. A drawing is the `draw` task (`main/ai-tasks/draw.js`): the model writes SVG, and `main/svg-safe.js` rebuilds it from an allowlist. Never show or save model SVG that didn't go through it, and show it only through `<img>`. A picture comes from OpenAI through `x:ai:picture` (`main/ai-pictures.js` has the request, prices and models). Run `node tools/test-pictures.mjs` after changing any of these.
@@ -118,6 +118,15 @@ Everything here follows the rules above. The main parts, and what to watch for:
 - **Tokens never go in the board.** A hidden header and `auth` hold `secret`, the id of a value that `main/features/request.js` keeps encrypted in `userData\requests`. Ids are never reused or deleted, so undo works. Text for exports, search, AI and versions comes from `requestHttp(it)` or `requestAsCode(it)`, which hide them; only "Copy as cURL" fills them in.
 - **Sending** (`main/request/send.js`) is the one place that may reach localhost and the local network, because the person typed the address and pressed Send. Never send without that press, and never let AI, an import or a page call `x:request:send`.
 - **Answers** stay in memory, by item id, and are cleared when a board locks. Show them as text or through `<img>` on a blob, never as HTML.
+- **Answers as data**: `request-live.js` holds the answers. `request-rows.js` turns one into rows and columns (`listsIn`, `tableOf`) and fills a database (`linkDb`, `fillDb`); it has no page code: `node tools/test-request-rows.mjs`. `features/request-data.js` has the "Use data" menu, the dialog and what happens after each send.
+- **A linked database** has `link: { request, list, key, map, gone, at }`, and rows that came from the answer have `k`, the value they are matched by. Filling only touches mapped fields, so own fields and notes stay. Only a complete 2xx answer may change anything.
+- **A chart of a request** has the request's id in `table` and the list's key in `view`; `data` keeps the last numbers, so it still shows after a restart. The refresh buttons on databases and charts send the request, and count as a press of Send. Don't add sending on a timer or on open.
+
+## Send to Claude
+
+- `features/send-claude.js` turns items into Markdown and files (`forClaude`), `main/features/claude.js` (`x:claude:send`) opens Claude or Claude Code with the text in the input. It only fills the input: never add anything that sends it.
+- The links carry text only. Longer text goes as a file, chat gets files through the clipboard, and Claude Code gets their paths. Files made for it are in the temp folder and are deleted after two days.
+- Test runs get the link back and open nothing, unless `real: true` is passed.
 
 ## App icon
 

@@ -7,7 +7,8 @@
 //     rows: [{ id, v: { [fieldId]: value }, note?: { text, html? }, at }],
 //     views: [{ id, name, kind: 'table'|'kanban'|'gallery', filters: [{ field, op, value }],
 //               any?, sort: [{ field, dir }], hidden: [fieldId], group?, sums?: { [fieldId]: sum } }],
-//     view: view id }
+//     view: view id,
+//     link?: the request that fills it (request-rows.js) }
 // The first field is the name of each row (`main`): always there, always text.
 //
 // Values by kind: text and url a string, number a number or null, select an
@@ -193,11 +194,25 @@ export function normalizeDb(it) {
     const v = {};
     for (const f of it.fields) { const x = cleanValue(f, from[f.id]); if (!isEmpty(f, x)) v[f.id] = x; }
     const out = { id, v, at: +r.at || 0 };
+    if (typeof r.k === 'string' && r.k) out.k = r.k.slice(0, 500); // what it was in a request's answer
     if (isObj(r.note) && (r.note.text || r.note.html)) out.note = { text: str(r.note.text, 100000), ...(typeof r.note.html === 'string' ? { html: r.note.html } : {}) };
     return out;
   });
   cleanViews(it);
+  cleanLink(it);
   return it;
+}
+
+/** Which request fills a database, and how: see request-rows.js. */
+function cleanLink(it) {
+  const l = it.link;
+  if (l === undefined) return;
+  if (!isObj(l) || typeof l.request !== 'string' || typeof l.list !== 'string') { delete it.link; return; }
+  it.link = {
+    request: l.request, list: l.list.slice(0, 2000), key: typeof l.key === 'string' ? l.key : null,
+    map: (Array.isArray(l.map) ? l.map : []).filter((m) => isObj(m) && typeof m.p === 'string' && it.fields.some((f) => f.id === m.f)).slice(0, MAX_FIELDS).map((m) => ({ f: m.f, p: m.p })),
+    gone: l.gone === true, at: +l.at || 0,
+  };
 }
 
 export const currentView = (it) => it.views.find((v) => v.id === it.view) || it.views[0];

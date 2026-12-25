@@ -25,8 +25,8 @@ const stateOf = (it) => {
   return STATE.get(it.id);
 };
 
-/** Set by the chart feature: makes a chart of the view on screen. */
-export const dbHooks = { chart: null };
+/** Set by other features: chart(it, view) makes a chart of the view on screen, link(it) shows the request that fills a database. */
+export const dbHooks = { chart: null, link: null };
 
 const menuBtn = (ic, label, onclick, extra = null, cls = '') => h('button', { class: `menu-item ${cls}`.trim(), onclick }, ic ? icon(ic, 15) : null, h('span', {}, label), extra);
 const below = (el, right = false) => { const r = el.getBoundingClientRect(); return { x: right ? r.right - 220 : r.left, y: r.bottom + 5, flipY: r.top }; };
@@ -122,7 +122,7 @@ export function dbWidget(it, c) {
   // ---------- where a live list looks ----------
 
   function drawFrom() {
-    if (own) { from.hidden = true; return; }
+    if (own) { const link = !fixed && it.link && dbHooks.link ? dbHooks.link(it) : null; from.hidden = !link; from.replaceChildren(...(link || [])); return; }
     from.hidden = !it.all && !it.from.length;
     const n = new Set(src.rows.map((r) => r.src.boardId)).size;
     from.replaceChildren(h('button', { class: 'db-frombtn', title: 'Choose databases', onclick: (e) => sourcePop(e.currentTarget) }, icon('radio', 13),

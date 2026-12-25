@@ -40,6 +40,8 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Charts: 57 types in six groups, from columns, lines and donuts to heatmaps, funnels, timelines, flows and gauges. Add one anywhere with `/chart`, type or paste its numbers, or point it at a table, database or live list and it follows the rows. Types that don't fit your numbers are dimmed. AI can suggest the best one.
 - Code blocks with the colors of Visual Studio Code, for about 70 languages. Paste code from an editor and it becomes a block by itself (one click keeps it as text), or type three backticks. The language is detected, with line numbers and a copy button when you want them.
 - API requests: type `/request`, or `GET https://…` on an empty line, and press Send. Set parameters, headers, a token and a JSON, form or text body, and read the answer in color with its status, time and size. Paste a cURL command to fill it in, or copy one out. It works with servers on your own PC, and tokens are kept encrypted outside your notes.
+- Requests that fill databases and charts: press Use data on an answer to turn it into a database or a chart. Send the request again to update the rows and numbers. Your own fields and notes stay.
+- Send to Claude: select text, blocks or cards, or click a block's handle, and open Claude or Claude Code with them already in the input. Nothing is sent until you press Enter.
 - Math: type `$$` to write an equation in LaTeX, with a live preview and a symbol palette.
 - Sample data: insert a table of made-up people, prices and dates, or placeholder paragraphs. No AI needed.
 - `@` links to other boards and `#tags`. Every page shows which boards link to it.

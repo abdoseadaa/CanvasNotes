@@ -449,7 +449,10 @@ export function renderTidy(container, board, ctx) {
 
   function blockMenu(it, anchor) {
     const r = anchor instanceof Element ? anchor.getBoundingClientRect() : { left: anchor.x, top: anchor.y, bottom: anchor.y };
-    const entries = [];
+    const acts = getItemActions([it], { mode: 'tidy', board });
+    const entries = acts.filter((a) => a.top);
+    const more = entries.length ? acts.slice(entries.length + 1) : acts; // after its separator
+    if (entries.length) entries.push('sep');
     if (it.type === 'text') {
       entries.push({ heading: 'Turn into' });
       for (const t of TEXT_STYLES) {
@@ -460,8 +463,7 @@ export function renderTidy(container, board, ctx) {
       }
       entries.push('sep');
     }
-    const acts = getItemActions([it], { mode: 'tidy', board });
-    if (acts.length) entries.push(...acts, 'sep');
+    if (more.length) entries.push(...more, 'sep');
     if (isFree(it)) entries.push({ label: 'Put back in a row', icon: 'align-justify', onClick: () => free.putBack(it) });
     else if (canFree(it)) entries.push({ label: 'Move freely', icon: 'move', onClick: () => free.release(it) });
     entries.push({ label: 'Duplicate', icon: 'copy', onClick: () => duplicate(it) });

@@ -148,13 +148,16 @@ const itemActions = [];
  * fn(items, { mode, board }) => menu entries for these items (or [] / null).
  * Space shows them behind a sparkles button in the selection bar, Tidy in each
  * block's menu. Called often while the selection changes, so keep it cheap.
+ * An entry with `top: true` comes before everything else in the menu.
  */
 export function registerItemActions(fn) { itemActions.push(fn); }
 
 export function getItemActions(items, info = {}) {
-  return itemActions.flatMap((fn) => {
+  const all = itemActions.flatMap((fn) => {
     try { return fn(items, info) || []; } catch (err) { console.error(err); return []; }
   });
+  const top = all.filter((a) => a.top);
+  return top.length && top.length < all.length ? [...top, 'sep', ...all.filter((a) => !a.top)] : all;
 }
 
 const boardMenu = [];

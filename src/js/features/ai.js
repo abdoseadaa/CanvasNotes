@@ -6,6 +6,7 @@
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
 import { api, registerItemActions, registerSettingsTab, registerCommand } from '../api.js';
+import { claudeEntries, claudePart } from './send-claude.js';
 import { toast, openMenu } from '../ui.js';
 import { newItem } from '../model.js';
 import { addBarButton } from '../rich.js';
@@ -100,11 +101,11 @@ function selectionMenu(ed, btn) {
   const at = { x: rect.left, y: rect.bottom + 4, flipY: rect.top, fit: true };
   // The whole block selected: same as the block's own menu.
   if (!part.before.text.trim() && !part.after.text.trim()) {
-    const entries = actionsFor([it], { mode, board });
+    const entries = [...claudeEntries([it]), 'sep', ...actionsFor([it], { mode, board })];
     if (entries.length) openMenu(at, entries);
     return;
   }
-  const entries = aiEntries([it], { mode, board }, part);
+  const entries = [...claudeEntries([it], part), 'sep', ...aiEntries([it], { mode, board }, part)];
   if (entries.length) openMenu(at, entries);
 }
 
@@ -389,6 +390,7 @@ export function setup() {
   setAiSettingsPage(() => openSettings('ai'));
   refreshAi().catch(() => {});
   registerCoreActions();
+  claudePart.of = (items) => (items.length === 1 ? rememberedPart(items[0]) : null);
   registerItemActions((items, info) => (aiBusy() > 2 ? [] : actionsFor(items, info)));
   registerSettingsTab('ai', { mount: mountSettings, find: findSettings });
   registerCommand({ id: 'ai.settings', label: 'AI settings', icon: 'sparkles', run: () => openSettings('ai') });

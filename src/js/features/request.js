@@ -13,27 +13,16 @@ import { newItem } from '../model.js';
 import { openMenu, toast } from '../ui.js';
 import { highlight, cached } from '../code-highlight.js';
 import { PLAIN } from '../code-langs.js';
+import { dataIn, live, readText, stateOf, typeOf } from '../request-live.js';
 import { codeWidget, codeLayer } from './code.js';
 import { addNear, commit } from './ai-write-place.js';
+import { answered, useMenu } from './request-data.js';
 import {
-  METHODS, getParams, setParams, sendable, requestHttp, parseCurl, toCurl, looksLikeCurl, isSecretName, requestLine, prettyJson, kindOf, fmtMs, fmtSize,
+  METHODS, getParams, setParams, sendable, requestHttp, parseCurl, toCurl, looksLikeCurl, isSecretName, requestLine, prettyJson, fmtMs, fmtSize,
 } from '../request-core.js';
 
-const SHOWN = 300000; // characters of an answer drawn in the block
-const SHOWN_LINES = 5000;
-const PRETTY_MAX = 5e6;
-const TO_PAGE = 200000;
-const KEPT = 30; // answers kept in memory
+const TO_PAGE = 200000; // characters
 
-/** What isn't part of the board: item id -> { tab, view, tall, run, res, paint }. */
-const live = new Map();
-function stateOf(it) {
-  let st = live.get(it.id);
-  if (st) live.delete(it.id); else st = { tab: null, view: 'body', tall: false, run: null, res: null, paint: null };
-  live.set(it.id, st);
-  if (live.size > KEPT) for (const [id, s] of live) { if (live.size <= KEPT) break; if (!s.paint && !s.run) live.delete(id); }
-  return st;
-}
 const exporting = () => document.body.classList.contains('xp');
 const arr = (v) => (Array.isArray(v) ? v : []);
 
@@ -67,6 +56,38 @@ async function copyCurl(it) {
   for (const r of [...s.headers, s.auth]) if (r && r.secret) r.v = plain[r.secret] || '';
   try { await navigator.clipboard.writeText(toCurl(s)); } catch { toast('Couldn\'t copy.'); return; }
   toast(ids.some((id) => !plain[id]) ? 'Copied, without a token that isn\'t saved on this PC' : ids.length ? 'Copied, with your token in it' : 'Copied as cURL', 3000);
+}
+
+/**
+ * Sends a request, wherever its block is, and shows the answer there. Only for
+ * a press of Send or a refresh button. Returns the answer, or null when it
+ * wasn't sent.
+ */
+export async function sendRequest(it) {
+  const st = stateOf(it);
+  if (st.run) return null;
+  const run = `${it.id}-${Date.now()}`;
+  const paint = () => { if (st.paint) st.paint(); }; // perhaps in another view by now
+  st.run = run;
+  if (st.settle) await st.settle();
+  const s = sendable(it);
+  if (!s.url) {
+    st.run = null;
+    st.res = { ok: false, error: String(it.url || '').trim() ? 'That address isn\'t valid.' : 'Type an address first.' };
+    paint();
+    return null;
+  }
+  paint();
+  let r;
+  try { r = await window.cn.invoke('x:request:send', run, { ...s, follow: it.follow !== false }); } catch (err) { console.error(err); r = { ok: false, error: 'The request couldn\'t be sent.' }; }
+  if (st.run !== run) return null; // the board was locked meanwhile
+  st.run = null;
+  st.res = r;
+  st.view = 'body';
+  st.tall = false;
+  paint();
+  try { answered(it); } catch (err) { console.error(err); }
+  return r;
 }
 
 // ---------- the block ----------
@@ -321,29 +342,8 @@ export function requestWidget(it, c) {
 
   // ---------- sending ----------
 
-  async function go() {
-    if (st.run) return;
-    const run = `${it.id}-${Date.now()}`;
-    st.run = run;
-    await settle();
-    const s = sendable(it);
-    if (!s.url) {
-      st.run = null;
-      st.res = { ok: false, error: String(it.url || '').trim() ? 'That address isn\'t valid.' : 'Type an address first.' };
-      if (st.paint) st.paint();
-      url.focus();
-      return;
-    }
-    if (st.paint) st.paint();
-    let r;
-    try { r = await window.cn.invoke('x:request:send', run, { ...s, follow: it.follow !== false }); } catch (err) { console.error(err); r = { ok: false, error: 'The request couldn\'t be sent.' }; }
-    if (st.run !== run) return; // the board was locked meanwhile
-    st.run = null;
-    st.res = r;
-    st.view = 'body';
-    st.tall = false;
-    if (st.paint) st.paint(); // perhaps in another view by now
-  }
+  st.settle = settle;
+  const go = async () => { if (!st.run && !(await sendRequest(it)) && !gone) url.focus(); };
   const stop = () => window.cn.invoke('x:request:stop', st.run);
 
   // ---------- the answer ----------
@@ -365,9 +365,8 @@ export function requestWidget(it, c) {
     if (st.run) { res.replaceChildren(h('div', { class: 'rq-msg' }, 'Waiting for the answer…')); return; }
     if (!r) { res.replaceChildren(); return; }
     if (!r.ok) { res.replaceChildren(h('div', { class: 'rq-msg rq-err', role: 'alert' }, icon('circle-alert', 15), h('span', {}, r.error))); return; }
-    const type = (r.headers.find(([k]) => k.toLowerCase() === 'content-type') || [])[1] || '';
-    const what = kindOf(type, r.body);
-    if (r.text === undefined && (what.kind === 'json' || what.kind === 'text')) readText(r, what, type);
+    const type = typeOf(r);
+    const what = readText(r);
 
     const copyBtn = iconBtn('copy', st.view === 'body' ? 'Copy the answer' : 'Copy the headers', async () => {
       const t = st.view === 'body' ? r.text : r.headers.map(([k, v]) => `${k}: ${v}`).join('\n');
@@ -380,11 +379,13 @@ export function requestWidget(it, c) {
     addBtn.hidden = !r.text;
     const saveBtn = iconBtn('download', 'Save to a file', () => save(r, what, type));
     saveBtn.hidden = !r.body.length;
+    const use = dataIn(r) ? h('button', { class: 'rq-use', title: 'Put the rows in a database, or draw them', 'aria-haspopup': 'menu', onclick: () => { const b = use.getBoundingClientRect(); useMenu(it, { x: b.left, y: b.bottom + 4, flipY: b.top }); } }, icon('database', 14), 'Use data', icon('chevron-down', 12)) : null;
     const via = r.hops ? `Redirected to ${r.url}` : '';
     const bar = h('div', { class: 'rq-bar' },
       h('span', { class: `rq-status s${String(r.status)[0]}` }, `${r.status}${r.statusText ? ` ${r.statusText}` : ''}`),
       h('span', { class: 'rq-meta', title: via }, [fmtMs(r.ms), fmtSize(r.size), r.hops ? 'redirected' : ''].filter(Boolean).join(' · ')),
       h('span', { class: 'rq-gap' }),
+      use,
       seg([['body', 'Body'], ['headers', `Headers ${r.headers.length}`]], st.view, (v) => { st.view = v; answer(); }, 'Answer'),
       h('span', { class: 'rq-btns' }, copyBtn, addBtn, saveBtn, iconBtn('x', 'Clear the answer', () => { st.res = null; answer(); })));
     const notes = [];
@@ -428,19 +429,6 @@ export function requestWidget(it, c) {
     requestAnimationFrame(fits);
   }
 
-  function readText(r, what, type) {
-    const set = /charset="?([\w.:-]+)/i.exec(type);
-    let dec;
-    try { dec = new TextDecoder(set ? set[1] : 'utf-8'); } catch { dec = new TextDecoder(); }
-    const raw = dec.decode(r.body).replace(/\r\n?/g, '\n');
-    const pretty = what.kind === 'json' && raw.length <= PRETTY_MAX ? prettyJson(raw) : null;
-    r.text = pretty ?? raw;
-    r.lang = what.kind === 'json' ? 'json' : what.lang === 'plain' ? PLAIN : what.lang;
-    let end = Math.min(r.text.length, SHOWN);
-    for (let i = -1, n = 0; n < SHOWN_LINES; n++) { i = r.text.indexOf('\n', i + 1); if (i < 0 || i >= end) break; if (n === SHOWN_LINES - 1) end = i; }
-    r.shown = r.text.slice(0, end);
-  }
-
   function toPage(r) {
     const board = api.board();
     if (!board || !board.items.includes(it)) return;
@@ -473,7 +461,7 @@ export function requestWidget(it, c) {
   answer();
   box.cnFocus = () => { url.focus({ preventScroll: true }); };
   const mine = st.paint;
-  box.cnDestroy = () => { gone = true; for (const f of unsaved) f(); closeBody(); closeAnswer(); if (st.paint === mine) st.paint = null; };
+  box.cnDestroy = () => { gone = true; if (st.settle === settle) st.settle = null; for (const f of unsaved) f(); closeBody(); closeAnswer(); if (st.paint === mine) st.paint = null; };
   return box;
 }
 

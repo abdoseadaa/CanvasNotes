@@ -70,7 +70,7 @@ export function cellNumber(v) {
   return neg ? -n : n;
 }
 
-const ISO = /^\d{4}-\d{2}(-\d{2})?$/;
+const ISO = /^\d{4}-\d{2}(-\d{2}( \d{2}:\d{2})?)?$/;
 const MONTH = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(\s+'?\d{2,4})?$/i;
 const PERIOD = /^((19|20)\d{2}([-/ ]?(q[1-4]|\d{1,2}))?|q[1-4]([-/ ]?(19|20)?\d{2})?|(week|day|month)\s*\d+)$/i;
 const isTime = (v) => ISO.test(v) || MONTH.test(v) || PERIOD.test(v) || /^\d{1,2}[/.]\d{1,2}[/.](\d{2}|\d{4})$/.test(v);
@@ -317,6 +317,7 @@ export const PERIODS = [
   { key: 'day', label: 'Day' }, { key: 'week', label: 'Week' }, { key: 'month', label: 'Month' }, { key: 'quarter', label: 'Quarter' }, { key: 'year', label: 'Year' },
 ];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const STAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/;
 const iso = (d) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
 const utc = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
 export const dayNumber = (s) => Math.round(+utc(s) / 864e5);
@@ -366,6 +367,7 @@ function seriesModel(k) {
       if (kind === 'calendar') by = 'day';
       else if (PERIODS.some((p) => p.key === it.by)) by = it.by;
     } else if (type.x === 'date') return fail(`"${name(x)}" isn't a column of dates.`);
+    else if (vals.length === rows.length && vals.length && vals.every((v) => STAMP.test(String(v)))) rows = [...rows].sort((a, b) => (a[at(x)] < b[at(x)] ? -1 : a[at(x)] > b[at(x)] ? 1 : 0));
   }
   if (by && agg === 'none') agg = 'sum';
 
@@ -446,6 +448,12 @@ function seriesModel(k) {
     out.forEach((s) => { s.values.length = n; });
   };
   cut({ radar: 12, radial: 8, funnel: 12, pyramid: 12, tiles: 12, sankey: 12 }[kind] || cap);
+
+  // Times of one day don't repeat the day, and days of one year not the year.
+  if (labels.length > 1 && labels.every((l) => STAMP.test(l))) {
+    const n = new Set(labels.map((l) => l.slice(0, 10))).size === 1 ? 11 : new Set(labels.map((l) => l.slice(0, 4))).size === 1 ? 5 : 0;
+    labels.forEach((l, i) => { labels[i] = l.slice(n); });
+  }
 
   const m = { kind, title, labels, series: slots(out), unit, notes, goal };
   switch (kind) {

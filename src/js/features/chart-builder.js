@@ -8,12 +8,12 @@ import { dialog } from './table-tools.js';
 import { CHART_CATS, CHART_TYPES, chartType, sampleChart } from '../chart-types.js';
 import { buildModel, defaultConfig, fitConfig, pickData, dataOf, syncChart, forgetData } from '../chart-data.js';
 import { drawChart } from '../chart-draw.js';
-import { boardSources, loadSource, sourceName, sourceOf } from '../chart-source.js';
+import { boardSources, loadSource, partsOf, sourceName, sourceOf } from '../chart-source.js';
 import { chartFields, patchChart, repaint, select } from '../chart-fields.js';
 import { chartGrid } from '../chart-grid.js';
 import { dayFirst, parseDay } from '../db-model.js';
 
-const ICONS = { table: 'table', db: 'database', dblist: 'radio' };
+const ICONS = { table: 'table', db: 'database', dblist: 'radio', request: 'send' };
 const PARTS = ['kind', 'labelCol', 'ys', 'group', 'agg', 'nameCol', 'by', 'sort', 'goal', 'bins', 'title', 'palette', 'colors', 'plain', 'table', 'view', 'data'];
 const copy = (x) => (x === undefined ? undefined : JSON.parse(JSON.stringify(x)));
 
@@ -39,7 +39,9 @@ export async function openBuilder(it = null, { source = null, view = null, confi
   let fresh = !it && !source; // still the sample: another type brings its own
   let src = null; // all columns there are
   if (it && !draft.data && dataOf(it)) draft.data = copy(dataOf(it));
-  if (from) src = await loadSource(from, it ? it.view : view);
+  // A request that wasn't sent yet has no rows here, so there's only what the chart kept.
+  const load = async (t, v) => (await loadSource(t, v)) || copy(dataOf(draft)) || { cols: [], rows: [] };
+  if (from) src = await load(from, it ? it.view : view);
   if (from && !it) { const c = config || defaultConfig(src); Object.assign(draft, { table: from.id, data: undefined }, c.error ? { kind: 'bar', labelCol: null, ys: [], agg: 'none', group: null } : c); if (view) draft.view = view; }
   if (from) draft.data = pickData(draft, src);
   const orphan = !!it && !!it.table && !from; // its table is gone: the last numbers become its own
@@ -139,11 +141,17 @@ export async function openBuilder(it = null, { source = null, view = null, confi
         return;
       }
       pane.classList.add('data');
-      const sources = boardSources();
+      const sources = boardSources(draft.table);
       const pickSource = select('Where the numbers come from', [{ key: '', label: 'Its own numbers' }, ...sources.map((s) => ({ key: s.id, label: sourceName(s) }))], draft.table || '', (id) => follow(sources.find((s) => s.id === id) || null));
-      const views = from && draft.table && from.type !== 'table' && Array.isArray(from.views) && from.views.length
-        ? select('Rows', [{ key: '', label: 'All rows' }, ...from.views.map((v) => ({ key: v.id, label: `Rows in “${v.name || 'View'}”` }))], draft.view || '', async (v) => { draft.view = v || undefined; if (!v) delete draft.view; src = await loadSource(from, draft.view); change({}); })
-        : null;
+      const parts = from && draft.table ? partsOf(from) : [];
+      const answer = parts.length && from.type === 'request';
+      const views = parts.length ? select('Rows', answer ? parts : [{ key: '', label: 'All rows' }, ...parts], draft.view || (answer ? parts[0].key : ''), async (v) => {
+        if (v) draft.view = v; else delete draft.view;
+        src = await load(from, draft.view);
+        if (answer) { const c = defaultConfig(src); if (!c.error) { Object.assign(draft, { nameCol: undefined }, c); Object.assign(draft, fitConfig(chartType(draft.kind).key, draft, src)); } } // other columns
+        change({});
+        if (answer) drawTypes();
+      }) : null;
       const head = h('div', { class: 'chb-src' }, icon(from && draft.table ? ICONS[from.type] : 'pencil', 15), pickSource, views,
         own() ? h('button', { class: 'btn', onclick: () => { fresh = false; draft.data.rows = []; draft.data.cols = [{ id: 'c1', name: 'Label', kind: 'text' }, { id: 'c2', name: 'Value', kind: 'text' }]; const { kind } = draft; Object.assign(draft, { labelCol: 'c1', ys: ['c2'], group: null }); delete draft.nameCol; if (kind) preview(); drawPane(); typesSoon(); } }, 'Start empty')
           : h('button', { class: 'btn', title: 'Copies the numbers into the chart, to change them here', onclick: () => { draft.data = copy(src); draft.data.rows.forEach((r) => r.forEach((v, i) => { if (Array.isArray(v)) r[i] = v.join(', '); })); draft.table = null; delete draft.view; from = null; change({}); } }, 'Edit a copy'));
@@ -169,12 +177,12 @@ export async function openBuilder(it = null, { source = null, view = null, confi
       const known = new Set(own() ? draft.data.cols.map((c) => c.id) : []);
       const buildable = () => !buildModel(draft).error;
       pane.replaceChildren(head, grid, h('div', { class: 'pop-hint chb-hint' }, own() ? 'Paste cells from Excel or Google Sheets into the first cell to fill it all at once.'
-        : `${src.rows.length > 50 ? `The first 50 of ${src.rows.length} rows. ` : ''}The chart follows this ${from.type === 'table' ? 'table' : from.type === 'db' ? 'database' : 'live list'}. Change the numbers there.`));
+        : `${src.rows.length > 50 ? `The first 50 of ${src.rows.length} rows. ` : ''}${from.type === 'request' ? 'The chart follows this request. Send it again for new numbers.' : `The chart follows this ${from.type === 'table' ? 'table' : from.type === 'db' ? 'database' : 'live list'}. Change the numbers there.`}`));
     }
 
     async function follow(next) {
       if (!next) { draft.data = copy(all()); draft.table = null; delete draft.view; from = null; change({}); return; }
-      src = await loadSource(next);
+      src = await load(next);
       from = next;
       fresh = false;
       delete draft.view;

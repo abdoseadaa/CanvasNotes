@@ -44,6 +44,8 @@ const features = [
   import('./page-width.js'),
   import('./site.js'),
   import('./request.js'),
+  import('./request-data.js'),
+  import('./send-claude.js'),
   import('./about.js'),
   import('./settings.js'),
 ];

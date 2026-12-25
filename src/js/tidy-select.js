@@ -329,6 +329,7 @@ export function pastedBlocks(dt) {
     return n;
   });
   for (const n of out) if (n.type === 'chart' && ids.has(n.table)) n.table = ids.get(n.table);
+  for (const n of out) if (n.type === 'db' && n.link && ids.has(n.link.request)) n.link.request = ids.get(n.link.request);
   return out;
 }
 

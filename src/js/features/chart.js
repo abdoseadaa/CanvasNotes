@@ -21,6 +21,7 @@ import { chartFields, patchChart, repaint } from '../chart-fields.js';
 import { follow, followList, isSource, readSource, loadSource, sourceOf } from '../chart-source.js';
 import { dbHooks } from '../db.js';
 import { applyParts, chartFrom, openBuilder } from './chart-builder.js';
+import { again } from './request-data.js';
 
 const MIN_H = 180;
 const heightOf = (it) => Math.max(MIN_H, Math.min(1400, Math.round(+it.height) || 320));
@@ -57,7 +58,7 @@ export function chartWidget(it, c) {
   const gone = h('div', { class: 'ch-gone', hidden: true }, icon('unlink', 13), h('span', {}, 'What this chart followed is gone from this board. Showing its last numbers.'));
   const edit = () => { closeSettings(); editChart(it, c, refresh); };
   const setBtn = iconBtn('sliders-horizontal', 'Chart settings', () => openSettings(it, c, box, setBtn, refresh, edit));
-  const box = h('div', { class: 'card chart' }, stage, gone, h('div', { class: 'ch-tools' }, iconBtn('chart-pie', 'Type and numbers', edit), setBtn), tip);
+  const box = h('div', { class: 'card chart' }, stage, gone, h('div', { class: 'ch-tools' }, ...((sourceOf(it) || {}).type === 'request' ? [iconBtn('refresh-cw', 'Send the request again', () => { const t = sourceOf(it); if (t) again(t); }, 'rq-again')] : []), iconBtn('chart-pie', 'Type and numbers', edit), setBtn), tip);
 
   let drawn = null;
   let key = '';
@@ -234,9 +235,11 @@ function addChart(table, props) {
   return put(table, it);
 }
 
-/** Opens the builder on a table, database or live list. */
-async function makeChart(source, view = null) {
-  const cfg = defaultConfig(await loadSource(source, view));
+/** Opens the builder on a table, database, live list or request. */
+export async function makeChart(source, view = null) {
+  const src = await loadSource(source, view);
+  if (!src) { toast('Send the request first, so there are numbers to draw.', 5000); return; }
+  const cfg = defaultConfig(src);
   if (cfg.error && source.type === 'table') { toast(cfg.error); return; }
   const made = await openBuilder(null, { source, view, config: cfg.error ? null : cfg });
   if (made) put(source, chartFrom(made));
