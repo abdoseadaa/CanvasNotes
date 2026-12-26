@@ -328,6 +328,7 @@ const card = (title, hint, ...kids) => h('section', { class: 'ai-card st-card' }
   h('div', { class: 'st-head' }, h('h2', {}, title), hint ? h('p', { class: 'ai-hint' }, hint) : null), kids);
 const WAIT = (s) => (s > 5400 ? `${Math.ceil(s / 3600)} hours` : s > 90 ? `${Math.ceil(s / 60)} minutes` : `${s} seconds`);
 export const problem = (r) => (r.code === 'offline' ? 'The server can\'t be reached. Check your internet connection.'
+  : r.code === 'not-found' ? 'The sync server doesn\'t have this yet. It needs an update first.'
   : r.code === 'slow-down' ? `Too many tries. Wait ${r.retryAfter ? WAIT(r.retryAfter) : 'a moment'}.` : r.error);
 
 function signInCard(done) {

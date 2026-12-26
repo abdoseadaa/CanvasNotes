@@ -273,7 +273,9 @@ function createEngine(deps) {
 
   async function all() {
     const { library = '' } = deps;
-    const { boards } = await api('GET', `/v1/boards?shared=1${library ? '&library=1' : ''}`);
+    const list = (q) => api('GET', `/v1/boards?${q}${library ? '&library=1' : ''}`);
+    // A server from before sharing doesn't know `shared`. One's own boards sync with it all the same.
+    const { boards } = await list('shared=1').catch((err) => { if (err.code !== 'bad-input') throw err; return list(''); });
     server = new Map(boards.map((b) => [b.id, { ...b, rev: Math.max(b.rev, news.get(b.id) || 0) }]));
     listed = true;
     const here = new Set(await files.list());
