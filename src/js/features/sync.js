@@ -257,8 +257,9 @@ const LOOK = {
 const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
 const size = (n) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1).replace('.0', '')} GB` : n >= 1024 ** 2 ? `${Math.round(n / 1024 ** 2)} MB` : `${Math.ceil(n / 1024)} KB`);
 const moving = (up, down) => (up && down ? `Sending ${count(up, 'file')}, getting ${down}` : up ? `Sending ${count(up, 'file')}` : `Getting ${count(down, 'file')}`);
+let fileMax = 100 * 1024 ** 2; // the biggest file the server takes, until it says so itself
 const FILE_WHY = {
-  'file-too-big': (n) => `${count(n, 'file')} over 500 MB, so ${n === 1 ? 'it stays' : 'they stay'} on this PC`,
+  'file-too-big': (n) => `${count(n, 'file')} over ${size(fileMax)}, so ${n === 1 ? 'it stays' : 'they stay'} on this PC`,
   'files-full': (n) => `Your space for files is full, so ${count(n, 'file')} ${n === 1 ? 'stays' : 'stay'} on this PC`,
   'disk-full': (n) => `This PC's disk is almost full, so ${count(n, 'file')} ${n === 1 ? 'wasn\'t' : 'weren\'t'} fetched`,
 };
@@ -399,7 +400,7 @@ function statusCard() {
   const list = h('div');
   const media = h('div');
   let used = '';
-  const ask = () => call('storage').then((r) => { if (r.ok && Number.isFinite(r.value.used)) { used = `${size(r.value.used)} of ${size(r.value.max)} for files used`; paint(); } });
+  const ask = () => call('storage').then((r) => { if (r.ok && Number.isFinite(r.value.used)) { used = `${size(r.value.used)} of ${size(r.value.max)} for files used`; if (r.value.maxFile > 0) fileMax = r.value.maxFile; for (const el of document.querySelectorAll('.sy-max')) el.textContent = size(fileMax); paint(); } });
   const sync = h('button', { class: 'btn', onclick: async () => { sync.disabled = true; await showNow(); sync.disabled = false; ask(); } }, 'Sync now');
   const paint = () => {
     const l = LOOK[st.state] || LOOK.idle;
@@ -493,7 +494,7 @@ function aboutCard(done) {
   }, 'Sign out');
   return card('Good to know', null,
     h('ul', { class: 'sy-list' },
-      h('li', {}, 'Boards sync, with their images, recordings and other files up to 500 MB each. So do folders, stickers, templates, the theme and most settings.'),
+      h('li', {}, 'Boards sync, with their images, recordings and other files up to ', h('span', { class: 'sy-max' }, size(fileMax)), ' each. So do folders, stickers, templates, the theme and most settings.'),
       h('li', {}, 'The microphone, reminders and AI settings are each PC\'s own.'),
       h('li', {}, 'Boards with a password don\'t sync. If you add one to a board that did, it\'s deleted from the server, but your other PCs keep the copy they have.'),
       h('li', {}, 'AI keys and request tokens never leave this PC.')),
