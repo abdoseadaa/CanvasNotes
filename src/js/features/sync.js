@@ -500,6 +500,72 @@ function aboutCard(done) {
     h('div', { class: 'sy-actions' }, out, st.backup ? h('button', { class: 'ai-link', onclick: () => call('show-backup') }, 'Open the backup from before syncing') : null));
 }
 
+/** A copy of what the server has, and deleting the account. */
+function dataCard(done) {
+  const box = h('div');
+  const err = h('p', { class: 'sy-err', role: 'alert' });
+  const save = h('button', {
+    class: 'btn', onclick: async () => {
+      err.textContent = '';
+      save.disabled = true;
+      save.textContent = 'Saving…';
+      const r = await call('export');
+      save.disabled = false;
+      save.textContent = 'Save a copy';
+      if (!r.ok) err.textContent = problem(r); else if (!r.value.canceled) toast('Saved', 2000);
+    },
+  }, 'Save a copy');
+  const row = (label, hint, ...btns) => h('div', { class: 'set-row dim sy-pc' }, h('span', { class: 'set-text' }, h('span', { class: 'set-label' }, label), h('span', { class: 'set-hint' }, hint)), btns);
+
+  function start() {
+    err.textContent = '';
+    box.replaceChildren(
+      row('What the server has', 'Your boards, your PCs and the list of your files, as one JSON file. The files themselves are in your library folder.', save),
+      row('Delete account', 'Deletes your boards and files from the server and signs out all your PCs.', h('button', { class: 'ai-link danger', onclick: ask }, 'Delete account')), err);
+  }
+  function ask() {
+    err.textContent = '';
+    const send = h('button', {
+      class: 'btn', onclick: async () => {
+        err.textContent = '';
+        send.disabled = true;
+        const r = await call('delete-code');
+        send.disabled = false;
+        if (r.ok || (r.code === 'slow-down' && r.retryAfter <= 60)) confirm(); else err.textContent = problem(r);
+      },
+    }, 'Email me a code');
+    box.replaceChildren(
+      h('p', { class: 'set-label' }, 'Delete your account?'),
+      h('ul', { class: 'sy-list' },
+        h('li', {}, 'Your boards, files and settings are deleted from the server. This can\'t be undone.'),
+        h('li', {}, 'What\'s on this PC and your other PCs stays there, and no longer syncs.'),
+        h('li', {}, 'Backups of the server are kept for 14 days, so it takes that long until every copy is gone.'),
+        h('li', {}, 'To come back, you need a new invitation.')),
+      err, h('div', { class: 'sy-actions' }, send, h('button', { class: 'ai-link', onclick: start }, 'Cancel')));
+    send.focus();
+  }
+  function confirm() {
+    const code = h('input', { class: 'pop-input sy-code', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '7', spellcheck: 'false', 'aria-label': 'Code' });
+    const go = h('button', { class: 'btn sy-danger', type: 'submit' }, 'Delete account');
+    box.replaceChildren(h('form', {
+      novalidate: true,
+      onsubmit: async (e) => {
+        e.preventDefault();
+        if (go.disabled) return;
+        err.textContent = '';
+        go.disabled = true;
+        const r = await call('delete-account', code.value);
+        go.disabled = false;
+        if (r.ok) { setState(r.value); done(); toast('Your account is deleted. Your boards are still on this PC.', 6000); } else { err.textContent = problem(r); code.select(); }
+      },
+    }, h('p', { class: 'ai-hint' }, `A code was sent to ${st.email}. Type it here to delete the account.`), h('label', { class: 'ai-field sy-field' }, h('div', { class: 'ai-field-label' }, 'Code'), code),
+    err, h('div', { class: 'sy-actions' }, go, h('button', { class: 'ai-link', type: 'button', onclick: start }, 'Cancel'))));
+    code.focus();
+  }
+  start();
+  return card('Your data', null, box);
+}
+
 function mount(body) {
   let paint = null;
   let shown = '';
@@ -511,7 +577,7 @@ function mount(body) {
     if (shown === 'setup') { body.replaceChildren(startCard(draw), aboutCard(draw)); return; }
     const s = statusCard();
     paint = s.paint;
-    body.replaceChildren(s.el, pcsCard(), conflictsCard(), aboutCard(draw));
+    body.replaceChildren(s.el, pcsCard(), conflictsCard(), dataCard(draw), aboutCard(draw));
   }
   const watch = () => { if (kind() !== shown) draw(); else if (paint) paint(); };
   watchers.add(watch);
@@ -534,6 +600,7 @@ export async function setup() {
     find: () => [
       { label: 'Sync', hint: 'The same boards on all your PCs', kw: 'account sign in login log out cloud server devices offline backup onedrive files images space' },
       { label: 'Your PCs', hint: 'Where you\'re signed in', kw: 'devices computers sign out' },
+      { label: 'Your data', hint: 'Save a copy of what the server has, or delete your account', kw: 'export download json delete account remove privacy gdpr' },
       { label: 'Changed on two PCs', hint: 'Texts another PC changed at the same time', kw: 'conflicts lost' },
     ],
   });

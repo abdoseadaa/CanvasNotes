@@ -17,7 +17,9 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
-const { app, ipcMain, net, powerMonitor, safeStorage, shell } = require('electron');
+const { Readable } = require('stream');
+const { pipeline } = require('stream/promises');
+const { app, dialog, ipcMain, net, powerMonitor, safeStorage, shell } = require('electron');
 const { createEngine, SyncError } = require('../sync/engine');
 const { createFiles, namesIn } = require('../sync/files');
 
@@ -28,6 +30,7 @@ const MIN = 60_000;
 const CHECK_MS = 5 * MIN; // in case the live connection missed something
 const ASK_MS = 20_000;
 const PART_MS = 15 * MIN; // one part of a file, on a slow line
+const EXPORT_MS = 60 * MIN;
 
 function register(ctx) {
   const DIR = path.join(app.getPath('userData'), 'sync');
@@ -460,6 +463,56 @@ function register(ctx) {
     await forget();
     told = '';
     setState('off');
+  });
+
+  // ---------- the whole account ----------
+
+  /** Saves everything the server has about the account as a JSON file. It goes straight to the disk, because it can be big. */
+  handle('export', async (testTo) => {
+    let to = TEST && testTo ? String(testTo) : '';
+    if (!to) {
+      const day = new Date().toISOString().slice(0, 10);
+      const r = await dialog.showSaveDialog(ctx.getWindow(), { defaultPath: path.join(app.getPath('downloads'), `CanvasNotes account ${day}.json`), filters: [{ name: 'JSON', extensions: ['json'] }] });
+      if (r.canceled || !r.filePath) return { canceled: true };
+      to = r.filePath;
+    }
+    const tmp = `${to}.part`;
+    try {
+      let res;
+      try {
+        res = await net.fetch(`${SERVER}/v1/account/export`, { credentials: 'omit', cache: 'no-store', redirect: 'error', headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(EXPORT_MS) });
+      } catch { throw new SyncError('offline', 'The server can\'t be reached.'); }
+      if (!res.ok) throw refusal(res, jsonOf(await res.text()));
+      const out = fs.createWriteStream(tmp);
+      try { await pipeline(Readable.fromWeb(res.body), out); } catch (err) {
+        if (err.syscall) throw new SyncError('failed', 'The file couldn\'t be saved there. Try another folder.');
+        throw new SyncError('offline', 'The server can\'t be reached.');
+      }
+      // The end is missing when the server broke off.
+      const fh = await fsp.open(tmp, 'r');
+      let end;
+      try { const { size } = await fh.stat(); end = Buffer.alloc(Math.min(3, size)); await fh.read(end, 0, end.length, size - end.length); } finally { await fh.close(); }
+      if (end.toString() !== ']}\n') throw new SyncError('failed', 'The file didn\'t arrive whole. Try again.');
+      await fsp.rename(tmp, to);
+    } catch (err) { await fsp.rm(tmp, { force: true }).catch(() => {}); throw err; }
+    if (!TEST) shell.showItemInFolder(to);
+    return { path: to };
+  });
+
+  handle('delete-code', async () => { await call('POST', '/v1/account/delete-code', {}, 30_000); });
+
+  /** Deletes the account from the server. The boards on this PC stay as they are. */
+  handle('delete-account', async (code) => {
+    const digits = String(code || '').replace(/\s/g, '');
+    if (!token) throw new SyncError('failed', 'Sign in first.');
+    if (!/^\d{6}$/.test(digits)) throw new SyncError('wrong-code', 'The code has 6 digits.');
+    const { id } = account;
+    await call('POST', '/v1/account/delete', { code: digits }, 60_000);
+    // The live connection may have heard of it first, and signed this PC out.
+    if (account && account.id === id) await forget();
+    told = '';
+    setState('off');
+    return view();
   });
 
   // ---------- the first sync ----------
