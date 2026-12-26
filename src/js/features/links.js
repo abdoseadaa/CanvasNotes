@@ -12,9 +12,11 @@ import { icon } from '../icons.js';
 import { newItem, hostOf, mediaUrl } from '../model.js';
 import { api } from '../api.js';
 import { toast } from '../ui.js';
+import { othersWrite } from '../shared-boards.js';
 
 const inflight = new Map(); // url -> Promise<preview | null>
 const failed = new Set(); // urls that failed this session (no automatic retry)
+const added = new Set(); // ids of links added here since the app started
 
 function fetchPreview(url) {
   if (!inflight.has(url)) {
@@ -26,7 +28,9 @@ function fetchPreview(url) {
 }
 
 export function newLink(url) {
-  return newItem('link', { url });
+  const it = newItem('link', { url });
+  added.add(it.id);
+  return it;
 }
 
 const shortUrl = (u) => String(u || '').replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
@@ -52,9 +56,11 @@ function applyPreview(it, info) {
 export function linkWidget(it, c) {
   const box = h('div', { class: 'card lcard' });
   const open = () => { if (it.url) window.cn.openExternal(it.url); };
+  // On a board others can write on, looking at a card must not tell its site that someone did.
+  const quiet = () => othersWrite(api.openId()) && !added.has(it.id);
 
   function load(force) {
-    if (!it.url || (!force && (it.fetched || failed.has(it.url)))) return;
+    if (!it.url || (!force && (it.fetched || failed.has(it.url) || quiet() || document.body.classList.contains('xp')))) return;
     paint(true);
     fetchPreview(it.url).then((info) => {
       const board = api.board();
@@ -88,7 +94,8 @@ export function linkWidget(it, c) {
     const title = h('a', { class: 'l-title', href: it.url, draggable: 'false', title: it.url }, it.title || shortUrl(it.url));
     const desc = it.desc
       ? h('div', { class: 'l-desc' }, it.desc)
-      : loading ? h('div', { class: 'l-desc l-wait' }, 'Loading preview…') : null;
+      : loading ? h('div', { class: 'l-desc l-wait' }, 'Loading preview…')
+        : !it.fetched && quiet() ? h('button', { class: 'l-desc', onclick: (e) => { e.stopPropagation(); load(true); } }, 'Load preview') : null;
 
     let pic = null;
     if (it.file) {

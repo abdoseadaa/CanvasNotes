@@ -324,15 +324,25 @@ export function adopt(board, next, { mine = false, dead = {} } = {}) {
   return clone(st);
 }
 
+/** What a board has now, as a state that `next` can replace without anything of the board counting as a change. */
+function asIs(board, next) {
+  const b = read(board);
+  const st = adopt(board, next, { dead: Object.fromEntries([...b.items.keys()].map((id) => [id, 1])) });
+  st.board.extra = b.extra;
+  return st;
+}
+
 /**
  * Merges a board with a newer copy, the way main/sync/engine.js asks for it:
- * work = { mark, state, prev, dead, mine }. Returns a function that does the
+ * work = { mark, state, prev, dead, mine, force }. force: the board becomes the
+ * newer copy, for someone who can only view it. Returns a function that does the
  * same to any content of that board, so undo steps can follow, or null when
  * the board already has it.
  */
 export function merger(work, board) {
   const mark = board.sync || '';
   if (mark === work.mark) return null;
+  if (work.force) return (content) => rebase(asIs(content, work.state), content, work.state, { moves: false });
   const known = !!work.prev && mark === work.prev.mark;
   const from = known ? work.prev.state : adopt(board, work.state, { mine: !!work.mine, dead: work.dead || {} });
   return (content) => rebase(from, content, work.state, { moves: known || !!work.mine });

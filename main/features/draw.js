@@ -19,6 +19,7 @@ const { shared: search } = require('./search');
 const fsp = fs.promises;
 const HAS = /"type":\s*"drawing"/;
 
+const words = (v) => (typeof v === 'string' ? v : ''); // others may write on a shared board, so a title can be anything
 /** Ink drawn straight on the Space canvas isn't a drawing of its own. Like isInk() in src/js/draw-core.js. */
 const isInk = (it) => (Array.isArray(it.els) ? !!it.bare : !(it.vw === 640 && it.vh === 280));
 
@@ -39,7 +40,7 @@ exports.register = (ctx) => {
       if (HAS.test(raw)) {
         const b = JSON.parse(raw);
         if (b && !b.locked && Array.isArray(b.items)) {
-          rec.title = String(b.title || 'Untitled').slice(0, 200);
+          rec.title = (words(b.title) || 'Untitled').slice(0, 200);
           rec.items = b.items.filter((it) => it && it.type === 'drawing' && typeof it.id === 'string' && !isInk(it));
         }
       }
@@ -69,8 +70,8 @@ exports.register = (ctx) => {
       if (opts && id === opts.except) continue;
       if (ctx.boards.isLocked(id)) continue; // got a password since
       rec.items.forEach((it, i) => {
-        const text = (Array.isArray(it.els) ? it.els : []).map((el) => (el && typeof el.text === 'string' ? el.text : '')).find((t) => t.trim()) || '';
-        out.push({ boardId: id, board: rec.title, id: it.id, title: String(it.title || '').slice(0, 200), text: text.slice(0, 80), n: i + 1 });
+        const text = (Array.isArray(it.els) ? it.els : []).map((el) => words(el && el.text)).find((t) => t.trim()) || '';
+        out.push({ boardId: id, board: rec.title, id: it.id, title: words(it.title).slice(0, 200), text: text.slice(0, 80), n: i + 1 });
       });
     }
     return out;

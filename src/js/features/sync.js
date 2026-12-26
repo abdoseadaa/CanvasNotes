@@ -19,12 +19,16 @@ import { syncMeta } from './boardlook.js';
 import { busy as working } from './lock.js';
 import { ago, restoreBoard } from './trash.js';
 import { openSettings } from './settings.js';
+import { invitesCard } from './share.js';
+import { isForeign } from '../shared-boards.js';
 import { applyTheme } from './themes.js';
 
 const PAUSE = 1500;
 
 let st = { state: 'off', problems: [] };
-const watchers = new Set();
+export const syncState = () => st;
+/** Called when the state changed. */
+export const watchers = new Set();
 let force = false; // the person asked for the changes now
 
 const $view = () => document.getElementById('view');
@@ -32,7 +36,7 @@ const metaOf = (id) => api.library().boards.find((m) => m.id === id) || null;
 const nameOf = (id) => { const m = metaOf(id); return (m && m.title) || 'Untitled'; };
 
 /** Calls the main process. Resolves with { ok, value } or { ok: false, code, error }. */
-const call = (name, ...args) => window.cn.invoke(`x:sync:${name}`, ...args)
+export const call = (name, ...args) => window.cn.invoke(`x:sync:${name}`, ...args)
   .catch((err) => { console.error(err); return { ok: false, code: 'failed', error: 'That didn\'t work. Try again.' }; });
 
 // ---------- is someone in the middle of something ----------
@@ -54,15 +58,11 @@ function busy() {
   if (pointer || composing || working()) return true;
   if (force) return false;
   const v = $view();
-  if (Date.now() - lastInput < PAUSE || isMenuOpen() || document.querySelector('.menu, .palette, .modal, .lightbox')) return true;
+  if (Date.now() - lastInput < PAUSE || isMenuOpen() || document.querySelector('.menu, .palette, .modal:not(.sh-modal), .lightbox')) return true;
   if (document.body.classList.contains('dw-open') || (document.activeElement && document.activeElement.closest('.dw'))) return true;
   if ([...v.querySelectorAll('audio, video')].some((m) => !m.paused && !m.ended && !m.muted)) return true;
-  // A video or web page someone opened would start over.
-  return [...v.querySelectorAll('iframe')].some((f) => {
-    const el = f.closest('[data-id]');
-    const it = el && api.board() && api.board().items.find((x) => x.id === el.dataset.id);
-    return !(it && it.autoload);
-  });
+  // A video or web page someone opened would start over. One that opens by itself (data-auto) counts only while it's in use.
+  return [...v.querySelectorAll('iframe')].some((f) => !f.dataset.auto || f === document.activeElement);
 }
 
 // ---------- staying where you are ----------
@@ -136,7 +136,7 @@ function addToLibrary(b, meta = {}) {
     if (lib.elsewhere) delete lib.elsewhere[b.id];
   }
   const m = metaOf(b.id);
-  if (b.extra && /^\d{4}-\d\d-\d\d$/.test(b.extra.daily)) m.daily = b.extra.daily;
+  if (!isForeign(b.id) && b.extra && /^\d{4}-\d\d-\d\d$/.test(b.extra.daily)) m.daily = b.extra.daily;
   syncMeta(b);
 }
 
@@ -188,7 +188,7 @@ function fileArrived(name) {
 }
 
 async function apply(work) {
-  if (work.id.startsWith('library-')) return applyLibrary(work);
+  if (work.id === `library-${st.account}`) return applyLibrary(work);
   if (live(work.id)) return applyLive(live(work.id), work);
   await flush();
   const b = await window.cn.loadBoard(work.id);
@@ -211,24 +211,25 @@ async function apply(work) {
   return now && now !== b && (now.sync || '') !== work.mark ? applyLive(now, work) : 'ok';
 }
 
-const doing = {
+/** What the main process may ask for, by name. Features can add to it. */
+export const answers = {
   apply,
-  async create(b) {
+  async create({ board: b, shared }) {
     if (metaOf(b.id) && await window.cn.loadBoard(b.id)) return false;
     await window.cn.saveBoard(b);
-    addToLibrary(b);
+    addToLibrary(b, shared ? { shared } : {});
     await api.saveLibrary();
     api.refreshSidebar();
     emit('library:changed', api.library());
     return true;
   },
-  async trash(id) {
+  async trash({ id, why }) {
     if (!metaOf(id)) return window.cn.invoke('x:trash:move', id, {});
     if (live(id) && busy()) return false;
-    await api.deleteBoard(id, { elsewhere: true });
+    await api.deleteBoard(id, { elsewhere: true, why });
     return !metaOf(id);
   },
-  restore: (id) => restoreBoard(id),
+  restore: (id) => restoreBoard(id, { same: true }),
 };
 
 // One at a time: two of these at once could both redraw the same board.
@@ -236,7 +237,7 @@ let queue = Promise.resolve();
 function answer(n, kind, data) {
   queue = queue.then(async () => {
     let r = null;
-    try { r = Object.hasOwn(doing, kind) ? await doing[kind](data) : null; } catch (err) { console.error('Sync', kind, err); }
+    try { r = Object.hasOwn(answers, kind) ? await answers[kind](data) : null; } catch (err) { console.error('Sync', kind, err); }
     window.cn.invoke('x:sync:answer', n, r);
   });
 }
@@ -260,6 +261,7 @@ const moving = (up, down) => (up && down ? `Sending ${count(up, 'file')}, gettin
 let fileMax = 100 * 1024 ** 2; // the biggest file the server takes, until it says so itself
 const FILE_WHY = {
   'file-too-big': (n) => `${count(n, 'file')} over ${size(fileMax)}, so ${n === 1 ? 'it stays' : 'they stay'} on this PC`,
+  'owner-full': (n) => `The owner of a shared board has no space left for files, so ${count(n, 'file')} ${n === 1 ? 'stays' : 'stay'} on this PC`,
   'files-full': (n) => `Your space for files is full, so ${count(n, 'file')} ${n === 1 ? 'stays' : 'stay'} on this PC`,
   'disk-full': (n) => `This PC's disk is almost full, so ${count(n, 'file')} ${n === 1 ? 'wasn\'t' : 'weren\'t'} fetched`,
 };
@@ -295,8 +297,26 @@ async function showNow() {
   try { await call('now'); } finally { force = false; }
 }
 
-function setState(v) {
+/** Keeps who has which board in the library (shared-boards.js). */
+function noteShares() {
+  if (!st.shares) return; // the server hasn't said yet
+  const changed = [];
+  for (const m of api.library().boards) {
+    const now = Object.hasOwn(st.shares, m.id) ? st.shares[m.id] : null;
+    // A board of someone else that isn't in the list goes to the trash (main/sync/engine.js). Until then it's still theirs.
+    if (JSON.stringify(m.shared || null) === JSON.stringify(now) || (!now && isForeign(m.id))) continue;
+    if (now) m.shared = now; else delete m.shared;
+    changed.push(m.id);
+  }
+  if (!changed.length) return;
+  api.saveLibrary();
+  changed.forEach((id) => api.accessChanged(id));
+  emit('sharing:changed');
+}
+
+export function setState(v) {
   st = v;
+  noteShares();
   fileMissing.synced = v.state !== 'off';
   paintButton();
   watchers.forEach((fn) => fn());
@@ -307,7 +327,7 @@ function setState(v) {
 const card = (title, hint, ...kids) => h('section', { class: 'ai-card st-card' },
   h('div', { class: 'st-head' }, h('h2', {}, title), hint ? h('p', { class: 'ai-hint' }, hint) : null), kids);
 const WAIT = (s) => (s > 5400 ? `${Math.ceil(s / 3600)} hours` : s > 90 ? `${Math.ceil(s / 60)} minutes` : `${s} seconds`);
-const problem = (r) => (r.code === 'offline' ? 'The server can\'t be reached. Check your internet connection.'
+export const problem = (r) => (r.code === 'offline' ? 'The server can\'t be reached. Check your internet connection.'
   : r.code === 'slow-down' ? `Too many tries. Wait ${r.retryAfter ? WAIT(r.retryAfter) : 'a moment'}.` : r.error);
 
 function signInCard(done) {
@@ -497,6 +517,7 @@ function aboutCard(done) {
       h('li', {}, 'Boards sync, with their images, recordings and other files up to ', h('span', { class: 'sy-max' }, size(fileMax)), ' each. So do folders, stickers, templates, the theme and most settings.'),
       h('li', {}, 'The microphone, reminders and AI settings are each PC\'s own.'),
       h('li', {}, 'Boards with a password don\'t sync. If you add one to a board that did, it\'s deleted from the server, but your other PCs keep the copy they have.'),
+      h('li', {}, 'People you share a board with see everything on it, and its files count toward the space of its owner.'),
       h('li', {}, 'AI keys and request tokens never leave this PC.')),
     h('div', { class: 'sy-actions' }, out, st.backup ? h('button', { class: 'ai-link', onclick: () => call('show-backup') }, 'Open the backup from before syncing') : null));
 }
@@ -538,7 +559,7 @@ function dataCard(done) {
     box.replaceChildren(
       h('p', { class: 'set-label' }, 'Delete your account?'),
       h('ul', { class: 'sy-list' },
-        h('li', {}, 'Your boards, files and settings are deleted from the server. This can\'t be undone.'),
+        h('li', {}, 'Your boards, files and settings are deleted from the server, also for people you share them with. This can\'t be undone.'),
         h('li', {}, 'What\'s on this PC and your other PCs stays there, and no longer syncs.'),
         h('li', {}, 'Backups of the server are kept for 14 days, so it takes that long until every copy is gone.'),
         h('li', {}, 'To come back, you need a new invitation.')),
@@ -570,17 +591,20 @@ function dataCard(done) {
 function mount(body) {
   let paint = null;
   let shown = '';
+  let asked = '';
+  const inv = () => JSON.stringify((st.invites || []).map((i) => i.id));
   const kind = () => (st.state === 'off' || st.state === 'signed-out' || st.state === 'setup' ? st.state : 'on');
   function draw() {
     shown = kind();
+    asked = inv();
     paint = null;
     if (shown === 'off' || shown === 'signed-out') { body.replaceChildren(signInCard(draw)); if (shown === 'signed-out') body.append(aboutCard(draw)); return; }
     if (shown === 'setup') { body.replaceChildren(startCard(draw), aboutCard(draw)); return; }
     const s = statusCard();
     paint = s.paint;
-    body.replaceChildren(s.el, pcsCard(), conflictsCard(), dataCard(draw), aboutCard(draw));
+    body.replaceChildren(...((st.invites || []).length ? [invitesCard(draw)] : []), s.el, pcsCard(), conflictsCard(), dataCard(draw), aboutCard(draw));
   }
-  const watch = () => { if (kind() !== shown) draw(); else if (paint) paint(); };
+  const watch = () => { if (kind() !== shown || (shown === 'on' && inv() !== asked)) draw(); else if (paint) paint(); };
   watchers.add(watch);
   const tick = setInterval(() => { if (paint) paint(); }, 20_000); // "2 min ago"
   draw();

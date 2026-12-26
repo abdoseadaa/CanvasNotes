@@ -222,6 +222,14 @@ export async function snapshot(board) {
   return copy;
 }
 
+/** The same for the page behind a web link. Anyone may see that, so nothing of other boards is on it. */
+export async function copyForWeb(board) {
+  const copy = JSON.parse(JSON.stringify(board));
+  copy.items = copy.items.filter((it) => it && it.type !== 'dblist' && !(it.type === 'chart' && !it.data) && !(it.type === 'drawref' && it.board !== board.id));
+  for (const it of copy.items) if (it.type === 'drawref') it.snap = await drawingBehind(it, copy);
+  return copy;
+}
+
 const baseName = (p) => String(p || '').split(/[\\/]/).pop();
 
 /** kind: 'markdown' | 'pdf' | 'png'. opts.testPath skips the Save dialog in test runs. */

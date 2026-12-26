@@ -24,7 +24,7 @@ import { applyParts, chartFrom, openBuilder } from './chart-builder.js';
 import { again } from './request-data.js';
 
 const MIN_H = 180;
-const heightOf = (it) => Math.max(MIN_H, Math.min(1400, Math.round(+it.height) || 320));
+const heightOf = (it) => Math.max(MIN_H, Math.min(1400, Math.round(typeof it.height === 'number' ? it.height : 0) || 320)); // others may write on a shared board, so it can be anything
 
 // ---------- following the source ----------
 

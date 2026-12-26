@@ -7,7 +7,8 @@
 //   el.cnEd            its rich-text editor (text items; see rich.js)
 //   el.cnDestroy()     stop playback and similar when it is removed
 
-import { fileMissing } from './api.js';
+import { api, fileMissing } from './api.js';
+import { othersWrite } from './shared-boards.js';
 import { h, svgEl, iconBtn, fmtTime, clamp, round1 } from './dom.js';
 import { icon } from './icons.js';
 import { STICKY_COLORS, PEN_COLORS, pen, penVar, uid, strokePath, embedUrl, hostOf, mediaUrl } from './model.js';
@@ -43,8 +44,15 @@ export const TEXT_PLACEHOLDER = {
 /** Features can add to a finished widget: fn(it, el, c). */
 export const widgetExtras = [];
 
+/** Stands in for an item that can't be drawn. It can still be selected, moved and deleted. */
+export const brokenWidget = () => h('div', {
+  class: 'card', style: { display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px', color: 'var(--text-3)', fontSize: '13px' },
+}, icon('circle-alert', 15), 'This block can\'t be shown');
+
 export function renderWidget(it, c) {
-  const el = widgetFor(it, c);
+  // Others may write on a shared board: one bad item must not take the board with it.
+  let el;
+  try { el = widgetFor(it, c); } catch (err) { console.warn(`Item ${it.id} can't be shown`, err); return brokenWidget(); }
   applyTint(el, it);
   for (const fn of widgetExtras) { try { fn(it, el, c); } catch (err) { console.error(err); } }
   return el;
@@ -283,7 +291,8 @@ function videoWidget(it, c) {
       class: 'vfile',
       src: it.kind === 'file' ? mediaUrl(it.file) : it.url,
       controls: true,
-      preload: 'metadata',
+      // On a board others can write on, a video on the web waits for a press.
+      preload: it.kind === 'remote' && othersWrite(api.openId()) ? 'none' : 'metadata',
     }), meta);
   } else {
     box.classList.add('linkcard');

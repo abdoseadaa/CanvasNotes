@@ -17,6 +17,7 @@ const { ipcMain } = require('electron');
 const path = require('path');
 const { shared: search } = require('./search');
 const { isDay, dayOf } = require('../lib/notes');
+const { readForeign } = require('../lib/shared-boards');
 
 const MAX_EXCERPTS = 30;
 const MAX_CHARS = 32000;
@@ -88,10 +89,14 @@ function chunksOf(rec) {
   return out;
 }
 
+let foreign = new Map(); // board id -> true when it's someone else's
+/** The day a daily note is for. A board of someone else never counts as one. */
+const dailyOf = (rec) => (rec.daily && !foreign.get(rec.id) ? rec.daily : null);
+
 /** The day an excerpt is from and what that is based on. */
 function dateOf(c) {
   const { rec } = c;
-  if (rec.daily) return { day: rec.daily, is: 'daily' };
+  if (dailyOf(rec)) return { day: rec.daily, is: 'daily' };
   if (c.at) return { day: dayOf(c.at), is: 'item' };
   return { day: rec.updatedAt ? dayOf(rec.updatedAt) : '', is: 'edited' };
 }
@@ -303,6 +308,7 @@ async function ask(ctx, req) {
     .map((t) => ({ question: String(t && t.q || '').slice(0, 1000), answer: String(t && t.a || '').slice(0, 1500) })).filter((t) => t.question);
 
   await search.refresh();
+  foreign = (await readForeign(ctx)) || new Map();
   let recs = [...search.index.values()];
   if (req.board) {
     const rec = ctx.validId(req.board) ? search.index.get(req.board) : null;
@@ -361,7 +367,7 @@ async function ask(ctx, req) {
     ...(past ? { before, writing_samples: writingSamples((await hydrate(ctx, newest(chunks).slice(0, 150))).filter((c) => c.date.is !== 'created')) } : {}),
     excerpts: sent.map((c, i) => ({
       n: i + 1, board: c.rec.title.slice(0, 200), ...(c.section ? { section: c.section } : {}),
-      ...(past ? { date: c.date.day, date_is: DATE_IS[c.date.is] } : { ...(c.rec.daily ? { daily_note_for: c.rec.daily } : {}), edited: c.rec.updatedAt ? dayOf(c.rec.updatedAt) : '' }),
+      ...(past ? { date: c.date.day, date_is: DATE_IS[c.date.is] } : { ...(dailyOf(c.rec) ? { daily_note_for: c.rec.daily } : {}), edited: c.rec.updatedAt ? dayOf(c.rec.updatedAt) : '' }),
       text: c.sent,
     })),
     earlier: history,

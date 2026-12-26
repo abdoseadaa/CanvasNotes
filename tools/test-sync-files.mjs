@@ -19,9 +19,10 @@ const test = async (name, fn) => { await fn(); n++; console.log('ok  ', name); }
 function server() {
   const files = new Map(); // name -> { size, hash, parts: Map, ready }
   const s = {
-    files, log: [], before: () => {}, limit: 100e6, full: false,
+    files, boards: {}, log: [], before: () => {}, limit: 100e6, full: false,
     async call(method, p, body) {
       await s.before(method, p);
+      if (p.includes('?board=')) { const [to, board] = p.split('?board='); return s.boards[board].call(method, to, body); }
       if (p === '/v1/files/have') { s.log.push(`have ${body.names.length}`); return { files: body.names.filter((x) => files.get(x)?.ready).map((name) => ({ name, size: files.get(name).size, hash: files.get(name).hash })) }; }
       const [, name, end] = /^\/v1\/files\/([^/]+)(\/done)?$/.exec(p);
       const f = files.get(name);
@@ -34,6 +35,7 @@ function server() {
     },
     async raw(method, p, { headers, body }) {
       await s.before(method, p);
+      if (p.includes('?board=')) { const [to, board] = p.split('?board='); return s.boards[board].raw(method, to, { headers, body }); }
       const [, name, , part] = /^\/v1\/files\/([^/]+)(\/parts\/(\d+))?$/.exec(p);
       const f = files.get(name);
       if (method === 'PUT') { s.log.push(`put ${name} ${part}`); if (sha(body) !== headers['X-Part-Hash']) throw fail('bad-part'); f.parts.set(Number(part), Buffer.from(body)); return Buffer.alloc(0); }
@@ -230,6 +232,57 @@ await test('what the server lost is sent again, and leftovers of unused files go
   a.known['a-1.png'] -= 25 * 3600_000;
   await a.run();
   assert.ok(sv.files.get('a-1.png').ready);
+});
+
+await test('files on someone else\'s board go to its owner, and are loaded only once', async () => {
+  const owner = server();
+  const mine = server();
+  mine.boards = { b1: owner, b2: owner };
+  const e = await pc(mine, ['own-1.png', { name: 'pic-1.png', board: 'b1', up: true }]);
+  await e.put('own-1.png', small); await e.put('pic-1.png', small);
+  await e.run();
+  assert.deepEqual([[...mine.files.keys()], [...owner.files.keys()], Object.keys(e.known).sort()], [['own-1.png'], ['pic-1.png'], ['b1/pic-1.png', 'own-1.png']]);
+
+  // Someone who can only view it: gets the file once, also with it on two boards, and never sends one.
+  const v = await pc(mine, [{ name: 'pic-1.png', board: 'b1', up: false }, { name: 'pic-1.png', board: 'b2', up: false }, { name: 'odd-1.png', board: 'b1', up: false }, 'gone-1.png']);
+  await v.put('odd-1.png', small);
+  owner.log.length = 0;
+  await v.run();
+  assert.ok((await v.get('pic-1.png')).equals(small));
+  assert.deepEqual([owner.log.filter((l) => l.startsWith('get')), owner.log.filter((l) => l.startsWith('put')), [...owner.files.keys()]], [['get pic-1.png 0'], [], ['pic-1.png']]);
+
+  // Used on a board of their own too: then it also goes to their own account.
+  e.wants.push('pic-1.png');
+  await e.run();
+  assert.ok(mine.files.get('pic-1.png').ready);
+
+  // Their space is full, but the owner's isn't.
+  mine.full = true;
+  e.wants.push('own-2.png', { name: 'pic-2.png', board: 'b1', up: true });
+  await e.put('own-2.png', small); await e.put('pic-2.png', small);
+  await e.run();
+  assert.deepEqual([owner.files.has('pic-2.png'), e.status().problems], [true, { 'files-full': 1 }]);
+
+  // News of a file there: it's asked for again.
+  v.wants.push({ name: 'late-1.png', board: 'b1', up: false });
+  await v.run();
+  owner.files.set('late-1.png', { ...owner.files.get('pic-1.png') });
+  await v.run();
+  assert.equal((await v.list()).includes('late-1.png'), false);
+  v.heard();
+  await v.run();
+  assert.equal((await v.list()).includes('late-1.png'), true);
+});
+
+await test('a board that was taken back stops nothing, and a name in other letters replaces nothing', async () => {
+  const mine = server();
+  const owner = server();
+  mine.boards = { b1: owner, gone: { call: async () => { throw fail('no-board'); } } };
+  const x = await pc(mine, [{ name: 'a-9.png', board: 'gone', up: true }, 'own-1.png', { name: 'ABC-1.png', board: 'b1', up: true }]);
+  await x.put('a-9.png', small); await x.put('own-1.png', small); await x.put('abc-1.png', small);
+  owner.files.set('ABC-1.png', { size: 3, hash: sha(Buffer.from('bad')), parts: new Map([[0, Buffer.from('bad')]]), ready: true });
+  await x.run();
+  assert.deepEqual([[...mine.files.keys()], (await x.get('abc-1.png')).equals(small), owner.log.filter((l) => l.startsWith('get'))], [['own-1.png'], true, []]);
 });
 
 await fs.rm(root, { recursive: true, force: true });

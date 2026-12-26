@@ -38,6 +38,7 @@ export const api = {
    * it's locked there are no items.
    */
   loadBoard: async (_id) => null,
+  accessChanged: (_id) => {}, // this person's role on a shared board changed
   /** Switch view of the open board. */
   setMode: (_mode) => {},
   /** Re-draw the sidebar (after changing library metadata). */

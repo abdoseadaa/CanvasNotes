@@ -16,6 +16,7 @@
 
 import { h, iconBtn } from './dom.js';
 import { icon } from './icons.js';
+import { brokenWidget } from './widgets.js';
 import { api, emit, getItemActions, on } from './api.js';
 import { openMenu, toast } from './ui.js';
 import { estimateH, placeBelow, uid } from './model.js';
@@ -41,7 +42,7 @@ export function boardColumns(board) {
   const seen = new Set();
   const list = (Array.isArray(kanbanOf(board).columns) ? kanbanOf(board).columns : [])
     .filter((c) => c && typeof c.id === 'string' && c.id && !seen.has(c.id) && seen.add(c.id))
-    .map((c) => ({ id: c.id, name: String(c.name || 'Column').slice(0, 60), color: COLUMN_COLORS.includes(c.color) ? c.color : 'gray', ...(c.done ? { done: true } : {}) }));
+    .map((c) => ({ id: c.id, name: (typeof c.name === 'string' && c.name ? c.name : 'Column').slice(0, 60), color: COLUMN_COLORS.includes(c.color) ? c.color : 'gray', ...(c.done ? { done: true } : {}) }));
   return list.length ? list : DEFAULTS.map((c) => ({ ...c }));
 }
 
@@ -79,7 +80,7 @@ function cardsByColumn(board, cols) {
 
 /** Text and stickies that could be cards but aren't. */
 const loose = (board) => board.items.filter((i) => (i.type === 'sticky' || (i.type === 'text' && i.style !== 'h1' && i.style !== 'h2'))
-  && String(i.text || '').trim() && typeof i.status !== 'string' && !i.due);
+  && typeof i.text === 'string' && i.text.trim() && typeof i.status !== 'string' && !i.due);
 
 export const inKanban = (it) => typeof it.status === 'string' || !!it.due;
 
@@ -123,7 +124,7 @@ export function renderKanban(container, board, ctx) {
   let endEdit = null;
 
   const track = h('div', { class: 'kb-track' });
-  const notesBtn = h('button', { class: 'view-btn', onclick: () => openNotes() }, icon('sticky-note', 15), 'Add notes');
+  const notesBtn = h('button', { class: 'view-btn kb-addnotes', onclick: () => openNotes() }, icon('sticky-note', 15), 'Add notes');
   const sum = h('span', { class: 'view-sum' });
   const root = h('div', { class: 'kb', tabindex: '-1' }, h('div', { class: 'view-head' }, sum, notesBtn), track);
   container.append(root);
@@ -169,6 +170,11 @@ export function renderKanban(container, board, ctx) {
   }
 
   function cardFor(t) {
+    // One bad card must not empty the board.
+    try { return makeCard(t); } catch (err) { console.warn(`Card ${t.key} can't be shown`, err); return h('div', { class: 'kb-card', role: 'listitem', 'data-card': t.key }, brokenWidget()); }
+  }
+
+  function makeCard(t) {
     const { o } = t;
     const pic = mentionedDrawing(o.html);
     const check = h('button', { class: `cl-check${o.done ? ' on' : ''}`, role: 'checkbox', 'aria-checked': String(!!o.done), 'aria-label': 'Done', tabindex: '-1' }, icon('check', 12));

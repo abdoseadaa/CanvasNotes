@@ -7,7 +7,9 @@
 // Rules for sound:
 //   - 'zoom' and 'hover' stay quiet until the user turns autoplay on for the
 //     board (board.extra.soundPins.auto holds that board's id, so a copy or a
-//     template made from the board starts quiet again).
+//     template made from the board starts quiet again). On a board others can
+//     write on, that can't be left to the board: each person turns it on for
+//     themselves, until the app closes.
 //   - Volume falls with distance from the middle of the view and with zoom.
 //   - At most two pins play at once. Everything stops when the view, the board
 //     or the window changes. Mute (top bar) is remembered on this PC.
@@ -20,6 +22,7 @@ import { newItem, mediaUrl, estimateH } from '../model.js';
 import { toast, openMenu, pickFiles } from '../ui.js';
 import { importFile } from '../media.js';
 import { recordVoice } from '../recorder.js';
+import { othersWrite } from '../shared-boards.js';
 
 const MAX_PLAYING = 2;
 const ZOOM_IN = 1.3; // a 'zoom' pin starts at this zoom, near the middle of the view
@@ -45,7 +48,8 @@ let active = false; // set by setup(); the export window only draws pins
 let hinted = null; // board id whose "only on click" hint was shown
 
 const isPin = (it) => it.type === 'soundpin';
-const autoOn = (board = api.board()) => !!(board && board.extra && board.extra.soundPins && board.extra.soundPins.auto === board.id);
+const autoHere = new Set(); // shared boards this person turned autoplay on for
+const autoOn = (board = api.board()) => !!board && (othersWrite(board.id) ? autoHere.has(board.id) : !!(board.extra && board.extra.soundPins && board.extra.soundPins.auto === board.id));
 const playing = () => [...pins.values()].filter((p) => p.on).sort((a, b) => a.order - b.order);
 
 // ---------- playing ----------
@@ -170,10 +174,12 @@ function hintAutoplay() {
 function setAuto(v) {
   const board = api.board();
   if (!board) return;
-  board.extra = board.extra || {};
-  if (v) board.extra.soundPins = { ...(board.extra.soundPins || {}), auto: board.id };
-  else delete board.extra.soundPins;
-  api.change();
+  if (othersWrite(board.id)) { if (v) autoHere.add(board.id); else autoHere.delete(board.id); } else {
+    board.extra = board.extra || {};
+    if (v) board.extra.soundPins = { ...(board.extra.soundPins || {}), auto: board.id };
+    else delete board.extra.soundPins;
+    api.change();
+  }
   if (!v) playing().filter((p) => p.by !== 'click').forEach((p) => stop(p));
   refreshControls();
   if (v) { for (const p of pins.values()) p.inside = false; checkZoom(); }

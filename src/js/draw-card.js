@@ -7,6 +7,7 @@
 import { h, iconBtn } from './dom.js';
 import { icon } from './icons.js';
 import { api, on, emit } from './api.js';
+import { isViewOnly } from './shared-boards.js';
 import { openMenu, toast } from './ui.js';
 import { heightGrip } from './height-grip.js';
 import { elsOf, isScene, isInk, toScene, camOf, inkBounds, cardHeight, drawingName, MIN_CARD } from './draw-core.js';
@@ -75,7 +76,7 @@ export function drawingWidget(it, c) {
 
   /** Turns the card into an editor. e: the press that did it. */
   function start(e, resume = false) {
-    if (ed) return;
+    if (ed || isViewOnly(api.openId())) return;
     ed = createDrawEditor({
       key: `card:${it.id}`, card: true, resume, item: () => it, change: () => { c.change(); emit('drawing:changed', { id: it.id, from: box }); }, onExpand: full, onEscape: stop,
       tool: elsOf(it).length ? 'select' : 'pen',
@@ -142,7 +143,7 @@ export function openDrawing(id) {
   const scale = b0 ? it.w / b0.w : 1;
   let dirty = false;
 
-  const title = h('input', { class: 'dw-title', value: it.title || '', placeholder: drawingName({ ...it, title: '' }, api.board().items), 'aria-label': 'Name of the drawing', spellcheck: 'false', dir: 'auto', maxlength: 120 });
+  const title = h('input', { class: 'dw-title', value: it.title || '', placeholder: drawingName({ ...it, title: '' }, api.board().items), 'aria-label': 'Name of the drawing', spellcheck: 'false', dir: 'auto', maxlength: 120, readonly: isViewOnly(api.openId()) || null });
   title.addEventListener('input', () => { const v = title.value.trim(); if (v) it.title = v; else delete it.title; dirty = true; api.change(); });
   title.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); ed.focus(); } });
   const more = iconBtn('ellipsis', 'More', () => { const r = more.getBoundingClientRect(); openMenu({ x: r.left, y: r.bottom + 6 }, ed.fileMenu()); });

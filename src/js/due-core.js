@@ -164,28 +164,31 @@ export function moveTask(from, to) {
 
 // ---------- tasks on a board ----------
 
+const words = (v) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
+
 /**
  * The tasks on a board: every checklist row with text, plus text blocks and
  * stickies that have a due date or were put on the Kanban board.
  * Each is { key, itemId, rowId, kind, text, due, repeat, done, status, list, o, it };
- * `o` is the row or item itself.
+ * `o` is the row or item itself. Values of the wrong type are left out: others
+ * may write on a shared board, and one bad row must not stop everything else.
  */
 export function boardTasks(board) {
   const out = [];
   const add = (o, it, rowId) => {
     const p = parseDue(o.due);
-    const text = String(o.text || '');
+    const text = words(o.text);
     if (!text.trim() && !p) return;
     out.push({
       key: rowId || it.id, itemId: it.id, rowId: rowId || null, kind: rowId ? 'row' : it.type, text,
       due: p ? p.due : null, repeat: repeatOf(o), done: !!o.done, status: typeof o.status === 'string' ? o.status : null,
-      list: rowId ? String(it.title || '') : '', o, it,
+      list: rowId ? words(it.title) : '', o, it,
     });
   };
   for (const it of board && Array.isArray(board.items) ? board.items : []) {
     if (!it || typeof it.id !== 'string') continue;
     if (it.type === 'checklist') {
-      (Array.isArray(it.rows) ? it.rows : []).forEach((r, i) => { if (r && typeof r === 'object') add(r, it, r.id || `${it.id}-${i}`); });
+      (Array.isArray(it.rows) ? it.rows : []).forEach((r, i) => { if (r && typeof r === 'object') add(r, it, (typeof r.id === 'string' && r.id) || `${it.id}-${i}`); });
     } else if ((it.type === 'text' || it.type === 'sticky') && (parseDue(it.due) || typeof it.status === 'string')) add(it, it, null);
   }
   return out;

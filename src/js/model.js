@@ -9,6 +9,7 @@ import { newDeck, cardsText, cardsHeight } from './cards-model.js';
 import { newDb, newDbList, dbText, dbHeight } from './db-model.js';
 import { cardHeight, drawingText, CARD_H } from './draw-core.js';
 import { newRequest, requestText } from './request-core.js';
+import { replaceTags } from './html-text.js';
 
 export const uid = () => crypto.randomUUID();
 
@@ -72,6 +73,11 @@ export function newBoard(title = 'Untitled') {
 
 /** Rough height of an item on the canvas, for placing new things below it. */
 export function estimateH(it) {
+  // Others may write on a shared board, so an item can hold anything.
+  try { const n = roughH(it); return Number.isFinite(n) ? n : 40; } catch { return 40; }
+}
+
+function roughH(it) {
   if (it.h) return it.h;
   const lines = (text, width, charW) => String(text || '').split('\n')
     .reduce((n, p) => n + Math.max(1, Math.ceil((p.length * charW) / Math.max(40, width))), 0);
@@ -155,7 +161,7 @@ export function plainOf(o) {
   if (!o) return '';
   if (typeof o.text === 'string') return o.text;
   if (typeof o.html === 'string') {
-    return o.html.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '')
+    return replaceTags(o.html.replace(/<br\s*\/?>/gi, '\n'), () => '')
       .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
   }
   return '';
@@ -164,9 +170,14 @@ export function plainOf(o) {
 /**
  * Plain text of an item, for search, export and previews.
  * Text, sticky and checklist rows may also have `html` (rich text); their
- * `text` is always its plain-text version.
+ * `text` is always its plain-text version. An item that isn't put together
+ * right has none.
  */
 export function itemText(it) {
+  try { return textOf(it); } catch { return ''; }
+}
+
+function textOf(it) {
   if (!it) return '';
   switch (it.type) {
     case 'text':

@@ -4,6 +4,8 @@
 // (local date). The date is copied to its library entry (meta.daily), so notes
 // are found without reading boards. The title is only a title: renaming the
 // board changes nothing.
+// Only this person's own boards count: a board of someone else could claim to be
+// today's note, and what's typed there would go to them.
 //   board.extra.carried   day whose unfinished tasks were carried over or dismissed
 //   settings().dailyFolder    folder new daily notes go to
 //   settings().dailyTemplate  { kind: 'built-in' | 'template' | 'board', id }
@@ -15,6 +17,7 @@ import { newItem, placeBelow, estimateH, uid } from '../model.js';
 import { toast, closeMenu } from '../ui.js';
 import { tidyTopHooks } from '../tidy.js';
 import { addSideLink } from '../side-links.js';
+import { isForeign } from '../shared-boards.js';
 import { BUILT_IN, userTemplates, freshCopy } from './templates.js';
 
 const KEYS = 'Ctrl+Shift+T';
@@ -52,7 +55,7 @@ function firstWeekday() {
 function notes() {
   const out = new Map();
   for (const m of api.library().boards) {
-    if (!isKey(m.daily)) continue;
+    if (!isKey(m.daily) || isForeign(m.id)) continue;
     const other = out.get(m.daily);
     if (!other || (m.updatedAt || 0) > (other.updatedAt || 0)) out.set(m.daily, m);
   }
@@ -61,7 +64,7 @@ function notes() {
 
 /** The day of the open board, or null. */
 function dayOfBoard(b = api.board()) {
-  if (!b) return null;
+  if (!b || isForeign(b.id)) return null;
   if (b.extra && isKey(b.extra.daily)) return b.extra.daily;
   const m = api.library().boards.find((x) => x.id === b.id);
   return m && isKey(m.daily) ? m.daily : null;
@@ -74,7 +77,7 @@ async function repair() {
   let changed = false;
   for (const { id, daily } of list) {
     const m = api.library().boards.find((x) => x.id === id);
-    if (m && isKey(daily) && m.daily !== daily) { m.daily = daily; changed = true; }
+    if (m && !isForeign(id) && isKey(daily) && m.daily !== daily) { m.daily = daily; changed = true; }
   }
   if (changed) { api.saveLibrary(); refreshNav(); }
 }
@@ -373,7 +376,7 @@ export function setup() {
   on('board:opened', (b) => {
     // A restored or copied-in board brings its date along.
     const m = api.library().boards.find((x) => x.id === b.id);
-    if (m && b.extra && isKey(b.extra.daily) && m.daily !== b.extra.daily) { m.daily = b.extra.daily; api.saveLibrary(); }
+    if (m && !isForeign(b.id) && b.extra && isKey(b.extra.daily) && m.daily !== b.extra.daily) { m.daily = b.extra.daily; api.saveLibrary(); }
     refreshNav();
   });
   on('board:trashed', refreshNav);

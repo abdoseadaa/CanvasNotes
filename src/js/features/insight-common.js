@@ -5,6 +5,8 @@
 import { h } from '../dom.js';
 import { icon } from '../icons.js';
 import { api, on, emit, viewIcon } from '../api.js';
+import { isViewOnly } from '../shared-boards.js';
+import { sayViewOnly } from '../view-only.js';
 import { toast } from '../ui.js';
 import { itemText, placeBelow } from '../model.js';
 import { flush, scheduleSave } from '../store.js';
@@ -114,6 +116,7 @@ export function rerenderInPlace() {
  * check that its work isn't done already. Resolves with fn's result, or null.
  */
 export async function editBoard(id, fn) {
+  if (isViewOnly(id)) { sayViewOnly(true); return null; }
   const live = () => {
     const b = api.board();
     if (!b || b.id !== id) return undefined;

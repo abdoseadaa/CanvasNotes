@@ -126,6 +126,10 @@ export function renderCalendar(container, board, ctx) {
   }
 
   function entry(t, inSide = false) {
+    try { return makeEntry(t, inSide); } catch (err) { console.warn(`Task ${t.key} can't be shown`, err); return null; }
+  }
+
+  function makeEntry(t, inSide) {
     const time = fmtTimeOf(t.due);
     const over = t.due && !t.done && isOverdue(t.due);
     const other = t.boardId !== board.id;

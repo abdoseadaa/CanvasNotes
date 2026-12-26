@@ -3,7 +3,7 @@
 import { h, autosizeIn } from './dom.js';
 import { icon } from './icons.js';
 import { newItem, placeBelow, parseVideo, uid } from './model.js';
-import { renderWidget, textWidget } from './widgets.js';
+import { brokenWidget, renderWidget, textWidget } from './widgets.js';
 import { openSlash } from './slash.js';
 import { setRich, joinContent } from './rich.js';
 import { openMenu, pickFiles, promptLink, toast } from './ui.js';
@@ -87,7 +87,8 @@ export function renderTidy(container, board, ctx) {
   }
 
   function textBody(it) {
-    const w = textWidget(it, { mode: 'tidy', change: ctx.change });
+    let w;
+    try { w = textWidget(it, { mode: 'tidy', change: ctx.change }); } catch (err) { console.warn(`Item ${it.id} can't be shown`, err); return brokenWidget(); }
     const ed = w.cnEd;
     const ta = ed.root;
     ta.addEventListener('input', () => {

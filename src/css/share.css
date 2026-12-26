@@ -1,0 +1,40 @@
+/* Sharing: the dialog (on the lock dialog's box), marks in the sidebar, and
+   boards that can only be viewed. */
+
+.sh-dialog { width: min(480px, 100%); }
+.sh-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+.sh-head .lock-dialog-title { flex: 1; margin: 3px 0 0; }
+.sh-invite { display: flex; gap: 8px; }
+.sh-invite .pop-input { flex: 1; min-width: 0; }
+.sh-invite .ai-select { flex: none; width: 112px; }
+.sh-list { margin-top: 10px; max-height: 260px; overflow-y: auto; }
+.sh-row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.sh-row .set-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-face { width: 28px; height: 28px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--hover); color: var(--text-2); font-size: 12.5px; font-weight: 600; }
+.sh-role, .sh-fixed { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--text-2); font-size: 13px; }
+.sh-role { height: 30px; padding: 0 8px; border-radius: 7px; }
+.sh-role:hover { background: var(--hover); color: var(--text); }
+.sh-fixed { padding-inline-end: 8px; color: var(--text-3); }
+.sh-note { margin: 8px 0 0; }
+.sh-web { margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--border); }
+.sh-link { display: flex; gap: 8px; margin-top: 4px; }
+.sh-link .pop-input { flex: 1; min-width: 0; }
+.sh-link .btn:disabled { opacity: 0.45; }
+.sh-switch { appearance: none; flex: none; width: 34px; height: 20px; margin: 0; border-radius: 10px; background: var(--border-2); position: relative; cursor: pointer; transition: background 0.15s; }
+.sh-switch::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--popover); transition: transform 0.15s; }
+.sh-switch:checked { background: var(--accent); }
+.sh-switch:checked::after { transform: translateX(14px); background: var(--on-accent); }
+.sh-switch:disabled { opacity: 0.5; cursor: default; }
+.sh-acts { display: flex; gap: 8px; flex: none; }
+#share-btn.on { color: var(--accent); }
+.view-failed { padding: 48px 20px; text-align: center; color: var(--text-3); }
+.side-shared { display: inline-flex; color: var(--text-3); flex-shrink: 0; margin-right: auto; }
+.side-item:has(.side-shared) .side-title { flex: 0 1 auto; }
+
+/* Only viewing: nothing that writes. view-only.js stops the rest. */
+.view-only #view :is(.gutter, .page-actions, .tidy-tail, .toolbar, .penbar, .selbar, .cx-dots, .s-grip, .s-resize, .s-bar, .sticky-colors, .h-grip, .cl-add, .cd-edit,
+  .kb-add, .kb-newcol, .kb-addnotes, .tbl-add, .db-addrow, .db-addf, .db-addcard, .db-addcol, .db-new, .db-handle, .dw-ctools, .dw-pick + button) { display: none !important; }
+.dw-viewing :is(.dw-bar, .dw-looks, .dw-panel, .dw-hint, .dw-bl .dw-box + .dw-box) { display: none !important; }
+.view-only #view :is([data-ph]:empty)::before, .view-only #view ::placeholder { color: transparent !important; }
+.view-only #view .sitem { cursor: default; }
+.view-only #history-btns, .view-only #board-icon, .view-only :is(#sticker-btn, #voice-btn) { display: none; }

@@ -98,7 +98,7 @@ Everything here follows the rules above. The main parts, and what to watch for:
 
 ## Imported pages
 
-- **Pages** (`features/site.js`, `main/features/site.js`, `main/site/`): `{ type: 'site', file, entry, title, text, poster, height, view, from, autoload }`. `pick.js` decides which files make up the page (a built folder, a zip, or one HTML file and what it uses) and refuses source code that isn't built. `zip.js` keeps them in **one uncompressed zip in the media folder**, so trash, versions and clean-up need nothing extra. Run `node tools/test-site.mjs` after changing either.
+- **Pages** (`features/site.js`, `main/features/site.js`, `main/site/`): `{ type: 'site', file, entry, title, text, poster, height, view, autoload }`. Where one came from on this PC is kept in `userData\site-sources.json` (`main/site/sources.js`), never on the board. `pick.js` decides which files make up the page (a built folder, a zip, or one HTML file and what it uses) and refuses source code that isn't built. `zip.js` keeps them in **one uncompressed zip in the media folder**, so trash, versions and clean-up need nothing extra. Run `node tools/test-site.mjs` after changing either.
 - Each import is served from `site://<file name>/`, an origin of its own, with no web server. Keep it that way: never serve imports from `app://canvasnotes`, never give their frames a preload, and never let `http:` into their policy (it would open the local network to them).
 - On import the page opens once out of sight, in a separate session, for its title, text and picture (`look()`). `siteStill(it)` shows that picture wherever nothing may run: exports and versions.
 - `body.drag-over` makes frames ignore the pointer during a drag, so files can be dropped on top of them.
@@ -143,6 +143,19 @@ Everything here follows the rules above. The main parts, and what to watch for:
 - **The whole account** (`x:sync:export`, `x:sync:delete-code`, `x:sync:delete-account`): the export goes straight to the disk, never through memory. Deleting needs a code by email that is not a sign-in code. It only touches the server: boards on every PC stay.
 - The library's folder can be moved (`userData\library-folder.json`), so always take it from `ctx.paths`.
 - Test runs can use another server with `CANVASNOTES_SYNC_URL`.
+
+## Sharing
+
+- The server decides who may do what. What it last said is `m.shared` in the library entry of a board: `{ role: 'owner' | 'edit' | 'view', people, link, ... }`. Ask `src/js/shared-boards.js` (`sharedOf`, `isForeign`, `isViewOnly`, `othersWrite`) or `main/lib/shared-boards.js`, never the board file: others can write that one. `sharing:changed` is emitted when it changes.
+- `features/share.js` is the Share dialog, the invitations and "Leave board". The calls are `x:sync:people`, `invite`, `person-role`, `person-remove`, `accept`, `decline`, `link-on` and `link-off`.
+- **View only** (`view-only.js`): `#app.view-only`. It stops typing, pasting, dropping and dragging, and `app.js` puts the board back if something changes it anyway. A new control that writes needs hiding in `share.css`; a new way to change boards needs a check with `isViewOnly(id)` (`editBoard`, `setDue` and the AI actions have it). The engine never sends a view-only board, whatever its file says.
+- **Boards of someone else are untrusted.** Expect any value in any field: render without throwing (`brokenWidget` is the fallback) and never let one bad item stop other boards. On a board where `othersWrite(id)`, nothing loads, runs, plays or sends by itself. Someone else's board gives no notifications and never counts as a daily note.
+- `ask-first.js` (`askFirst`) is the question before something others could have set up. Only a real press counts as yes.
+- **Tokens of requests** belong to the origin they were typed for (`main/request/secrets.js`). Another origin asks first, and only `x:request:bind` after a yes ties them to it.
+- **Read-only web links** (`main/sync/pages.js`, `features/export-page.js` `renderWeb`): the owner's app makes the page and sends it; the server never sees more than HTML and the files it names. A page has no script, and everything of other boards is left out (`copyForWeb` in `features/export.js`): live lists, charts of them, and drawings kept elsewhere. A new item type needs a look there.
+- **Reactions** (`features/reactions.js`, `reactions-core.js`, `css/reactions.css`): on boards that more than one person has. They live on the server (`x:sync:reactions`, `x:sync:react`; `x:sync:reacted` says there are new ones), never in the board, so viewers can react and nobody can react for someone else. The pills are added to `.blk` and `.sitem` elements from outside (`.rx`, always the last child); the views don't know them. A new kind needs adding in `KINDS` here and on the server. Run `node tools/test-reactions.mjs`.
+- A frame that opens by itself has `data-auto`, so it doesn't hold back changes from others (`busy()` in `features/sync.js`).
+- Run `node tools/test-shared.mjs` after changing any of these.
 
 ## App icon
 

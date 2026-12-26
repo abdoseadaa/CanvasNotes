@@ -2,6 +2,7 @@
 // adds them, so its own save queue writes the board and nothing races it.
 
 import { api, settings, registerCommand } from '../api.js';
+import { isViewOnly } from '../shared-boards.js';
 import { newItem, placeBelow } from '../model.js';
 import { flush, scheduleSave } from '../store.js';
 import { toast } from '../ui.js';
@@ -29,6 +30,7 @@ function noteItem(board, text) {
 export async function addQuickNote(text, boardId) {
   const lib = api.library();
   const id = boardId && lib.boards.some((b) => b.id === boardId) ? boardId : await inboxId();
+  if (isViewOnly(id)) return { ok: false, error: 'You can only view that board. Pick another one.' };
   const open = api.board();
   if (open && open.id === id) {
     // Live: the board is on screen.

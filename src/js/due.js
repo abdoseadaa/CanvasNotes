@@ -4,6 +4,8 @@
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { api, emit } from './api.js';
+import { isViewOnly } from './shared-boards.js';
+import { sayViewOnly } from './view-only.js';
 import { closeMenu, placeFloating, toast } from './ui.js';
 import { newItem, placeBelow, uid } from './model.js';
 import { flush, scheduleSave } from './store.js';
@@ -210,6 +212,7 @@ export async function allTasks() {
  * state before the change ({ due, repeat, ... }), or null if it's gone.
  */
 export async function patchTask(t, fn) {
+  if (isViewOnly(t.boardId)) { sayViewOnly(true); return null; }
   const before = (o) => structuredClone({ due: o.due, repeat: o.repeat, repeatDay: o.repeatDay, status: o.status, done: o.done });
   const live = () => { const b = api.board(); return b && b.id === t.boardId ? b : null; };
   const onLive = () => {

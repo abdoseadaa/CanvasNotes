@@ -2,7 +2,8 @@
 //
 // An embed item: { type: 'embed', url, title, height, autoload }. Nothing loads
 // until the card's button is pressed, unless `autoload` is set on it. (Not `auto`:
-// that means Space may place the card.) The page runs
+// that means Space may place the card.) On a board others can write on, `autoload`
+// does nothing: someone else could make everyone open a page. The page runs
 // in a sandboxed frame: it can't move the app window, start downloads or reach
 // the app (main/features/embed.js and main.js have the other half of this).
 // Export shows a link card in its place.
@@ -15,6 +16,7 @@ import { openMenu, toast } from '../ui.js';
 import { embedAddress, parseEmbed, MAPS_HINT } from '../embed-url.js';
 import { askWeb, boardRect } from '../web-prompt.js';
 import { heightGrip } from '../height-grip.js';
+import { othersWrite } from '../shared-boards.js';
 
 const MIN_H = 160;
 const heightOf = (it) => Math.max(MIN_H, Math.min(1400, Math.round(+it.height) || 420));
@@ -23,8 +25,9 @@ const heightOf = (it) => Math.max(MIN_H, Math.min(1400, Math.round(+it.height) |
 // by the app, which offers to open the link in the browser instead.
 const SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups';
 
-/** Cards loaded since this board was opened, so a redraw doesn't unload them. */
+/** Cards loaded since this board was opened, so a redraw doesn't unload them. With the address: another one needs another press. */
 const loaded = new Set();
+const keyOf = (it) => `${it.id} ${it.url}`;
 /** The hidden export page never loads embeds. */
 const exporting = () => document.body.classList.contains('xp');
 
@@ -60,6 +63,7 @@ export function embedWidget(it, c) {
   const host = hostOf(it.url) || String(it.url || '');
   const name = () => String(it.title || '').trim() || (addr && addr.site) || host;
   const open = () => { if (it.url) window.cn.openExternal(it.url); };
+  const shared = () => othersWrite(api.openId());
   let turn = 0; // drops answers from an earlier attempt
 
   const stage = h('div', { class: 'em-stage' });
@@ -67,7 +71,7 @@ export function embedWidget(it, c) {
   const more = iconBtn('ellipsis', 'Page options', () => {
     const r = more.getBoundingClientRect();
     openMenu({ x: r.left, y: r.bottom + 4, flipY: r.top }, [
-      { label: 'Load automatically', icon: it.autoload ? 'square-check' : 'square', onClick: toggleAuto },
+      ...(shared() ? [] : [{ label: 'Load automatically', icon: it.autoload ? 'square-check' : 'square', onClick: toggleAuto }]),
       { label: 'Rename', icon: 'pencil', onClick: rename },
       { label: 'Copy link', icon: 'copy', onClick: () => navigator.clipboard.writeText(it.url).then(() => toast('Link copied', 1600), () => toast('Couldn\'t copy the link.')) },
       { label: 'Turn into a link card', icon: 'link', onClick: toLink },
@@ -88,7 +92,7 @@ export function embedWidget(it, c) {
 
   function toLink() {
     if (!api.board() || !api.board().items.includes(it)) return;
-    loaded.delete(it.id);
+    loaded.delete(keyOf(it));
     it.type = 'link';
     for (const k of ['height', 'autoload', 'h']) delete it[k];
     c.change();
@@ -113,18 +117,21 @@ export function embedWidget(it, c) {
   async function load() {
     if (!addr) { failed('This address can\'t be shown here.'); return; }
     const mine = ++turn;
-    loaded.add(it.id);
+    const auto = !!it.autoload && !shared(); // nobody pressed anything (see busy() in sync.js)
+    if (!auto) loaded.add(keyOf(it));
     msg(h('div', { class: 'em-sub' }, `Loading ${hostOf(addr.src)}…`));
     let r;
     try { r = await window.cn.invoke('x:embed:check', addr.src); } catch { r = { ok: false, error: 'That page couldn\'t be checked.', why: 'offline' }; }
     if (mine !== turn || !box.isConnected) return;
     if (!r.ok) {
-      loaded.delete(it.id);
+      loaded.delete(keyOf(it));
       failed(/google\.[a-z.]+\/maps/.test(addr.src) && r.why === 'refused' ? `This map can't be shown in a card. ${MAPS_HINT}` : r.error, ['offline', 'timeout'].includes(r.why));
       return;
     }
     reload.hidden = false;
-    stage.replaceChildren(embedFrame(addr.src, name()));
+    const f = embedFrame(addr.src, name());
+    if (auto) f.dataset.auto = '1';
+    stage.replaceChildren(f);
   }
 
   if (exporting()) {
@@ -135,14 +142,14 @@ export function embedWidget(it, c) {
     const f = stage.querySelector('iframe');
     if (!f || f.src !== url) return;
     turn++;
-    loaded.delete(it.id);
+    loaded.delete(keyOf(it));
     failed(error);
   };
   box.cnLayout = () => { box.style.height = `${heightOf(it)}px`; };
   box.cnLayout();
   if (c.mode === 'tidy') box.append(heightGrip(it, c, { min: MIN_H, onSize: box.cnLayout }));
   idle();
-  if (it.autoload || loaded.has(it.id)) queueMicrotask(() => { if (box.isConnected) load(); });
+  if ((it.autoload && !shared()) || loaded.has(keyOf(it))) queueMicrotask(() => { if (box.isConnected) load(); });
   box.cnDestroy = () => { turn++; stage.replaceChildren(); };
   return box;
 }
@@ -158,7 +165,7 @@ async function askEmbed(rect, side) {
   if (!r) return null;
   if (r.video) return newItem('video', r.video);
   const it = newEmbed(r.url);
-  loaded.add(it.id); // you just asked for this page, so it loads right away
+  loaded.add(keyOf(it)); // you just asked for this page, so it loads right away
   return it;
 }
 
@@ -172,7 +179,7 @@ function linkToEmbed(it) {
   it.w = Math.max(it.w || 0, 480);
   it.height = 420;
   for (const k of ['kind', 'desc', 'site', 'icon', 'file', 'iw', 'ih', 'layout', 'fetched', 'h']) delete it[k];
-  loaded.add(it.id);
+  loaded.add(keyOf(it));
   api.change();
   api.rerender();
 }

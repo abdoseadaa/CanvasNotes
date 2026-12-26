@@ -209,7 +209,7 @@ function register(ctx) {
     return {
       inbox: boards.some((b) => b.id === inbox) ? inbox : null,
       boards: boards
-        .filter((b) => b && ctx.validId(b.id))
+        .filter((b) => b && ctx.validId(b.id) && !(b.shared && b.shared.role === 'view'))
         .map((b) => ({ id: b.id, title: String(b.title || 'Untitled').slice(0, 120), updatedAt: b.updatedAt || 0 }))
         .sort((a, b) => b.updatedAt - a.updatedAt),
     };
@@ -237,10 +237,8 @@ function register(ctx) {
 
   ctx.onWindowCreated.push((win) => {
     pageReady = false;
-    win.webContents.on('did-start-navigation', (details) => {
-      // A reload: the new page says it's ready again once its listeners are set.
-      if (details && details.isMainFrame && !details.isSameDocument) pageReady = false;
-    });
+    // Another page is there, and says it's ready once its listeners are set. One the app refuses to open never gets here.
+    win.webContents.on('did-navigate', () => { pageReady = false; });
     win.webContents.on('render-process-gone', () => { pageReady = false; });
     win.on('closed', () => {
       pageReady = false;

@@ -10,6 +10,8 @@
 
 import { h } from './dom.js';
 import { api } from './api.js';
+import { isViewOnly } from './shared-boards.js';
+import { sayViewOnly } from './view-only.js';
 import { toast } from './ui.js';
 import { newItem, estimateH, itemText, uid } from './model.js';
 import { sanitizeHTML, htmlToText, joinContent } from './rich.js';
@@ -291,6 +293,7 @@ export function holdItems(items) {
  * Resolves with the result, or null.
  */
 export async function runOnItems(task, items, { part = null, where = 'replace', build: make = buildItems, options = {}, text, image = null, label, done = 'Done' } = {}) {
+  if (isViewOnly(api.openId())) { sayViewOnly(true); return null; }
   if (!items.length || !(await ensureAi())) return null;
   if (where === 'replace' && !part && hasVerbatim(items)) where = 'after';
   const held = holdItems(items);

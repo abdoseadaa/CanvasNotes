@@ -17,6 +17,7 @@ import { h } from './dom.js';
 import { icon } from './icons.js';
 import { api, emit, viewIcon } from './api.js';
 import { parseVideo } from './model.js';
+import { replaceTags } from './html-text.js';
 import { toast } from './ui.js';
 import { drawingName } from './draw-core.js';
 
@@ -140,7 +141,7 @@ const markKey = (m) => MARKS.map((k) => (m && m[k] ? `${k}=${m[k]}` : '')).join(
 function parseHTML(html, mode = 'store') {
   // The parsed document is inert and only read by the allowlist walk above.
   // Dropping on* handlers first just keeps the CSP from logging violations.
-  const src = String(html || '').replace(/<[^>]*>/g, (tag) => tag.replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, ''));
+  const src = replaceTags(String(html || ''), (tag) => tag.replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, ''));
   const doc = new DOMParser().parseFromString(`<body>${src}</body>`, 'text/html');
   return parseTree(doc.body, mode);
 }
@@ -356,7 +357,7 @@ function trimEnds(segs) {
   for (;;) {
     const l = s[s.length - 1];
     if (l && l.t === 'br') { s.pop(); continue; }
-    if (l && l.t === 'text') { const t = l.text.replace(/\s+$/, ''); if (!t) { s.pop(); continue; } l.text = t; }
+    if (l && l.t === 'text') { const t = l.text.trimEnd(); if (!t) { s.pop(); continue; } l.text = t; }
     break;
   }
   return s;

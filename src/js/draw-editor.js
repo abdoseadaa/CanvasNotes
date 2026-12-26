@@ -9,6 +9,7 @@ import { h, svgEl, clamp } from './dom.js';
 import { icon } from './icons.js';
 import { openMenu, closeMenu, placeFloating, pickFiles, toast } from './ui.js';
 import { api, settings } from './api.js';
+import { isViewOnly } from './shared-boards.js';
 import { snapRect } from './space-snap.js';
 import { importFile } from './media.js';
 import { panelBody } from './draw-panel.js';
@@ -92,11 +93,18 @@ const sessions = new Map();
  */
 export function createDrawEditor(o) {
   const was = sessions.get(o.key) || {};
+  /** The list to work on. What can't be drawn is left out: others may have written it. */
+  const listOf = (d) => {
+    toScene(d);
+    const good = elsOf(d);
+    if (good.length !== d.els.length) d.els = good;
+    return d.els;
+  };
   let it = o.item();
-  toScene(it);
-  let els = it.els;
+  let els = listOf(it);
   let cam = null;
-  let tool = was.tool || o.tool || 'select';
+  const viewing = isViewOnly(api.openId()); // someone else's board: only looking around
+  let tool = viewing ? 'hand' : was.tool || o.tool || 'select';
   const sel = new Set((was.sel || []).filter((id) => els.some((el) => el.id === id)));
   let deep = null; // the group whose parts are picked one by one
   let typing = null; // { el, ta, finish }
@@ -118,8 +126,8 @@ export function createDrawEditor(o) {
   const svg = svgEl('svg', { class: 'dw-svg', role: 'img', 'aria-label': it.title || 'Drawing' });
   svg.append(layer, over);
   const stage = h('div', { class: 'dw-stage' }, svg);
-  const root = h('div', { class: `dw nodrag${o.card ? ' dw-card' : ' dw-full'}`, tabindex: '0' }, stage);
-  const empty = h('div', { class: 'dw-empty' }, h('div', { class: 'dw-empty-t' }, o.card ? 'Draw here' : 'An empty drawing'), o.card ? null : h('div', {}, 'Pick a tool above, or start drawing.'));
+  const root = h('div', { class: `dw nodrag${o.card ? ' dw-card' : ' dw-full'}${viewing ? ' dw-viewing' : ''}`, tabindex: '0' }, stage);
+  const empty = h('div', { class: 'dw-empty' }, h('div', { class: 'dw-empty-t' }, o.card ? 'Draw here' : 'An empty drawing'), o.card || viewing ? null : h('div', {}, 'Pick a tool above, or start drawing.'));
   stage.append(empty);
 
   // ---------- view ----------
@@ -1328,6 +1336,7 @@ export function createDrawEditor(o) {
     lockBtn.replaceChildren(icon(v ? 'lock' : 'lock-open', 15));
   }
   function setTool(t, quiet = false) {
+    if (viewing) t = 'hand';
     if (multi) endMulti();
     if (typing && !quiet) typing.finish();
     if (tool === t && quiet) return;
@@ -1404,8 +1413,7 @@ export function createDrawEditor(o) {
       if (typing) { typing.el = null; stage.querySelectorAll('.dw-type').forEach((n) => n.remove()); typing = null; }
       multi = null;
       it = o.item();
-      toScene(it);
-      els = it.els;
+      els = listOf(it);
       for (const id of [...sel]) if (!els.some((el) => el.id === id)) sel.delete(id);
       drawAll();
       if (o.card && W) { cam = camOf(it, els, W, H); applyCam(); }

@@ -11,6 +11,8 @@ import { icon } from '../icons.js';
 import { api, emit, settings, viewIcon, registerCommand, registerSettings, getCommands, getBoardMenu } from '../api.js';
 import { openMenu, closeMenu, toast } from '../ui.js';
 import { boardIconEl, pickIcon } from './boardlook.js';
+import { isForeign, isViewOnly } from '../shared-boards.js';
+import { leave } from './share.js';
 
 const $list = () => document.getElementById('board-list');
 const lib = () => api.library();
@@ -79,6 +81,15 @@ function section(label, id, extra) {
   return h('div', { class: 'side-label side-section', 'data-section': id }, h('span', {}, label), extra || null);
 }
 
+/** Who else has a board. */
+function sharedMark(b) {
+  const s = b.shared;
+  if (!s || b.locked || (s.role === 'owner' && !s.people && !s.link)) return null;
+  const [name, text] = s.role === 'view' ? ['eye', `Shared by ${s.owner}. You can only view it.`] : s.role === 'edit' ? ['users', `Shared by ${s.owner}`]
+    : s.people ? ['users', 'Shared by you'] : ['globe', 'Has a web link'];
+  return h('span', { class: 'side-shared', title: text, 'aria-label': text }, icon(name, 13));
+}
+
 function boardRow(b, depth, activeId, pinnedRow) {
   const pinned = !!b.pinned;
   const row = h('div', {
@@ -96,6 +107,7 @@ function boardRow(b, depth, activeId, pinnedRow) {
   boardIconEl(b.icon, 16, viewIcon(b.mode)),
   h('span', { class: 'side-title', dir: 'auto' }, b.title || 'Untitled'),
   b.locked ? h('span', { class: 'side-lock', title: 'Has a password', 'aria-label': 'Has a password' }, icon('lock', 13)) : null,
+  sharedMark(b),
   h('button', {
     class: `ibtn side-star${pinned ? ' on' : ''}`,
     'aria-label': pinned ? 'Unpin' : 'Pin to top',
@@ -320,8 +332,9 @@ function folderPicker(b, at) {
 }
 
 function boardMenu(b, at) {
+  const writes = !isViewOnly(b.id);
   openMenu(at, [
-    {
+    writes && {
       label: 'Rename', icon: 'pencil',
       onClick: async () => {
         if (!api.board() || api.board().id !== b.id) await api.openBoard(b.id);
@@ -330,7 +343,7 @@ function boardMenu(b, at) {
       },
     },
     { label: b.pinned ? 'Unpin' : 'Pin to top', icon: b.pinned ? 'star-off' : 'star', onClick: () => togglePin(b) },
-    {
+    writes && {
       label: 'Change icon', icon: 'smile-plus',
       onClick: async () => {
         if (!api.board() || api.board().id !== b.id) await api.openBoard(b.id);
@@ -340,8 +353,9 @@ function boardMenu(b, at) {
     { label: 'Move to folder', icon: 'folder-input', onClick: () => setTimeout(() => folderPicker(b, at)) },
     ...getBoardMenu(b),
     'sep',
-    { label: 'Move to trash', icon: 'trash-2', danger: true, onClick: () => api.deleteBoard(b.id) },
-  ]);
+    isForeign(b.id) ? { label: 'Leave board', icon: 'log-out', danger: true, onClick: () => leave(b.id) }
+      : { label: 'Move to trash', icon: 'trash-2', danger: true, onClick: () => api.deleteBoard(b.id) },
+  ].filter(Boolean));
 }
 
 function folderMenu(f, at) {

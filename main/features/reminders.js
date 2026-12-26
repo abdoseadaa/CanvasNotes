@@ -11,6 +11,8 @@
 // What was sent is remembered in userData\reminders.json, as task + date, so a
 // reminder shows once however often the app restarts. Nothing is written to boards.
 //
+// Boards of someone else give no notifications. Their tasks are only listed.
+//
 // Channels:
 //   x:reminders:list ()               -> [{ boardId, itemId, rowId, key, kind, text, due, repeat, done, status, list }]
 //   x:reminders:config ({ on, time }) -> true
@@ -20,6 +22,7 @@
 const path = require('path');
 const fs = require('fs');
 const { app, ipcMain, Notification, powerMonitor } = require('electron');
+const { readForeign } = require('../lib/shared-boards');
 
 const fsp = fs.promises;
 const MINUTE = 60e3;
@@ -41,12 +44,23 @@ function register(ctx) {
   let chain = Promise.resolve();
   let pageReady = false;
   let toOpen = null;
+  let foreign = new Map(); // board id -> true when it's someone else's, from the library
 
   // One thing at a time, so a scan and a check never see half of each other's work.
   const queue = (fn) => { const p = chain.then(fn); chain = p.catch((err) => console.error('Reminders', err)); return p; };
   const keyOf = (boardId, t) => `${boardId}:${t.key}:${t.due}`;
+  // A board that isn't in the library yet has just arrived: what it is comes with the next save of the library.
+  const mine = (boardId) => foreign.get(boardId) === false;
+  const readShared = async () => { foreign = (await readForeign(ctx)) || foreign; };
 
   // ---------- index ----------
+
+  function readTasks(b, rec) {
+    rec.title = (typeof b.title === 'string' && b.title ? b.title : 'Untitled').slice(0, 200);
+    rec.tasks = core.boardTasks(b).filter((t) => t.due).map(({ o, it, ...t }) => ({ ...t, text: t.text.slice(0, 500), list: t.list.slice(0, 200) }));
+    // Rows carried over to a newer daily note (daily.js): the old ones are out of date.
+    for (const it of Array.isArray(b.items) ? b.items : []) for (const r of (it && it.type === 'checklist' && Array.isArray(it.rows) ? it.rows : [])) if (r && typeof r.from === 'string') rec.replaced.push(r.from);
+  }
 
   async function readBoard(id) {
     const file = path.join(BOARDS, `${id}.json`);
@@ -59,12 +73,8 @@ function register(ctx) {
       let b = null;
       // Half-written or damaged: keep what we had until the file changes again.
       try { b = JSON.parse(raw); } catch { if (old) index.set(id, { ...old, mtime: 0 }); return; }
-      if (b && !b.locked) {
-        rec.title = String(b.title || 'Untitled').slice(0, 200);
-        rec.tasks = core.boardTasks(b).filter((t) => t.due).map(({ o, it, ...t }) => ({ ...t, text: t.text.slice(0, 500), list: t.list.slice(0, 200) }));
-        // Rows carried over to a newer daily note (daily.js): the old ones are out of date.
-        for (const it of Array.isArray(b.items) ? b.items : []) for (const r of (it && it.type === 'checklist' && Array.isArray(it.rows) ? it.rows : [])) if (r && typeof r.from === 'string') rec.replaced.push(r.from);
-      }
+      // One board that isn't put together right must not stop the reminders of the others.
+      try { if (b && !b.locked) readTasks(b, rec); } catch (err) { console.error(`Reminders: board ${id}`, err); rec.tasks = []; }
     }
     index.set(id, rec);
     // A date set in the past while the app runs isn't a missed reminder.
@@ -79,6 +89,7 @@ function register(ctx) {
 
   /** Reads boards that are new or changed. Costs one stat per board when nothing is. */
   async function refreshAll() {
+    await readShared();
     const names = await fsp.readdir(BOARDS).catch(() => []);
     const ids = names.filter((n) => n.endsWith('.json')).map((n) => n.slice(0, -5)).filter(ctx.validId);
     const present = new Set(ids);
@@ -137,8 +148,12 @@ function register(ctx) {
 
   /** Every dated task as [boardId, record, task], without rows that were carried over. */
   function* current() {
-    const old = new Set([...index.values()].flatMap((rec) => rec.replaced));
-    for (const [id, rec] of index) for (const t of rec.tasks) if (!old.has(t.key)) yield [id, rec, t];
+    // Someone else's board can only say so about its own rows.
+    const old = new Set([...index].flatMap(([id, rec]) => (foreign.get(id) ? [] : rec.replaced)));
+    for (const [id, rec] of index) {
+      const gone = foreign.get(id) ? new Set(rec.replaced) : old;
+      for (const t of rec.tasks) if (!gone.has(t.key)) yield [id, rec, t];
+    }
   }
 
   // ---------- notifying ----------
@@ -147,7 +162,7 @@ function register(ctx) {
     const now = Date.now();
     const out = [];
     for (const [boardId, rec, t] of current()) {
-      if (!t.done && !sent[keyOf(boardId, t)] && core.dueTime(t.due, config.time) <= now) out.push({ ...t, boardId, title: rec.title });
+      if (!t.done && mine(boardId) && !sent[keyOf(boardId, t)] && core.dueTime(t.due, config.time) <= now) out.push({ ...t, boardId, title: rec.title });
     }
     return out.sort((a, b) => core.dueTime(a.due, config.time) - core.dueTime(b.due, config.time));
   }
@@ -157,11 +172,12 @@ function register(ctx) {
     clearTimeout(timer);
     if (!started) return;
     let next = Infinity;
-    for (const [boardId, , t] of current()) if (!t.done && !sent[keyOf(boardId, t)]) next = Math.min(next, core.dueTime(t.due, config.time));
+    for (const [boardId, , t] of current()) if (!t.done && mine(boardId) && !sent[keyOf(boardId, t)]) next = Math.min(next, core.dueTime(t.due, config.time));
     timer = setTimeout(() => queue(() => check(false)), Math.max(200, Math.min(MINUTE, next - Date.now())));
   }
 
   async function check(startup) {
+    await readShared();
     let batch = dueNow();
     if (batch.length) {
       // Read those boards once more: the task may have been ticked or moved a moment ago.
@@ -255,7 +271,7 @@ function register(ctx) {
 
   ctx.onWindowCreated.push((win) => {
     pageReady = false;
-    win.webContents.on('did-start-navigation', (d) => { if (d && d.isMainFrame && !d.isSameDocument) pageReady = false; });
+    win.webContents.on('did-navigate', () => { pageReady = false; }); // not at the start of one: the app may refuse it, and this page stays
     win.webContents.on('render-process-gone', () => { pageReady = false; });
     win.on('closed', () => { pageReady = false; });
   });
@@ -274,6 +290,14 @@ function register(ctx) {
     await check(true);
     ctx.send('x:reminders:changed');
   });
+
+  // Sharing changed, or a board that just arrived is in the library now.
+  ctx.onLibrarySaved.push(() => queue(async () => {
+    if (!started) return;
+    const was = JSON.stringify([...foreign]);
+    await readShared();
+    if (JSON.stringify([...foreign]) !== was) arm();
+  }));
 
   powerMonitor.on('resume', () => queue(async () => { await refreshAll(); await check(false); }));
   setInterval(() => queue(async () => { if (await refreshAll()) { arm(); ctx.send('x:reminders:changed'); } }), 30 * MINUTE);

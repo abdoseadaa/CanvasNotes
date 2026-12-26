@@ -7,6 +7,7 @@
 // trash/<id>.json       the board file, as it was
 // trash/<id>.meta.json  { id, title, icon, deletedAt, meta } (meta = its library entry)
 
+const crypto = require('crypto');
 const path = require('path');
 const fsp = require('fs').promises;
 const { ipcMain } = require('electron');
@@ -90,13 +91,31 @@ function register(ctx) {
 
   ipcMain.handle('x:trash:list', () => list());
 
-  ipcMain.handle('x:trash:restore', async (_e, id) => {
+  /** Someone else's board, back as one's own: a new board with the same content. */
+  async function restoreCopy(id, info) {
+    const { TRASH } = dirs();
+    let board = await ctx.readJson(path.join(TRASH, `${id}.json`));
+    if (!board || !Array.isArray(board.items)) return null;
+    const next = crypto.randomUUID();
+    // Links to places on this board lead to the copy.
+    if (/^[\w-]{20,}$/.test(id)) board = JSON.parse(JSON.stringify(board).replaceAll(id, next));
+    delete board.sync;
+    if (board.extra) delete board.extra.daily;
+    Object.assign(board, { id: next, updatedAt: Date.now() });
+    await ctx.boards.save(board);
+    await deleteForever(id); // its files stay: the copy uses them
+    const { shared, daily, locked, order, pinned, ...meta } = info.meta;
+    return { ...meta, id: next, title: board.title || 'Untitled', updatedAt: board.updatedAt };
+  }
+
+  ipcMain.handle('x:trash:restore', async (_e, id, opts) => {
     if (!ctx.validId(id)) return null;
     const { TRASH, BOARDS } = dirs();
     const src = path.join(TRASH, `${id}.json`);
     const dst = path.join(BOARDS, `${id}.json`);
     if (!(await exists(src)) || (await exists(dst))) return null;
     const info = (await ctx.readJson(path.join(TRASH, `${id}.meta.json`))) || {};
+    if (!(opts && opts.same) && info.meta && info.meta.shared && info.meta.shared.role !== 'owner') return restoreCopy(id, info);
     const board = await ctx.readJson(src);
     await ctx.boards.exclusive(id, () => move(src, dst));
     await fsp.rm(path.join(TRASH, `${id}.meta.json`), { force: true });

@@ -82,12 +82,23 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------- file serving ----------
 
-async function serveFile(file, request) {
+/**
+ * Files in the media folder can come from someone else, through a shared board.
+ * None of them is ever a script or a style of the app, and the ones that can
+ * hold markup can't do anything when they're opened as a page of their own.
+ */
+function mediaHeaders(ext) {
+  const type = MIME[ext] || 'application/octet-stream';
+  const out = { 'Content-Type': /javascript|wasm|css/.test(type) ? 'application/octet-stream' : type, 'X-Content-Type-Options': 'nosniff' };
+  if (/html|svg|xml/.test(`${ext} ${type}`)) out['Content-Security-Policy'] = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:";
+  return out;
+}
+
+async function serveFile(file, request, media = false) {
   const stat = await fsp.stat(file);
   const ext = path.extname(file).slice(1).toLowerCase();
-  const type = MIME[ext] || 'application/octet-stream';
   const range = request.headers.get('range');
-  const base = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-cache' };
+  const base = { 'Content-Type': MIME[ext] || 'application/octet-stream', ...(media ? mediaHeaders(ext) : {}), 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-cache' };
   if (range && stat.size > 0) {
     const m = /bytes=(\d*)-(\d*)/.exec(range);
     if (m) {
@@ -137,7 +148,7 @@ function registerAppProtocol() {
       }
       if (!file || !fs.existsSync(file)) return new Response('Not found', { status: 404 });
       if (isInside(HLJS, file)) return await serveCommonJs(file);
-      return await serveFile(file, request);
+      return await serveFile(file, request, isInside(MEDIA, file));
     } catch (err) {
       console.error(err);
       return new Response('Error', { status: 500 });

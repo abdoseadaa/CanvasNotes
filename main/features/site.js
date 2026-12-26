@@ -2,10 +2,12 @@
 
 // Pages people import: an HTML file, a folder or a zip, shown live on a board.
 //
-//   x:site:import(path, entry?)    -> { ok, file, entry, title, text, poster, wide, files, bytes, missing, blank }
+//   x:site:import(path)            for a file or folder dropped here -> { ok, file, entry, title, text, poster, wide, files, bytes, missing, blank }
 //                                     | { ok: false, error } | { ok: false, other: true } (not a page)
 //   x:site:html({ html, title })   the same, from HTML text
 //   x:site:pick('file' | 'folder') asks for one and imports it; null when closed
+//   x:site:source(file)            the path it was imported from on this PC, or null
+//   x:site:update(file, entry)     imports that path again; { ok: false, unknown: true } without one
 //   x:site:pages(file)             the HTML files in an import
 //   x:site:look({ file, entry })   title, text and picture again, for another start page
 //
@@ -14,12 +16,13 @@
 // server, from site://<name>/, where every import is a site of its own: it
 // can't reach the app, the notes or another import.
 
-const { ipcMain, dialog, protocol, session, BrowserWindow } = require('electron');
+const { app, ipcMain, dialog, protocol, session, BrowserWindow } = require('electron');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { Readable } = require('stream');
 const { writeZip, readZip, readEntry, startOf } = require('../site/zip');
+const { createSources } = require('../site/sources');
 const { pickSite, SiteError, isHtml, byName, MAX_BYTES } = require('../site/pick');
 
 const fsp = fs.promises;
@@ -173,6 +176,9 @@ exports.register = (ctx) => {
 
   // ---------- importing ----------
 
+  const SOURCES = path.join(app.getPath('userData'), 'site-sources.json');
+  const sources = createSources({ load: () => ctx.readJson(SOURCES), save: (all) => ctx.writeAtomic(SOURCES, JSON.stringify(all)) });
+
   async function store(site) {
     const name = `${Date.now().toString(36)}-${crypto.randomBytes(8).toString('hex')}.zip`;
     const file = path.join(ctx.paths.MEDIA, name);
@@ -198,10 +204,18 @@ exports.register = (ctx) => {
     if (typeof p !== 'string' || !path.isAbsolute(p)) return { ok: false, other: true };
     const site = await pickSite(p);
     if (site && entry && site.files.some((f) => f.name === entry)) site.entry = entry; // the start page chosen before
-    return site ? store(site) : { ok: false, other: true };
+    if (!site) return { ok: false, other: true };
+    const r = await store(site);
+    await sources.remember(r.file, p).catch((err) => console.error('site sources', err));
+    return r;
   });
 
-  ipcMain.handle('x:site:import', (_e, p, entry) => importPath(p, entry));
+  ipcMain.handle('x:site:import', (_e, p) => importPath(p));
+  ipcMain.handle('x:site:source', (_e, name) => (fileOf(name) ? sources.get(name) : null));
+  ipcMain.handle('x:site:update', async (_e, name, entry) => {
+    const p = fileOf(name) && await sources.get(name);
+    return p ? importPath(p, entry) : { ok: false, unknown: true };
+  });
   ipcMain.handle('x:site:html', (_e, { html } = {}) => safely(async () => {
     const data = Buffer.from(String(html || ''), 'utf8');
     if (!data.length || data.length > 20 * 1024 * 1024) throw new SiteError('That\'s not a page the app can show.');

@@ -2,14 +2,17 @@
 
 import { api } from './api.js';
 import { flush, scheduleSave } from './store.js';
+import { isViewOnly } from './shared-boards.js';
+import { sayViewOnly } from './view-only.js';
 
 /**
  * Runs fn(board) on a board and saves it: live (with undo) if it's open,
  * otherwise from its file. fn returns false to leave it alone.
  * Resolves with { board, open }, or null if nothing was changed, including
- * when the board is gone or locked.
+ * when the board is gone, locked, or someone else's that can only be viewed.
  */
 export async function editBoard(id, fn) {
+  if (isViewOnly(id)) { sayViewOnly(true); return null; }
   const live = () => { const b = api.board(); return b && b.id === id ? b : null; };
   const onScreen = (b) => {
     if (fn(b) === false) return null;

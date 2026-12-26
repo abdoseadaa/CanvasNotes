@@ -211,10 +211,21 @@ async function exportPng(_e, opts = {}) {
   }
 }
 
+// ---------- the page of a web link ----------
+
+/** Draws a board as a page that needs no scripts. Resolves with the HTML; its files are at f/<name>. */
+async function boardPage(board) {
+  const { w, info } = await renderWindow({ kind: 'web', board, theme: 'light' }, { offscreen: true, width: 900, height: 1200 });
+  if (!w.isDestroyed()) w.destroy();
+  if (typeof info.html !== 'string' || !info.html) throw new Error('The page is empty');
+  return info.html;
+}
+
 // ---------- wiring ----------
 
 function register(c) {
   ctx = c;
+  ctx.boardPage = boardPage;
   ipcMain.handle('x:export:markdown', exportMarkdown);
   ipcMain.handle('x:export:pdf', exportPdf);
   ipcMain.handle('x:export:png', exportPng);

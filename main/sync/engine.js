@@ -17,6 +17,12 @@
 // Without this a stale copy would look as if someone had undone the other
 // PC's work, and that would spread.
 //
+// Boards of others (`role` in the server's list) sync the same way, except that
+// they are never made, restored or deleted there. Deleting one here is leaving
+// it. Someone who can only view a board gets what the server has, and sends
+// nothing. When a board isn't in the list any more, its owner took it back: it
+// goes to the trash here.
+//
 // Boards with a password never go up, and what the server had of them is
 // deleted there. AI keys and request tokens aren't in boards at all.
 
@@ -39,15 +45,16 @@ class SyncError extends Error {
  *   files.load(id)                a board or null; board.locked for one with a password
  *   files.keep(id)                keeps a version of a board as it is now
  *   page.apply(work)              merges into a board; resolves 'ok', or anything else to try later
- *   page.create(board), page.trash(id), page.restore(id)  resolve true when done
+ *   page.create(board, shared), page.trash(id, why), page.restore(id)  resolve true when done; why: '' or 'ended'
  *   shadows.get(id) / set(id, v) / remove(id)
- *   recs, saveRecs()              { [id]: { trashed, gone, wasLocked, stopped, problem } }
+ *   recs, saveRecs()              { [id]: { trashed, gone, wasLocked, stopped, problem, shared } }; shared: this person's role on someone else's board
  */
 function createEngine(deps) {
   const { core, api, files, page, shadows, recs } = deps;
   const later = new Set(); // boards the page couldn't take yet
   let relist = false; // the server's list of boards has news about one of them
   let server = new Map(); // id -> the board as the server lists it
+  let listed = false;
   const news = new Map(); // id -> the newest revision heard of; an answer still on its way may be older
 
   const rec = (id) => (recs[id] = recs[id] || {});
@@ -59,6 +66,8 @@ function createEngine(deps) {
     if (!Object.keys(r).length) delete recs[id];
     await deps.saveRecs();
   };
+  /** This person's role on someone else's board, or null for their own. */
+  const roleOf = (sv) => (sv && sv.role && sv.role !== 'owner' ? sv.role : null);
   const path = (id, end = '') => `/v1/boards/${encodeURIComponent(id)}${end}`;
   const fresh = (mark) => ({ v: 1, mark, cursor: '', rev: 0, state: core.emptyState(), prev: null, outbox: null, dead: {}, behind: false });
 
@@ -111,10 +120,33 @@ function createEngine(deps) {
     return next;
   }
 
+  /** A board this person can only view: it becomes what the server has. */
+  async function follow(id, board, sv) {
+    let sh = await shadows.get(id);
+    if (sh && sh.outbox) sh = { ...sh, outbox: null, behind: true, cursor: '' }; // from when they could still change it
+    if (!sh || sh.behind || sv.rev > sh.rev) {
+      const heard = news.get(id);
+      sh = await pull(id, sh || fresh(board.sync || ''));
+      if (news.get(id) === heard) sv.rev = sh.rev;
+    }
+    const mark = board.sync || '';
+    if (mark === sh.mark && !core.diff(sh.state, board)) return;
+    const from = sh.prev && mark === sh.prev.mark ? sh.prev.state : sh.state;
+    if (core.diff(from, board)) await files.keep(id); // something was written here that can't be sent
+    sh = { ...sh, prev: null, ...(mark === sh.mark && { mark: newMark() }) };
+    await shadows.set(id, sh);
+    if (await page.apply({ id, mark: sh.mark, state: sh.state, prev: null, dead: {}, force: true }) !== 'ok') later.add(id);
+  }
+
   async function syncBoard(id) {
     let board = await files.load(id);
     if (!board) return;
     let sv = server.get(id) || null;
+    if (rec(id).shared || roleOf(sv)) {
+      if (!roleOf(sv)) { relist = true; return; }
+      if (board.locked) return;
+      if (roleOf(sv) === 'view') { await follow(id, board, sv); return; }
+    }
 
     if (board.welcome && !sv && board.updatedAt === board.createdAt) return; // nobody touched it: every PC has its own
 
@@ -151,7 +183,7 @@ function createEngine(deps) {
           const again = ['too-old', 'ahead'].includes(err.code);
           sh = { ...sh, outbox: null, ...(again && { cursor: '', behind: true }) };
           await shadows.set(id, sh);
-          if (err.code === 'no-board') { server.delete(id); await shadows.remove(id); relist = true; return; }
+          if (err.code === 'no-board') { server.delete(id); if (!rec(id).shared) await shadows.remove(id); relist = true; return; }
           if (!again) throw err;
           continue;
         }
@@ -180,6 +212,7 @@ function createEngine(deps) {
       if ((board.sync || '') !== sh.mark && !first) continue;
 
       const create = !there();
+      if (create && rec(id).shared) { relist = true; return; }
       const mine = core.diff(sh.state, board, { create: create && !sh.rev });
       const { list, big } = mine ? core.parts(mine) : { list: [], big: [] };
       await setRec(id, { problem: big.length ? 'item-too-big' : null });
@@ -205,8 +238,13 @@ function createEngine(deps) {
   async function board(id) {
     if (rec(id).trashed || rec(id).gone) return;
     try { await syncBoard(id); } catch (err) {
-      if (!(err instanceof SyncError)) throw err;
-      if (err.code === 'board-deleted' || err.code === 'board-locked') { relist = true; return; }
+      if (!(err instanceof SyncError)) {
+        if (!(err instanceof TypeError || err instanceof RangeError)) throw err;
+        console.error('Sync', id, err); // something on this board that nothing here can read
+        await setRec(id, { problem: 'bad-input' });
+        return;
+      }
+      if (['board-deleted', 'board-locked', 'view-only', 'not-owner'].includes(err.code) || (err.code === 'no-board' && rec(id).shared)) { relist = true; return; }
       if (!['item-too-big', 'too-big', 'account-full', 'board-full', 'too-many-boards', 'bad-input', 'no-board'].includes(err.code)) throw err;
       await setRec(id, { problem: err.code });
     }
@@ -214,8 +252,20 @@ function createEngine(deps) {
 
   // ---------- all boards ----------
 
+  /** Someone else's board that this person doesn't have any more. */
+  async function forget(id) {
+    await shadows.remove(id);
+    await setRec(id, { shared: null, trashed: null, gone: null, problem: null, stopped: null, wasLocked: null });
+  }
+
   async function drop(id) {
     const sv = server.get(id);
+    if (roleOf(sv)) { // leaving someone else's board
+      try { await api('DELETE', path(id, '/people/me')); } catch (err) { if (err.code !== 'no-board') throw err; }
+      server.delete(id);
+      await forget(id);
+      return;
+    }
     if (sv && !sv.deletedAt) { await api('DELETE', path(id)); sv.deletedAt = true; }
     if (rec(id).gone) await shadows.remove(id);
     await setRec(id, { trashed: true, gone: null, problem: null });
@@ -223,8 +273,9 @@ function createEngine(deps) {
 
   async function all() {
     const { library = '' } = deps;
-    const { boards } = await api('GET', `/v1/boards${library ? '?library=1' : ''}`);
+    const { boards } = await api('GET', `/v1/boards?shared=1${library ? '&library=1' : ''}`);
     server = new Map(boards.map((b) => [b.id, { ...b, rev: Math.max(b.rev, news.get(b.id) || 0) }]));
+    listed = true;
     const here = new Set(await files.list());
     const trash = new Set(await files.trash());
     const ids = new Set([...here, ...server.keys(), ...Object.keys(recs)]);
@@ -234,11 +285,25 @@ function createEngine(deps) {
       if (sv && sv.deletedAt) Object.assign(sv, await api('POST', path(library, '/restore')), { deletedAt: null });
       await board(library);
     }
-    for (const id of ids) if (id === library || (server.get(id) || {}).mode === 'library') ids.delete(id);
+    for (const id of ids) if (id === library || (server.get(id) || {}).mode === 'library' || id.startsWith('library-')) ids.delete(id); // also one that only looks like it
 
     for (const id of ids) {
       const sv = server.get(id);
+      const role = roleOf(sv);
+      if (role) await setRec(id, { shared: role, stopped: null, wasLocked: null });
+      else if (sv && rec(id).shared) await setRec(id, { shared: null });
       const r = recs[id] || {};
+      if (!sv && r.shared) {
+        if (here.has(id) && !(await page.trash(id, 'ended'))) { relist = true; continue; }
+        await forget(id);
+        continue;
+      }
+      if (role && sv.deletedAt) {
+        // Its owner put it in the trash. If they take it out again, it comes back here too.
+        if (here.has(id) && !(await page.trash(id, ''))) { relist = true; continue; }
+        await setRec(id, { trashed: true, gone: null });
+        continue;
+      }
       if (!sv) {
         if (here.has(id)) { if (r.trashed || r.gone) await setRec(id, { trashed: null, gone: null }); await board(id); } else if (r.trashed || r.gone) { await shadows.remove(id); await setRec(id, { trashed: null, gone: null }); }
         continue;
@@ -246,7 +311,7 @@ function createEngine(deps) {
       if (here.has(id)) {
         if (sv.deletedAt && !r.trashed && (await shadows.get(id))) {
           // Deleted on another PC. It goes to the trash here, with anything not sent yet.
-          if (await page.trash(id)) await setRec(id, { trashed: true }); else relist = true;
+          if (await page.trash(id, '')) await setRec(id, { trashed: true }); else relist = true;
           continue;
         }
         if (sv.deletedAt) { // taken out of the trash here, or still here when this PC joined
@@ -259,7 +324,7 @@ function createEngine(deps) {
       if (sv.deletedAt) { if (!r.trashed) await setRec(id, { trashed: true, gone: null }); continue; }
       if (sv.lockedAt) continue;
       if (r.gone || (trash.has(id) && !r.trashed && (await shadows.get(id)))) { await drop(id); continue; } // deleted here
-      if (trash.has(id)) { // restored on another PC
+      if (trash.has(id) && (!role || r.trashed)) { // restored on another PC
         if (await page.restore(id)) { await setRec(id, { trashed: null }); await board(id); }
         continue;
       }
@@ -267,7 +332,7 @@ function createEngine(deps) {
       try {
         const sh = await pull(id, fresh(''));
         if (sh.mark === '') { sh.mark = newMark(); await shadows.set(id, sh); }
-        if (await page.create({ ...core.toBoard(id, sh.state), sync: sh.mark })) await setRec(id, { trashed: null });
+        if (await page.create({ ...core.toBoard(id, sh.state), sync: sh.mark }, role ? { role, owner: String(sv.owner || '') } : null)) await setRec(id, { trashed: null });
         else await shadows.remove(id);
       } catch (err) { if (!(err instanceof SyncError) || !['no-board', 'board-deleted', 'board-locked'].includes(err.code)) throw err; }
     }
@@ -284,6 +349,25 @@ function createEngine(deps) {
       sv.rev = Math.max(sv.rev, rev);
       return true;
     },
+    /** Who has which board, for the page: null until the server's list came in. */
+    shares() {
+      if (!listed) return null;
+      const out = {};
+      for (const [id, sv] of server) {
+        if (sv.deletedAt || sv.lockedAt) continue;
+        if (roleOf(sv)) out[id] = { role: sv.role, owner: String(sv.owner || '') };
+        else if (sv.people || sv.link) out[id] = { role: 'owner', people: sv.people || 0, ...(sv.link && { link: sv.link.token, shown: sv.link.rev > 0 }) };
+      }
+      return out;
+    },
+    /** Boards whose web page is older than the board: [{ id, token, rev }]. */
+    oldPages() {
+      return [...server.values()].filter((sv) => sv.link && !roleOf(sv) && !sv.deletedAt && !sv.lockedAt && sv.link.rev < sv.rev)
+        .map((sv) => ({ id: sv.id, token: sv.link.token, rev: sv.rev }));
+    },
+    /** True when this PC has a board as it was at this revision on the server. */
+    async upTo(id, rev) { const sh = await shadows.get(id); const b = sh && await files.load(id); return !!b && !b.locked && sh.rev >= rev && !sh.behind && (b.sync || '') === sh.mark; },
+    pageSent(id, token, rev) { const sv = server.get(id); if (sv && sv.link && sv.link.token === token) sv.link.rev = rev; },
     /** A board was deleted for good here. */
     async removed(id) { if (rec(id).trashed) await shadows.remove(id); else if (server.has(id) || (await shadows.get(id))) await setRec(id, { gone: true }); },
     /** True once when all() has to run again. */

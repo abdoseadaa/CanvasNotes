@@ -3,8 +3,10 @@
 // Facts about a board's items that the search index keeps for other features
 // (backlinks, ask my notes): links to boards, and when an item was made.
 
+const { replaceTags } = require('./tags');
+
 const unescapeHtml = (s) => s.replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
-const plain = (html) => unescapeHtml(String(html).replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '')).replace(/\u00A0/g, ' ');
+const plain = (html) => unescapeHtml(replaceTags(String(html).replace(/<br\s*\/?>/gi, '\n'), () => '')).replace(/\u00A0/g, ' ');
 
 /** The line of `text` around position `at`, cut to a readable length. */
 function lineAt(text, at, max = 150) {
@@ -18,6 +20,30 @@ function lineAt(text, at, max = 150) {
   return `${a > 0 ? '…' : ''}${text.slice(a, b).trim()}${b < text.length ? '…' : ''}`;
 }
 
+const MAX_LINKS = 2000;
+
+/** The links in one piece of rich text: [{ to, title, at }], where `at` is the place in its plain text. */
+function* boardLinks(html) {
+  const open = /<a\b/gi;
+  const close = /<\/a>/gi;
+  let done = 0; // up to here `at` is counted
+  let at = 0;
+  for (let m; (m = open.exec(html));) {
+    const end = html.indexOf('>', m.index);
+    if (end < 0) return;
+    open.lastIndex = end + 1;
+    const to = /^.*\bdata-board="([\w-]{1,64})"/is.exec(html.slice(m.index, end));
+    if (!to) continue;
+    close.lastIndex = end + 1;
+    const c = close.exec(html);
+    if (!c) return;
+    at += plain(html.slice(done, m.index)).length;
+    done = m.index;
+    open.lastIndex = close.lastIndex;
+    yield { to: to[1], title: plain(html.slice(end + 1, c.index)).trim(), at };
+  }
+}
+
 /**
  * Links to other boards in a board's rich text: [{ to, item, context }].
  * Rich text sits in `html` next to its plain `text` (text blocks, stickies,
@@ -25,18 +51,16 @@ function lineAt(text, at, max = 150) {
  */
 function linksIn(items) {
   const out = [];
+  let seen = 0;
   const walk = (v, item, depth) => {
-    if (!v || typeof v !== 'object' || depth > 6 || out.length >= 2000) return;
+    if (!v || typeof v !== 'object' || depth > 6 || seen >= MAX_LINKS) return;
     if (Array.isArray(v)) { for (const x of v) walk(x, item, depth + 1); return; }
     if (typeof v.html === 'string' && v.html.includes('data-board')) {
       const text = typeof v.text === 'string' ? v.text : plain(v.html);
-      const re = /<a\b[^>]*\bdata-board="([\w-]{1,64})"[^>]*>([\s\S]*?)<\/a>/gi;
-      let m;
-      while ((m = re.exec(v.html))) {
-        const title = plain(m[2]).trim();
-        const at = plain(v.html.slice(0, m.index)).length;
+      for (const { to, title, at } of boardLinks(v.html)) {
+        if (++seen > MAX_LINKS) break;
         if (text.slice(at, at + title.length) !== title && !text.includes(title)) continue;
-        out.push({ to: m[1], item, context: lineAt(text, Math.min(at, text.length)) });
+        out.push({ to, item, context: lineAt(text, Math.min(at, text.length)) });
       }
     }
     for (const x of Object.values(v)) if (x && typeof x === 'object') walk(x, item, depth + 1);

@@ -18,11 +18,15 @@ export async function refreshTrashBadge() {
   badge.textContent = n ? String(n) : '';
 }
 
-/** Puts a trashed board back where it was. Returns true on success. */
-export async function restoreBoard(id, { open = false } = {}) {
+/**
+ * Puts a trashed board back where it was. Returns true on success. Someone
+ * else's board comes back as a copy of one's own, unless its owner took it out
+ * of the trash (same).
+ */
+export async function restoreBoard(id, { open = false, same = false } = {}) {
   const lib = api.library();
   let meta = null;
-  try { meta = await window.cn.invoke('x:trash:restore', id); } catch (err) { console.error(err); }
+  try { meta = await window.cn.invoke('x:trash:restore', id, { same }); } catch (err) { console.error(err); }
   if (!meta) { toast('That board couldn\'t be restored.'); return false; }
   const folders = Array.isArray(lib.folders) ? lib.folders : [];
   if (meta.folder && !folders.some((f) => f.id === meta.folder)) meta.folder = null;
@@ -122,9 +126,16 @@ export function setup() {
     btn.addEventListener('click', () => openTrash(btn));
     foot.append(btn);
   }
-  on('board:trashed', ({ id, meta, wasOpen, elsewhere }) => {
+  on('board:trashed', ({ id, meta, wasOpen, elsewhere, why }) => {
     refreshTrashBadge();
     const name = `"${(meta && meta.title) || 'Untitled'}"`;
+    if (meta && meta.shared && meta.shared.role !== 'owner') {
+      toast(why === 'ended' ? `${name} isn't shared with you any more` : elsewhere ? `The owner moved ${name} to the trash` : `You left ${name}`, 10_000, {
+        label: 'Keep a copy',
+        onClick: () => restoreBoard(id, { open: true }),
+      });
+      return;
+    }
     toast(elsewhere ? `${name} was moved to trash on another PC` : `Moved ${name} to trash`, 8000, {
       label: 'Undo',
       onClick: () => restoreBoard(id, { open: !!wasOpen }),

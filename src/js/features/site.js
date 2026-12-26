@@ -1,22 +1,29 @@
 // Imported pages: an HTML file, a project folder or a zip, live in a card.
 //
 // A page item: { type: 'site', file, entry, title, text, poster: { file, w, h },
-// height, view, from, autoload }. `file` is a zip in the media folder that
+// height, view, autoload }. `file` is a zip in the media folder that
 // main/features/site.js serves from an address of its own, so the page can't
 // reach the app or the notes. `text` is what the page says, for search and AI.
 // `view` is the width it is shown at ('desktop' | 'phone'; none: the card's own).
 // Unlike embeds, these are your own files, so they load by themselves unless
-// `autoload` is false. Exports show the picture.
+// `autoload` is false. On a board others can write on they may be anyone's, so
+// there each one waits for a press. Exports show the picture.
+//
+// Where a page was imported from is kept by the main process on this PC only.
+// Older items may hold that path in `from`: it's never used, because on a shared
+// board it could name any file here.
 
 import { h, iconBtn } from '../dom.js';
 import { icon } from '../icons.js';
-import { api, registerInsert, registerCommand, registerItemActions } from '../api.js';
+import { api, on, registerInsert, registerCommand, registerItemActions } from '../api.js';
 import { newItem, mediaUrl } from '../model.js';
 import { openMenu, toast } from '../ui.js';
 import { busyPill } from '../ai-core.js';
 import { boardRect } from '../web-prompt.js';
 import { heightGrip } from '../height-grip.js';
 import { nameField } from './embed.js';
+import { askFirst } from '../ask-first.js';
+import { othersWrite } from '../shared-boards.js';
 
 const MIN_H = 160;
 const DESKTOP = 1280;
@@ -28,6 +35,11 @@ const heightOf = (it) => Math.max(MIN_H, Math.min(1400, Math.round(+it.height) |
 const nameOf = (it) => String(it.title || '').trim() || 'Page';
 // A folder's index.html is opened as the folder itself: apps with their own routes expect "/".
 const srcOf = (it) => `site://${it.file.slice(0, -4)}/${String(it.entry || 'index.html').replace(/(^|\/)index\.html$/, '$1').split('/').map(encodeURIComponent).join('/')}`;
+const shared = () => othersWrite(api.openId());
+/** Pages opened on a shared board since it was opened, so a redraw doesn't close them. Another file needs another press. */
+const opened = new Set();
+const keyOf = (it) => `${it.id} ${it.file}`;
+const waits = (it) => (shared() ? !opened.has(keyOf(it)) : it.autoload === false);
 const live = (it) => !!api.board() && api.board().items.includes(it);
 
 /** Shows "label…" while a promise runs. */
@@ -78,14 +90,16 @@ export function siteWidget(it, c) {
     const pic = it.poster && it.poster.file;
     back.replaceChildren(...[
       pic ? h('img', { src: mediaUrl(pic), alt: '', draggable: 'false', onerror: (e) => e.target.remove() }) : null,
-      !frame && it.autoload === false ? h('button', { class: 'btn site-open', onclick: load }, icon('play', 15), 'Open page') : null,
+      !frame && waits(it) ? h('button', { class: 'btn site-open', onclick: load }, icon('play', 15), 'Open page') : null,
     ].filter(Boolean));
   }
 
   function load() {
     if (!FILE.test(it.file || '')) { back.replaceChildren(h('div', { class: 'em-msg' }, h('div', { class: 'em-big' }, 'This page\'s file is missing.'))); return; }
     if (frame) frame.remove();
-    frame = h('iframe', { sandbox: SANDBOX, allow: 'fullscreen; autoplay', title: nameOf(it), src: srcOf(it) });
+    const auto = !shared() && it.autoload !== false; // nobody pressed anything (see busy() in sync.js)
+    if (!auto) opened.add(keyOf(it));
+    frame = h('iframe', { sandbox: SANDBOX, allow: shared() ? 'fullscreen' : 'fullscreen; autoplay', title: nameOf(it), src: srcOf(it), 'data-auto': auto ? '1' : null });
     const f = frame;
     f.style.visibility = 'hidden'; // the picture stays until the page is there
     f.addEventListener('load', () => { f.style.visibility = ''; }, { once: true });
@@ -115,6 +129,7 @@ export function siteWidget(it, c) {
   function take(r, { name = false } = {}) {
     const old = nameOf(it);
     if (r.file) Object.assign(it, { file: r.file, entry: r.entry });
+    delete it.from; // from an older version
     it.text = r.text || '';
     if (r.poster) it.poster = r.poster; else delete it.poster;
     if (name && r.title) it.title = r.title;
@@ -123,9 +138,11 @@ export function siteWidget(it, c) {
     c.change();
   }
 
-  async function update() {
-    const r = await busy('Updating the page', window.cn.invoke('x:site:import', it.from, it.entry));
-    if (!live(it)) return;
+  /** kind: a file or folder to choose. Without it, the place this page came from. */
+  async function update(kind, from) {
+    if (from && shared() && !(await askFirst('Update this page?', [`It is read again from ${from}, and everyone on this board gets it.`], 'Update'))) return;
+    const r = await busy('Updating the page', kind ? window.cn.invoke('x:site:pick', kind) : window.cn.invoke('x:site:update', it.file, it.entry));
+    if (!r || !live(it)) return;
     if (!r.ok) { toast(r.error || 'That isn\'t a page anymore.', 7000); return; }
     take(r);
     toast('Page updated.', 2500);
@@ -141,7 +158,7 @@ export function siteWidget(it, c) {
 
   async function options() {
     const r = more.getBoundingClientRect();
-    const pages = await window.cn.invoke('x:site:pages', it.file).catch(() => []);
+    const [pages, from] = await Promise.all([window.cn.invoke('x:site:pages', it.file).catch(() => []), window.cn.invoke('x:site:source', it.file).catch(() => null)]);
     const width = (label, v, ic) => ({ label, icon: ic, active: (it.view || '') === v, onClick: () => { if (v) it.view = v; else delete it.view; fit(); c.change(); } });
     openMenu({ x: r.left, y: r.bottom + 4, flipY: r.top }, [
       { heading: 'Show it as' },
@@ -150,9 +167,13 @@ export function siteWidget(it, c) {
       width('Phone', 'phone', 'smartphone'),
       'sep',
       ...(Array.isArray(pages) && pages.length > 1 ? [{ label: 'Start page', icon: 'files', children: () => pages.map((p) => ({ label: p, icon: 'file', active: p === (it.entry || 'index.html'), onClick: () => startAt(p) })) }] : []),
-      { label: 'Load automatically', icon: it.autoload === false ? 'square' : 'square-check', onClick: () => { if (it.autoload === false) { delete it.autoload; if (!frame) load(); } else it.autoload = false; c.change(); } },
+      ...(shared() ? [] : [{ label: 'Load automatically', icon: it.autoload === false ? 'square' : 'square-check', onClick: () => { if (it.autoload === false) { delete it.autoload; if (!frame) load(); } else it.autoload = false; c.change(); } }]),
       { label: 'Rename', icon: 'pencil', onClick: () => nameField(title, it.title, nameOf(it), (v) => { if (v) it.title = v; else delete it.title; title.textContent = nameOf(it); c.change(); }) },
-      ...(it.from ? [{ label: 'Update from the original', icon: 'folder-sync', onClick: update }] : []),
+      from ? { label: 'Update from the original', icon: 'folder-sync', onClick: () => update(null, from) }
+        : { label: 'Update from a file', icon: 'folder-sync', children: () => [
+          { label: 'Choose a page', icon: 'panels-top-left', onClick: () => update('file') },
+          { label: 'Choose a folder', icon: 'folder-code', onClick: () => update('folder') },
+        ] },
     ]);
   }
 
@@ -166,7 +187,7 @@ export function siteWidget(it, c) {
   const io = new IntersectionObserver((es) => {
     if (!es.some((e) => e.isIntersecting)) return;
     io.disconnect();
-    if (it.autoload !== false && !frame) load();
+    if (!waits(it) && !frame) load();
   }, { rootMargin: '300px' });
   io.observe(box);
   box.cnDestroy = () => { ro.disconnect(); io.disconnect(); if (frame) frame.remove(); frame = null; };
@@ -175,11 +196,11 @@ export function siteWidget(it, c) {
 
 // ---------- importing ----------
 
-function makeItem(r, from, name) {
+function makeItem(r, name) {
   const it = newItem('site', { file: r.file, entry: r.entry, title: r.title || name || '', text: r.text || '' });
   if (r.poster) it.poster = r.poster;
   if (r.wide) it.view = 'desktop';
-  if (from) it.from = from;
+  opened.add(keyOf(it)); // you just chose it
   if (r.blank) toast('The page came up empty. It may need its own server to work.', 8000);
   else if (r.missing) toast(`${r.missing === 1 ? 'One file' : `${r.missing} files`} this page uses ${r.missing === 1 ? 'wasn\'t' : 'weren\'t'} beside it. Drop the whole folder to bring everything.`, 8000);
   else toast('Page added.', 2000);
@@ -197,7 +218,7 @@ export async function importSite(file) {
   const isPage = /\.html?$/i.test(file.name || '');
   // Without a path (dragged out of a browser, say) an HTML file still has its text.
   const r = await busy(`Adding ${file.name}`, p ? window.cn.invoke('x:site:import', p) : isPage ? file.text().then((html) => window.cn.invoke('x:site:html', { html })) : { ok: false, other: true });
-  if (r.ok) return makeItem(r, p, baseName(file.name));
+  if (r.ok) return makeItem(r, baseName(file.name));
   if (r.other) { toast(`${file.name} isn't something a board can show.`); return false; }
   toast(r.error, 9000);
   return false;
@@ -207,7 +228,7 @@ async function pick(kind) {
   const r = await busy('Adding a page', window.cn.invoke('x:site:pick', kind));
   if (!r) return null;
   if (!r.ok) { toast(r.error || 'That isn\'t a page.', 9000); return null; }
-  return [makeItem(r, r.path, baseName(r.path))];
+  return [makeItem(r, baseName(r.path))];
 }
 
 const isPageCode = (it) => it.type === 'code' && /^\s*(<!--[\s\S]*?-->\s*)?<(!doctype\s+html|html|head|body)\b/i.test(it.text || '');
@@ -217,7 +238,7 @@ async function showCode(it) {
   const r = await busy('Making the page', window.cn.invoke('x:site:html', { html: it.text }));
   if (!live(it)) return;
   if (!r.ok) { toast(r.error, 7000); return; }
-  const n = makeItem(r, null, it.name);
+  const n = makeItem(r, it.name);
   const items = api.board().items;
   n.x = (it.x || 0) + (it.w || 480) + 40;
   n.y = it.y || 0;
@@ -227,6 +248,7 @@ async function showCode(it) {
 }
 
 export function setup() {
+  on('board:opened', () => opened.clear());
   registerInsert({ id: 'site', label: 'HTML page', icon: 'panels-top-left', kw: 'html import page slides artifact website file zip', run: () => pick('file') });
   registerInsert({ id: 'sitefolder', label: 'Web project folder', icon: 'folder-code', kw: 'project folder import react vite build dist website html', run: () => pick('folder') });
   const add = (kind) => async () => { const at = boardRect(); const its = await pick(kind); if (its && api.board()) api.insertItems(its, at.center); };

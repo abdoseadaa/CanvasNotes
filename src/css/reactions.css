@@ -1,0 +1,41 @@
+/* Reactions on shared boards (features/reactions.js) */
+
+.rx { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; user-select: none; }
+.rx-pill, .rx-add {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 12px;
+  border: 1px solid var(--border-2); background: var(--card); color: var(--text-2); font-size: 12px; line-height: 1; cursor: pointer;
+}
+.rx-pill:hover, .rx-add:hover { background: var(--hover); color: var(--text); }
+.rx-pill.mine { border-color: var(--accent); background: linear-gradient(var(--accent-bg), var(--accent-bg)), var(--card); color: var(--text); }
+.rx-e { font-family: 'Segoe UI Emoji', sans-serif; font-size: 13.5px; }
+.rx-n { font-variant-numeric: tabular-nums; }
+.rx-add { width: 28px; padding: 0; color: var(--text-3); opacity: 0; transition: opacity 0.1s; }
+:is(.blk, .sitem):hover > .rx > .rx-add, .blk-body:hover > .rx > .rx-add, .rx:focus-within > .rx-add, .rx-add:focus-visible { opacity: 1; }
+
+/* Tidy: a line of its own under the block. Without reactions the button waits beside it. */
+.blk > .rx.has { padding: 4px 0 6px; }
+.blk > .rx:not(.has) { position: absolute; inset-inline-end: -44px; top: 2px; padding-inline-start: 14px; }
+.blk.s-h1 > .rx:not(.has) { top: 20px; }
+.blk.s-h2 > .rx:not(.has) { top: 13px; }
+.blk:is(.dragging, .free-moving) .rx { visibility: hidden; }
+
+/* Space, and free cards in Tidy: on the edge of the card. */
+:is(.sitem, .blk-body) > .rx { position: absolute; inset-inline-start: 10px; top: calc(100% - 12px); flex-wrap: nowrap; width: max-content; }
+.sitem:is(.t-text, .t-divider) > .rx { top: calc(100% + 1px); }
+.sitem:not(:hover) > .rx:not(.has):not(:focus-within), .blk-body:not(:hover) > .rx:not(.has):not(:focus-within) { pointer-events: none; }
+.space.tool-draw .rx, .sitem.dragging > .rx > .rx-add { visibility: hidden; }
+
+.rx-tip {
+  position: fixed; z-index: 120; display: flex; align-items: center; gap: 7px; max-width: 320px; padding: 6px 10px; font-size: 12.5px; line-height: 1.4;
+  background: var(--popover); color: var(--text); border: 1px solid var(--border-2); border-radius: 8px; box-shadow: var(--shadow-lg); pointer-events: none;
+}
+.popover.rx-pop { width: max-content; max-width: 320px; padding: 6px; }
+.rx-row { display: flex; gap: 2px; }
+.rx-pick { width: 38px; height: 38px; border-radius: 10px; font-family: 'Segoe UI Emoji', sans-serif; font-size: 21px; line-height: 1; transition: transform 0.1s; }
+.rx-pick:hover, .rx-pick:focus-visible { background: var(--hover); transform: scale(1.12); }
+.rx-pick.mine { background: var(--accent-bg); }
+.rx-list { border-top: 1px solid var(--border); margin-top: 6px; padding: 6px 4px 2px; max-height: 200px; overflow-y: auto; }
+.rx-list[hidden] { display: none; }
+.rx-who { display: flex; align-items: center; gap: 9px; padding: 4px; font-size: 13px; }
+.rx-mail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .rx-pick, .rx-add { transition: none; } }

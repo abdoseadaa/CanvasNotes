@@ -16,6 +16,8 @@ import { renderSidebar, sidebarOrder } from './features/sidebar.js';
 import { startThemes } from './features/themes.js';
 import { tableFromPaste } from './table.js';
 import { lockScreen } from './features/lock.js';
+import { isForeign, isViewOnly } from './shared-boards.js';
+import { forget, sayViewOnly, setupViewOnly, setViewOnly, touched } from './view-only.js';
 
 const S = { lib: null, board: null, view: null, history: null, lockedId: null }; // lockedId: the board behind the password screen
 const $ = (sel) => document.querySelector(sel);
@@ -73,6 +75,7 @@ function setupChrome() {
 
   titleInput.addEventListener('input', () => {
     if (!S.board) return;
+    if (viewOnly()) { titleInput.value = S.board.title || ''; sayViewOnly(); return; }
     S.board.title = titleInput.value;
     const meta = S.lib.boards.find((m) => m.id === S.board.id);
     if (meta) meta.title = S.board.title;
@@ -104,9 +107,67 @@ function updateHistoryButtons() {
 
 // ---------- boards ----------
 
+// A board this person can only view is never saved with changes of theirs.
+// S.pure is what it holds, S.drawn the same after the view arranged it.
+// What only changes how it's shown (a database's view, its sorting, the part of
+// a drawing in sight) works until the board is closed.
+const viewOnly = () => !!S.board && isViewOnly(S.board.id);
+const contentOf = (b) => JSON.stringify([b.title, b.items, b.extra || null]);
+const LOOKS = new Set(['view', 'views', 'cam', 'h']);
+const drawn = (b) => JSON.stringify([b.title, b.items, b.extra || null], (k, v) => (LOOKS.has(k) ? undefined : v));
+
+function putPure() {
+  const [title, items, extra] = JSON.parse(S.pure);
+  Object.assign(S.board, { title, items });
+  if (extra) S.board.extra = extra; else delete S.board.extra;
+}
+function savePure() {
+  const [title, items, extra] = JSON.parse(S.pure);
+  const copy = { ...S.board, title, items };
+  if (extra) copy.extra = extra; else delete copy.extra;
+  scheduleSave(copy);
+}
+
+let putting = null;
+/** Something changed on a board that can only be viewed: takes it back if this person did it. */
+function takeBack() {
+  if (putting) return;
+  putting = setTimeout(() => {
+    putting = null;
+    if (!viewOnly() || !S.view || Date.now() - touched > 3000 || drawn(S.board) === S.drawn) return;
+    forget();
+    putPure();
+    renderView();
+    absorbRenderChanges();
+    sayViewOnly(true);
+  });
+}
+
+/** Whose board it is, or what this person may do on it, has changed. */
+function accessChanged(id) {
+  renderSidebar();
+  if (!S.board || S.board.id !== id || !S.view) return;
+  const was = appEl.classList.contains('view-only');
+  if (was === viewOnly()) return;
+  if (document.activeElement) document.activeElement.blur();
+  if (was) putPure(); else S.pure = contentOf(S.board);
+  setViewOnly(!was);
+  S.history.absorb();
+  renderView();
+  absorbRenderChanges();
+}
+
+/** Others can write on a shared board: only items that can be told apart, each id once. */
+function usable(items) {
+  const seen = new Set();
+  return (Array.isArray(items) ? items : []).filter((i) => i && typeof i.id === 'string' && i.id && typeof i.type === 'string' && i.type && !seen.has(i.id) && seen.add(i.id));
+}
+const titleOf = (b) => (typeof b.title === 'string' ? b.title : '');
+
 /** Every change to the open board comes through here. */
 function boardChanged() {
   if (!S.board) return;
+  if (viewOnly()) { takeBack(); return; }
   scheduleSave(S.board);
   if (S.history) S.history.record();
   setTimeout(updateHistoryButtons, 520);
@@ -130,19 +191,26 @@ async function openBoard(id, opts = {}) {
     S.lib.boards = S.lib.boards.filter((m) => m.id !== id);
     await saveLibrary();
     renderSidebar();
+    if (!S.board && !S.lockedId) { // the app must show something
+      const next = sidebarOrder()[0];
+      if (next) await openBoard(next); else await createBoard();
+    }
     return;
   }
   if (b.locked && !b.items) { showLocked(b, opts); return; }
   S.lockedId = null;
   appEl.classList.remove('is-locked');
   titleInput.disabled = false;
-  b.items = Array.isArray(b.items) ? b.items.filter((i) => i && i.id && i.type) : [];
+  b.items = usable(b.items);
+  b.title = titleOf(b);
   b.mode = Object.hasOwn(VIEWS, b.mode) ? b.mode : 'tidy';
   if (opts.draw) { b.mode = 'draw'; showNext(id, opts.draw); }
   if (S.history) S.history.dispose();
   S.board = b;
   S.history = createHistory(b);
   S.lib.lastBoard = id;
+  S.pure = contentOf(b);
+  setViewOnly(viewOnly());
   noteMode(b);
   saveLibrary();
   titleInput.value = b.title || '';
@@ -162,11 +230,12 @@ function showLocked(b, opts = {}) {
   if (S.view) S.view.destroy();
   if (S.history) S.history.dispose();
   Object.assign(S, { view: null, board: null, history: null, lockedId: b.id });
+  setViewOnly(false);
   S.lib.lastBoard = b.id;
   saveLibrary();
-  titleInput.value = b.title || '';
+  titleInput.value = titleOf(b);
   titleInput.disabled = true;
-  document.title = `${b.title || 'Untitled'} · CanvasNotes`;
+  document.title = `${titleOf(b) || 'Untitled'} · CanvasNotes`;
   appEl.classList.add('is-locked');
   viewEl.replaceChildren(lockScreen(b, () => openBoard(b.id, { ...opts, unlocked: true })));
   renderSidebar();
@@ -204,10 +273,16 @@ function renderView() {
   const ctx = {
     change: () => {
       if (board === S.board) boardChanged();
-      else scheduleSave(board);
+      else if (!isViewOnly(board.id)) scheduleSave(board);
     },
   };
-  S.view = VIEWS[board.mode].render(viewEl, board, ctx);
+  try {
+    S.view = VIEWS[board.mode].render(viewEl, board, ctx);
+  } catch (err) { // the board stays, and another view may still show it
+    console.error(err);
+    S.view = { destroy() {}, insertItems() { toast('Nothing can be added in this view.'); } };
+    viewEl.replaceChildren(h('div', { class: 'view-failed' }, 'This view can\'t show the board. Try another one.'));
+  }
   modeBtns.forEach((b) => {
     const on = b.dataset.mode === board.mode;
     b.classList.toggle('on', on);
@@ -228,9 +303,10 @@ function setMode(mode) {
   if (!S.board || S.board.mode === mode || !Object.hasOwn(VIEWS, mode)) return;
   if (document.activeElement) document.activeElement.blur();
   // Empty lines are only useful while typing; don't carry them across.
-  S.board.items = S.board.items.filter((i) => !(i.type === 'text' && !String(i.text || '').trim()));
+  if (viewOnly()) putPure();
+  else S.board.items = S.board.items.filter((i) => !(i.type === 'text' && (i.text == null || (typeof i.text === 'string' && !i.text.trim()))));
   S.board.mode = mode;
-  scheduleSave(S.board);
+  if (viewOnly()) savePure(); else scheduleSave(S.board);
   if (noteMode(S.board)) { saveLibrary(); renderSidebar(); }
   if (S.history) S.history.commit();
   renderView();
@@ -257,7 +333,7 @@ async function createBoard(opts = {}) {
 }
 
 /** Moves a board to the trash (main/features/trash.js); the trash feature offers Undo. */
-async function deleteBoard(id, { elsewhere = false } = {}) {
+async function deleteBoard(id, { elsewhere = false, why = '' } = {}) {
   const i = S.lib.boards.findIndex((m) => m.id === id);
   if (i < 0) return;
   const meta = S.lib.boards[i];
@@ -284,7 +360,7 @@ async function deleteBoard(id, { elsewhere = false } = {}) {
     else await createBoard();
   }
   renderSidebar();
-  emit('board:trashed', { id, meta, wasOpen, elsewhere });
+  emit('board:trashed', { id, meta, wasOpen, elsewhere, why });
 }
 
 const openId = () => (S.board ? S.board.id : S.lockedId);
@@ -297,6 +373,7 @@ function isTextField(el) {
 
 function restoreFromHistory(fn) {
   if (!S.history || !S.board) return;
+  if (viewOnly()) { sayViewOnly(true); return; }
   if (!fn()) { toast(fn === S.history.undo ? 'Nothing to undo' : 'Nothing to redo', 1500); return; }
   showContent();
 }
@@ -306,10 +383,11 @@ function showContent() {
   if (titleInput.value !== (S.board.title || '')) titleInput.value = S.board.title || '';
   const meta = S.lib.boards.find((m) => m.id === S.board.id);
   if (meta) meta.title = S.board.title;
+  S.pure = contentOf(S.board);
   renderSidebar();
   renderView();
   absorbRenderChanges();
-  scheduleSave(S.board);
+  if (viewOnly()) savePure(); else scheduleSave(S.board);
   updateHistoryButtons();
   emit('board:changed', S.board);
 }
@@ -321,8 +399,9 @@ function showContent() {
 function absorbRenderChanges() {
   const hist = S.history;
   if (!hist) return;
-  hist.absorb();
-  requestAnimationFrame(() => requestAnimationFrame(() => { if (S.history === hist) hist.absorb(); }));
+  const take = () => { hist.absorb(); if (viewOnly()) S.drawn = drawn(S.board); };
+  take();
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (S.history === hist) take(); }));
 }
 
 function undo() { if (S.history) restoreFromHistory(S.history.undo); }
@@ -331,9 +410,10 @@ function redo() { if (S.history) restoreFromHistory(S.history.redo); }
 function replaceContent({ title, items, extra }) {
   const b = S.board;
   if (!b || !Array.isArray(items)) return;
+  if (viewOnly()) { sayViewOnly(true); return; }
   S.history.commit(); // typing that hasn't settled stays its own step
-  b.title = title;
-  b.items = items.filter((i) => i && i.id && i.type);
+  b.title = titleOf({ title });
+  b.items = usable(items);
   if (extra) b.extra = extra; else delete b.extra;
   S.history.commit();
   showContent();
@@ -346,20 +426,22 @@ function replaceContent({ title, items, extra }) {
 function mergeContent(fn, mark) {
   const b = S.board;
   S.history.commit();
-  const was = JSON.stringify([b.title, b.items, b.extra || null]);
+  const was = contentOf(b);
   const next = fn(b);
-  b.title = next.title;
+  b.title = titleOf(next);
   b.createdAt = next.createdAt;
-  b.items = next.items;
+  b.items = usable(next.items);
   if (next.extra) b.extra = next.extra; else delete b.extra;
   b.sync = mark;
   S.history.merged(fn);
-  if (JSON.stringify([b.title, b.items, b.extra || null]) === was) scheduleSave(b); else showContent();
+  if (contentOf(b) !== was) showContent();
+  else if (viewOnly()) { S.pure = was; savePure(); } else scheduleSave(b);
 }
 
 // ---------- paste and drop ----------
 
 async function insertFiles(files, at) {
+  if (viewOnly()) { sayViewOnly(true); return; }
   const items = [];
   // A page dropped with its styles and scripts brings those itself.
   if (files.some((f) => /\.html?$/i.test(f.name))) files = files.filter((f) => !/\.(css|m?js|map|json)$/i.test(f.name));
@@ -492,7 +574,8 @@ function setupApi() {
     refreshSidebar: () => renderSidebar(),
     deleteBoard,
     saveLibrary: () => saveLibrary(),
-    insertItems: (items, at) => { if (S.view) S.view.insertItems(items, at); },
+    insertItems: (items, at) => { if (viewOnly()) sayViewOnly(true); else if (S.view) S.view.insertItems(items, at); },
+    accessChanged,
     undo,
     redo,
   });
@@ -516,6 +599,7 @@ async function init() {
   startThemes();
   setupPasteAndDrop();
   setupKeys();
+  setupViewOnly();
   window.cn.onFlushRequest(() => flush());
   await loadFeatures();
 
@@ -527,7 +611,12 @@ async function init() {
     await saveLibrary();
   }
   const first = S.lib.boards.find((b) => b.id === S.lib.lastBoard) || S.lib.boards[0];
-  await openBoard(first.id);
+  // A board that can't open must not keep the app from starting.
+  for (const m of [first, ...S.lib.boards.filter((b) => b !== first)]) {
+    try { await openBoard(m.id); } catch (err) { console.error(err); S.board = null; continue; }
+    if (S.board || S.lockedId) return;
+  }
+  await createBoard();
 }
 
 init().catch((err) => {

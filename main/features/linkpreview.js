@@ -7,10 +7,12 @@
 //   window.cn.invoke('x:link:preview', url)
 //     -> { url, title, desc, site, icon, file, iw, ih } or null
 
-const { ipcMain, net, nativeImage } = require('electron');
+const { ipcMain, nativeImage } = require('electron');
 const path = require('path');
 const fsp = require('fs').promises;
 const crypto = require('crypto');
+const { fetchPublic } = require('../net-public');
+const { replaceTags, tagsNamed } = require('../lib/tags');
 
 const PAGE_LIMIT = 1.5 * 1024 * 1024;
 const IMAGE_LIMIT = 8 * 1024 * 1024;
@@ -18,8 +20,6 @@ const ICON_LIMIT = 256 * 1024;
 const PAGE_TIMEOUT = 9000;
 const IMAGE_TIMEOUT = 9000;
 const MAX_IMAGE_W = 1200;
-// A desktop browser user agent, so sites send their normal page and tags.
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
 
 const IMAGE_EXT = {
   'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp',
@@ -28,42 +28,16 @@ const IMAGE_EXT = {
 
 const isHttp = (u) => { try { return /^https?:$/.test(new URL(u).protocol); } catch { return false; } };
 
-/** Fetches a URL and reads at most `limit` bytes of it. */
+/**
+ * Fetches a URL and reads at most `limit` bytes of it. Only from the public
+ * internet: the address may come from someone else's board, and pages choose
+ * where they redirect and which images they name.
+ */
 async function fetchLimited(url, { limit, timeout, accept }) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeout);
   try {
-    const res = await net.fetch(url, {
-      signal: ctrl.signal,
-      redirect: 'follow',
-      credentials: 'omit',
-      headers: { 'User-Agent': UA, Accept: accept, 'Accept-Language': 'en-US,en;q=0.8' },
-    });
-    if (!res.ok || !res.body) return { failed: res.status || 0, url: res.url || url };
-    const len = Number(res.headers.get('content-length') || 0);
-    if (len && len > limit * 4) { ctrl.abort(); return null; }
-    const reader = res.body.getReader();
-    const chunks = [];
-    let total = 0;
-    let truncated = false;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      total += value.byteLength;
-      if (total >= limit) { truncated = true; reader.cancel().catch(() => {}); break; }
-    }
-    return {
-      url: res.url || url,
-      type: (res.headers.get('content-type') || '').toLowerCase(),
-      buf: Buffer.concat(chunks.map((c) => Buffer.from(c))).subarray(0, limit),
-      truncated,
-    };
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+    const r = await fetchPublic(url, { limit, timeout, accept });
+    return r.status >= 200 && r.status < 300 ? r : { failed: r.status, url: r.url };
+  } catch { return null; }
 }
 
 // ---------- HTML parsing (just the <head> bits we need) ----------
@@ -85,7 +59,7 @@ function decodeEntities(s) {
   });
 }
 
-const clean = (s, max) => decodeEntities(s).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+const clean = (s, max) => replaceTags(decodeEntities(s), () => ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 
 function attrs(tag) {
   const out = {};
@@ -109,19 +83,19 @@ function parseHead(html, pageUrl) {
   const end = html.search(/<\/head\s*>|<body[\s>]/i);
   const head = end > 0 ? html.slice(0, end) : html.slice(0, 300000);
   const meta = {};
-  for (const tag of head.match(/<meta\b[^>]*>/gi) || []) {
+  for (const tag of tagsNamed(head, 'meta')) {
     const a = attrs(tag);
     const key = (a.property || a.name || a.itemprop || '').toLowerCase();
     if (key && a.content != null && !(key in meta)) meta[key] = a.content;
   }
   let base = pageUrl;
-  const baseTag = /<base\b[^>]*>/i.exec(head);
-  if (baseTag) { const href = attrs(baseTag[0]).href; if (href) { try { base = new URL(href, pageUrl).href; } catch { /* keep page url */ } } }
+  const [baseTag] = tagsNamed(head, 'base');
+  if (baseTag) { const href = attrs(baseTag).href; if (href) { try { base = new URL(href, pageUrl).href; } catch { /* keep page url */ } } }
   const abs = (u) => { if (!u) return null; try { const r = new URL(decodeEntities(u.trim()), base); return isHttp(r.href) ? r.href : null; } catch { return null; } };
 
   const icons = [];
   let imageSrc = null;
-  for (const tag of head.match(/<link\b[^>]*>/gi) || []) {
+  for (const tag of tagsNamed(head, 'link')) {
     const a = attrs(tag);
     const rel = (a.rel || '').toLowerCase().split(/\s+/);
     if (rel.includes('image_src') && !imageSrc) imageSrc = a.href;
@@ -134,8 +108,10 @@ function parseHead(html, pageUrl) {
   }
   icons.sort((x, y) => y.score - x.score);
 
-  const titleTag = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(head);
-  const title = clean(meta['og:title'] || meta['twitter:title'] || (titleTag && titleTag[1]) || '', 300);
+  const t0 = head.search(/<title/i);
+  const t1 = t0 < 0 ? -1 : head.indexOf('>', t0) + 1;
+  const t2 = t1 > 0 ? head.slice(t1).search(/<\/title>/i) : -1;
+  const title = clean(meta['og:title'] || meta['twitter:title'] || (t2 > 0 && head.slice(t1, t1 + t2)) || '', 300);
   const desc = clean(meta['og:description'] || meta['twitter:description'] || meta.description || '', 600);
   const site = clean(meta['og:site_name'] || meta['application-name'] || '', 120);
   const image = abs(meta['og:image:secure_url'] || meta['og:image'] || meta['og:image:url'] || meta['twitter:image'] || meta['twitter:image:src'] || imageSrc);

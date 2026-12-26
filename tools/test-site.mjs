@@ -9,6 +9,7 @@ import path from 'path';
 const require = createRequire(import.meta.url);
 const { pickSite, SiteError } = require('../main/site/pick.js');
 const { writeZip, readZip, readEntry } = require('../main/site/zip.js');
+const { createSources } = require('../main/site/sources.js');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cn-site-'));
 let n = 0;
@@ -47,6 +48,18 @@ const tests = {
     const r = await pickSite(path.join(dir, 'p', 'index.html'));
     assert.deepEqual(r.files.map((f) => f.name).sort(), ['i/bg.png', 'index.html', 'lazy.js', 'm.js', 's.css']);
     assert.equal(r.missing, 2); // out.png and gone.js
+  },
+  async 'where a page came from stays on this PC'() {
+    let disk = { 'old.site.zip': path.join(root, 'a'), 'bad.site.zip': 'relative/path', 'worse.site.zip': 7 };
+    const s = createSources({ load: () => disk, save: (all) => { disk = all; } });
+    assert.equal(await s.get('old.site.zip'), path.join(root, 'a'));
+    assert.equal(await s.get('bad.site.zip'), null);
+    assert.equal(await s.get('worse.site.zip'), null);
+    assert.equal(await s.get('constructor'), null);
+    for (let i = 0; i < 1001; i++) await s.remember(`n${i}`, path.join(root, `p${i}`));
+    assert.equal(await s.get('old.site.zip'), null); // the oldest are forgotten
+    assert.equal(await s.get('n1000'), path.join(root, 'p1000'));
+    assert.equal(Object.keys(disk).length, 1000);
   },
   async 'other files are not pages'() {
     assert.equal(await pickSite(path.join(make({ 'a.txt': 'x' }), 'a.txt')), null);

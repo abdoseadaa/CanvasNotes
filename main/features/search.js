@@ -18,6 +18,7 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 
 const { linksIn, itemTime, isDay } = require('../lib/notes');
+const { replaceTags } = require('../lib/tags');
 
 const fsp = fs.promises;
 
@@ -35,7 +36,7 @@ let itemTextFn = null;
 function fallbackItemText(it) {
   if (!it) return '';
   const plain = (v) => String(v || '');
-  const fromHtml = (html) => String(html || '').replace(/<br\s*\/?>|<\/(p|div|li|h\d)>/gi, '\n').replace(/<[^>]*>/g, '')
+  const fromHtml = (html) => replaceTags(String(html || ''), (t) => (/^<(br\b|\/(p|div|li|h\d)>)/i.test(t) ? '\n' : ''))
     .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
   switch (it.type) {
     case 'text':

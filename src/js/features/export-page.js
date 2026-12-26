@@ -2,6 +2,7 @@
 // It asks main for the job, lays the board out and reports when it's ready:
 //   pdf: a clean, light, print-friendly page in Tidy order
 //   png: the real Space view, fitted around every card, at 2x
+//   web: the pdf's layout as one HTML document, for the page behind a web link
 
 import { stickerStill } from '../stickers.js';
 import { siteStill } from './site.js';
@@ -20,6 +21,8 @@ import { requestAsCode } from '../code-text.js';
 import { mathForPrint, fitMath } from './math.js';
 import { chartSvg } from '../chart-draw.js';
 import { dbPrint, dbTable } from '../db-print.js';
+
+let web = false; // drawing for a web link: recordings and videos can be played
 
 const raf = () => new Promise((r) => requestAnimationFrame(() => r()));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -169,6 +172,7 @@ function videoBlock(it) {
     return h('div', { class: 'xp-card xp-link' }, icon('link', 15),
       h('div', { class: 'xp-link-t' }, h('div', { class: 'xp-strong' }, title), url ? h('a', { href: url }, url) : null));
   }
+  if (web && it.file) return h('figure', { class: 'xp-img' }, h('video', { src: mediaUrl(it.file), controls: true, preload: 'metadata' }), it.title ? h('figcaption', {}, it.title) : null);
   const parts = [];
   if (thumb) {
     const img = h('img', { src: thumb, alt: '' });
@@ -220,6 +224,7 @@ function itemBlock(it) {
     case 'soundpin':
     case 'audio': {
       const d = fmtDuration(it.duration);
+      if (web && it.file) return h('figure', { class: 'xp-img' }, h('figcaption', { class: 'xp-over', dir: 'auto' }, itemText(it)), h('audio', { src: mediaUrl(it.file), controls: true, preload: 'none' }));
       return h('div', { class: 'xp-card xp-audio' }, icon(it.type === 'soundpin' ? 'map-pin' : 'mic', 15),
         h('span', { class: 'xp-strong' }, itemText(it)), d ? h('span', { class: 'xp-muted' }, d) : null);
     }
@@ -254,7 +259,7 @@ function itemBlock(it) {
   }
 }
 
-async function renderPdf(job) {
+async function layOut(job) {
   document.documentElement.dataset.theme = 'light';
   document.body.classList.add('xp-pdf');
   const board = cleanBoard(job.board);
@@ -288,7 +293,63 @@ async function renderPdf(job) {
   await mediaSettled(doc, 10000);
   fitMath(doc);
   await frames(2);
+  return { doc, title };
+}
+
+async function renderPdf(job) {
+  await layOut(job);
   await window.cn.invoke('x:export:ready', {});
+}
+
+// ---------- web: the same layout as one HTML document ----------
+
+const asData = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
+
+/** The style rules something on the page uses, with the fonts in them that were loaded. */
+async function usedStyles() {
+  const matches = (sel) => { try { return !!document.querySelector(sel.replace(/::?(before|after|hover|focus|empty|marker|placeholder)\b/g, '')); } catch { return true; } };
+  const fonts = new Set([...document.fonts].filter((f) => f.status === 'loaded').map((f) => [f.family.replace(/["']/g, ''), f.weight, f.style].join()));
+  const out = [];
+  for (const sheet of document.styleSheets) {
+    for (const r of sheet.cssRules) {
+      if (r instanceof CSSStyleRule) { if (matches(r.selectorText)) out.push(r.cssText); } else if (r instanceof CSSFontFaceRule) {
+        const s = r.style;
+        const get = (k, d) => s.getPropertyValue(k).replace(/["']/g, '').trim() || d;
+        if (!fonts.has([get('font-family'), get('font-weight', 'normal'), get('font-style', 'normal')].join())) continue;
+        const url = (s.getPropertyValue('src').match(/url\("?([^")]+\.woff2)"?\)/) || [])[1];
+        if (!url) continue;
+        const data = await asData(await (await fetch(new URL(url, sheet.href))).blob());
+        out.push(`@font-face{font-family:${s.getPropertyValue('font-family')};font-weight:${get('font-weight', 'normal')};font-style:${get('font-style', 'normal')};src:url(${data.replace(/^data:[^;]*/, 'data:font/woff2')}) format("woff2")}`);
+      }
+    }
+  }
+  return out.join('\n');
+}
+
+const MEDIA = mediaUrl('');
+async function renderWeb(job) {
+  web = true;
+  document.body.classList.add('xp-web');
+  const { doc, title } = await layOut(job);
+  doc.querySelectorAll('canvas').forEach((cv) => { try { cv.replaceWith(h('img', { class: cv.className, src: cv.toDataURL('image/webp', 0.9), alt: '' })); } catch { cv.remove(); } });
+  for (const el of doc.querySelectorAll('[src]')) {
+    const src = el.getAttribute('src');
+    if (src.startsWith(MEDIA)) el.setAttribute('src', `f/${decodeURIComponent(src.slice(MEDIA.length))}`);
+    else if (src.startsWith('blob:')) el.setAttribute('src', await asData(await (await fetch(src)).blob()));
+    else if (!/^(data:image\/|https:\/\/i\.(ytimg|vimeocdn)\.com\/)/.test(src)) el.removeAttribute('src');
+    if (el.tagName === 'IMG') { el.setAttribute('loading', 'lazy'); el.setAttribute('referrerpolicy', 'no-referrer'); }
+  }
+  for (const a of doc.querySelectorAll('a')) {
+    if (!/^(https?:|mailto:)/i.test(a.getAttribute('href') || '')) a.removeAttribute('href');
+    else { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener noreferrer nofollow'); }
+  }
+  const page = document.implementation.createHTMLDocument(title);
+  page.documentElement.dataset.theme = 'light';
+  page.head.prepend(Object.assign(page.createElement('meta'), { httpEquiv: 'Content-Type', content: 'text/html; charset=utf-8' }), Object.assign(page.createElement('meta'), { name: 'viewport', content: 'width=device-width, initial-scale=1' }));
+  page.head.append(Object.assign(page.createElement('style'), { textContent: await usedStyles() }));
+  page.body.className = document.body.className;
+  page.body.append(page.importNode(doc, true));
+  await window.cn.invoke('x:export:ready', { html: `<!DOCTYPE html>\n${page.documentElement.outerHTML}` });
 }
 
 // ---------- start ----------
@@ -298,6 +359,7 @@ async function renderPdf(job) {
     const job = await window.cn.invoke('x:export:job');
     if (!job) throw new Error('No export job');
     if (job.kind === 'png') await renderPng(job);
+    else if (job.kind === 'web') await renderWeb(job);
     else await renderPdf(job);
   } catch (err) {
     console.error(err);

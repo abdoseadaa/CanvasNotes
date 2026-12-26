@@ -41,7 +41,21 @@ const ZMAX = 3;
 const SNAP_PX = 6; // snap distance on screen
 const ERASER_PX = 9; // eraser radius on screen
 
+/** Items need a place to be drawn at. A wrong one (others may write on a shared board) becomes the corner. */
+function placeAll(items) {
+  const FAR = 1e7;
+  const ok = (n) => typeof n === 'number' && Math.abs(n) <= FAR;
+  for (const it of items) {
+    if (!ok(it.x)) it.x = 0;
+    if (!ok(it.y)) it.y = 0;
+    if (!ok(it.w) || it.w < 1) it.w = 320;
+    if (it.h != null && !(ok(it.h) && it.h >= 0)) delete it.h;
+    if (it.z != null && !ok(it.z)) delete it.z;
+  }
+}
+
 export function renderSpace(container, board, ctx) {
+  placeAll(board.items);
   const view = { x: 0, y: 0, z: 1, ...(board.view || {}) };
   let tool = 'select';
   const selected = new Set(); // ids of selected items
@@ -190,8 +204,8 @@ export function renderSpace(container, board, ctx) {
     if (it.locked) f.classList.add('locked');
     f.addEventListener('pointerdown', (e) => onItemDown(e, it, f));
 
-    if (it.type === 'text') {
-      const ta = content.cnTA;
+    const ta = it.type === 'text' && content.cnTA;
+    if (ta) {
       ta.addEventListener('blur', () => setTimeout(() => {
         if (!root.isConnected || !board.items.includes(it)) return;
         if (ta.cnKeep) return; // a link prompt for it is open

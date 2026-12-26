@@ -114,3 +114,18 @@ blockquote.xp-text { border-inline-start: 3px solid #1f1f1e; padding-inline-star
 .xp-pre .c-del { color: var(--v-string); background: #f9e5e5; }
 .xp-math { margin: 12px 0; text-align: center; break-inside: avoid; }
 .xp-math code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 9pt; white-space: pre-wrap; }
+
+/* ---------- the page behind a web link: the same, on a screen of any size ---------- */
+
+body.xp-web { padding: 48px 24px 96px; font-size: 16px; line-height: 1.6; }
+.xp-web .xp-title { font-size: 34px; }
+.xp-web .xp-text { margin-bottom: 8px; }
+.xp-web h2.xp-text { font-size: 24px; }
+.xp-web h3.xp-text { font-size: 19px; }
+.xp-web .xp-date, .xp-web .xp-muted, .xp-web .xp-img figcaption, .xp-web .xp-cap { font-size: 13.5px; }
+.xp-web .xp-pre { font-size: 13.5px; }
+.xp-web .xp-table { display: block; max-width: 100%; overflow-x: auto; width: max-content; }
+.xp-web video { display: block; max-width: 100%; max-height: 80vh; border-radius: 8px; background: #111; }
+.xp-web audio { display: block; width: min(420px, 100%); }
+.xp-web .xp-over { margin: 0 0 4px; }
+.xp-web .xp-row .xp-box { margin-top: 6px; }

@@ -147,7 +147,10 @@ The app updates itself. When a new version is ready, an **Update** button appear
 - Light, dark and ten color themes, from warm Paper to true-black Blackout. Follow Windows with one theme for light and one for dark.
 - Backgrounds behind the whole page: 20 drawn patterns, five made for each view, or your own picture. Set one for every board or just for one, and adjust how strong it is. Exports leave it out.
 - One Settings page with tabs and a search box, including AI and the weekly recap.
-- Sync your boards between your PCs, also after working offline: sign in with your email under Settings > Account on each one. Pictures, recordings and other files up to 100 MB each come along, and so do folders, stickers, templates, the theme and most settings. When two PCs change the same text, the later one stays and the other is kept for you to look at. Accounts are by invitation for now. Boards with a password don't sync. You can save a copy of everything the server has, or delete your account, on the same page.
+- Sync your boards between your PCs, also after working offline: sign in with your email under Settings > Account on each one. Pictures, recordings and other files up to 100 MB each come along, and so do folders, stickers, templates, the theme and most settings. When two PCs change the same text, the later one stays and the other is kept for you to look at. Accounts are by invitation for now: anyone you share a board with can make one. Boards with a password don't sync. You can save a copy of everything the server has, or delete your account, on the same page.
+- Share a board with people: invite them by email to edit or only view, and see their changes a few seconds later. They need CanvasNotes too. Change what someone can do or take them off at any time.
+- React to anything on a shared board, like a note or a picture: 👍 ❤️ 😂 😮 😢 😡 🎉. Point at a reaction to see who it's from. People who can only view a board can react too.
+- Or turn on a web link, and anyone with it can read the board in a browser, without the app. It follows your changes until you turn it off.
 - Settings shows which version you're running, with a **Check for updates** link.
 
 ![Searching every board for "tables"](docs/search-dark.png)

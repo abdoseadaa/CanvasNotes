@@ -177,7 +177,7 @@ function resolveAction(a) {
       };
     }
     case 'delete_board':
-      if (!meta) return null;
+      if (!meta || meta.shared) return null; // leaving or taking back a shared board is done by hand
       return {
         label: `Delete the board ${boardName(meta)}`, icon: 'trash-2',
         ask: { title: `Delete the board ${boardName(meta)}?`, text: 'It moves to the trash, where you can restore it.', button: 'Delete', danger: true },

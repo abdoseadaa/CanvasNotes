@@ -2,10 +2,15 @@
 
 // The request block: sends its requests and keeps its tokens.
 //
-//   x:request:send   (run, { method, url, headers: [{ k, v | secret }], auth, body, follow }) -> see ../request/send.js
+//   x:request:send   (run, { method, url, headers: [{ k, v | secret }], auth, body, follow }, { shared }) -> see ../request/send.js
 //   x:request:stop   (run)
-//   x:request:keep   (value) -> id       a token or password, encrypted
-//   x:request:reveal (ids) -> { id: value }
+//   x:request:keep   (value, url) -> id       a token or password for this address, encrypted
+//   x:request:reveal (ids, url, { shared }) -> { values: { id: value } }
+//   x:request:bind   (ids, url)               the person agreed to use them for this address
+//
+//   send and reveal answer { code: 'secret-origin', ids, from, to } when a token was
+//   saved for another origin (../request/secrets.js). The page asks, and calls
+//   bind when the answer is yes. `shared`: others can write on the board.
 //   x:request:save   ({ name, bytes }) -> { file } | null
 //
 // Requests go out from here so servers see them as they were written, without a
@@ -14,69 +19,56 @@
 // synced, shared and exported. An id is never reused, so undo works.
 
 const { app, ipcMain, dialog, safeStorage } = require('electron');
-const crypto = require('crypto');
 const path = require('path');
 const fsp = require('fs').promises;
 const { send } = require('../request/send');
-
-const MAX_SECRET = 20000;
+const { createSecrets } = require('../request/secrets');
 
 function register(ctx) {
   const dir = path.join(app.getPath('userData'), 'requests');
   const FILE = path.join(dir, 'secrets.json');
-  let saved = null;
-  const load = async () => { if (!saved) saved = Object.assign(Object.create(null), await ctx.readJson(FILE)); return saved; };
-
-  async function keep(value) {
-    const v = String(value ?? '').slice(0, MAX_SECRET);
-    if (!v) return null;
-    if (!(await safeStorage.isAsyncEncryptionAvailable())) throw new Error('This PC can\'t encrypt it, so it wasn\'t saved.');
-    const all = await load();
-    const id = crypto.randomUUID();
-    all[id] = (await safeStorage.encryptStringAsync(v)).toString('base64');
-    await fsp.mkdir(dir, { recursive: true });
-    await ctx.writeAtomic(FILE, JSON.stringify(all));
-    return id;
-  }
-
-  async function reveal(id) {
-    const all = await load();
-    if (typeof id !== 'string' || typeof all[id] !== 'string') return null;
-    try { return (await safeStorage.decryptStringAsync(Buffer.from(all[id], 'base64'))).result; } catch { return null; }
-  }
+  const secrets = createSecrets({
+    load: () => ctx.readJson(FILE),
+    save: async (all) => { await fsp.mkdir(dir, { recursive: true }); await ctx.writeAtomic(FILE, JSON.stringify(all)); },
+    encrypt: async (v) => {
+      if (!(await safeStorage.isAsyncEncryptionAvailable())) throw new Error('This PC can\'t encrypt it, so it wasn\'t saved.');
+      return (await safeStorage.encryptStringAsync(v)).toString('base64');
+    },
+    decrypt: async (v) => (await safeStorage.decryptStringAsync(Buffer.from(v, 'base64'))).result,
+  });
+  const idsOf = (ids) => (Array.isArray(ids) ? ids.slice(0, 200) : []);
 
   const running = new Map();
   const gone = (what) => ({ ok: false, code: 'secret', error: `${what} isn't saved on this PC. Type it again.` });
 
-  ipcMain.handle('x:request:send', async (_e, run, s) => {
+  ipcMain.handle('x:request:send', async (_e, run, s, { shared = true } = {}) => {
     if (!s || typeof s !== 'object') return { ok: false, code: 'url', error: 'Nothing to send.' };
-    const headers = [];
-    for (const r of Array.isArray(s.headers) ? s.headers : []) {
-      if (!r) continue;
-      const v = r.secret ? await reveal(r.secret) : r.v;
+    const rows = (Array.isArray(s.headers) ? s.headers : []).filter(Boolean);
+    const got = await secrets.open([...rows.map((r) => r.secret), s.auth && s.auth.secret].filter(Boolean), s.url, { shared, use: true });
+    if (got.code) return { ok: false, error: 'The token was saved for another address.', ...got };
+    const headers = []; // [name, value, secret]
+    for (const r of rows) {
+      const v = r.secret ? got.values[r.secret] : r.v;
       if (v == null) return gone(`The value of ${String(r.k).slice(0, 60)}`);
-      headers.push([r.k, v]);
+      headers.push([r.k, v, !!r.secret]);
     }
     if (s.auth) {
-      const v = s.auth.secret ? await reveal(s.auth.secret) : '';
+      const v = s.auth.secret ? got.values[s.auth.secret] : '';
       if (v == null) return gone(s.auth.kind === 'basic' ? 'The password' : 'The token');
       if (s.auth.kind === 'bearer' && !v) return { ok: false, code: 'secret', error: 'Add a token, or set Auth to None.' };
       const i = headers.findIndex(([k]) => /^authorization$/i.test(k));
       if (i >= 0) headers.splice(i, 1);
-      headers.push(['Authorization', s.auth.kind === 'basic' ? `Basic ${Buffer.from(`${s.auth.user || ''}:${v}`, 'utf8').toString('base64')}` : `Bearer ${v}`]);
+      headers.push(['Authorization', s.auth.kind === 'basic' ? `Basic ${Buffer.from(`${s.auth.user || ''}:${v}`, 'utf8').toString('base64')}` : `Bearer ${v}`, true]);
     }
     const ctl = new AbortController();
     running.get(run)?.abort();
     running.set(run, ctl);
-    try { return await send({ method: s.method, url: s.url, headers, body: s.body, follow: s.follow }, { signal: ctl.signal }); } finally { if (running.get(run) === ctl) running.delete(run); }
+    try { return await send({ method: s.method, url: s.url, headers, body: s.body, follow: s.follow, shared }, { signal: ctl.signal }); } finally { if (running.get(run) === ctl) running.delete(run); }
   });
   ipcMain.handle('x:request:stop', (_e, run) => { running.get(run)?.abort(); });
-  ipcMain.handle('x:request:keep', (_e, value) => keep(value));
-  ipcMain.handle('x:request:reveal', async (_e, ids) => {
-    const out = {};
-    for (const id of Array.isArray(ids) ? ids.slice(0, 200) : []) { const v = await reveal(id); if (v != null) out[id] = v; }
-    return out;
-  });
+  ipcMain.handle('x:request:keep', (_e, value, url) => secrets.keep(value, url));
+  ipcMain.handle('x:request:bind', (_e, ids, url) => secrets.bind(idsOf(ids), url));
+  ipcMain.handle('x:request:reveal', (_e, ids, url, { shared = true } = {}) => secrets.open(idsOf(ids), url, { shared }));
   ipcMain.handle('x:request:save', async (_e, { name, bytes } = {}) => {
     if (!(bytes instanceof Uint8Array)) return null;
     const safe = path.basename(String(name || 'response')).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').slice(0, 120) || 'response';

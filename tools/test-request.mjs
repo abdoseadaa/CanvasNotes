@@ -6,7 +6,15 @@ import http from 'http';
 import zlib from 'zlib';
 import * as R from '../src/js/request-core.js';
 
-const { send } = createRequire(import.meta.url)('../main/request/send.js');
+const require = createRequire(import.meta.url);
+const { send } = require('../main/request/send.js');
+const { createSecrets, originOf } = require('../main/request/secrets.js');
+
+/** Kept values with a stand-in for the encryption. disk is what would be in the file. */
+function secretsWith(disk = {}) {
+  const s = createSecrets({ load: async () => structuredClone(disk), save: async (all) => { for (const k of Object.keys(disk)) delete disk[k]; Object.assign(disk, structuredClone({ ...all })); }, encrypt: async (v) => `enc:${v}`, decrypt: async (v) => v.slice(4) });
+  return { s, disk };
+}
 
 const seen = [];
 const server = http.createServer((q, a) => {
@@ -161,6 +169,50 @@ const tests = {
   async 'cuts very large answers'() {
     const r = await go('/huge');
     assert.deepEqual([r.cut, r.size], [true, 20 * 1024 * 1024]);
+  },
+  async 'a hidden value stays with its origin on a redirect, whatever its header is called'() {
+    seen.length = 0;
+    await go('/away', { headers: [['X-Mine', 'top', true], ['X-Other', 'fine'], ['Authorization', 'Bearer t', true]] });
+    const last = seen.at(-1);
+    assert.deepEqual([last.other, last.headers['x-mine'], last.headers['x-other'], last.headers.authorization], [true, undefined, 'fine', undefined]);
+    await go('/to?c=302', { headers: [['X-Mine', 'top', true]] });
+    assert.equal(seen.at(-1).headers['x-mine'], 'top'); // the same origin still gets it
+  },
+  async 'tokens belong to the origin they were entered for'() {
+    const { s, disk } = secretsWith();
+    const id = await s.keep('tok', 'https://api.example.com/v1/users');
+    assert.deepEqual(disk[id], { v: 'enc:tok', o: 'https://api.example.com' });
+    for (const shared of [true, false]) {
+      assert.equal((await s.open([id], 'https://api.example.com/other?x=1', { shared })).values[id], 'tok');
+      for (const url of ['https://evil.example/', 'http://api.example.com/', 'https://api.example.com:8443/', 'https://api.example.com@evil.example/', '', 'nonsense']) {
+        const r = await s.open([id], url, { shared, use: true });
+        assert.deepEqual([r.code, r.values, r.from, r.ids], ['secret-origin', undefined, ['https://api.example.com'], [id]], url);
+      }
+    }
+    assert.equal(disk[id].o, 'https://api.example.com'); // asking changes nothing
+    await s.bind([id], 'https://new.example/');
+    assert.equal((await s.open([id], 'https://new.example/a')).values[id], 'tok');
+    assert.equal((await s.open([id], 'https://api.example.com/')).code, 'secret-origin');
+  },
+  async 'tokens without an origin get the first one they are used for'() {
+    const { s, disk } = secretsWith({ old: 'enc:a', old2: 'enc:b' });
+    const fresh = await s.keep('c', '');
+    // On a board others can write on, the person is asked.
+    const r = await s.open(['old', fresh], 'https://a.example/', { shared: true, use: true });
+    assert.deepEqual([r.code, r.from, r.to, r.ids], ['secret-origin', [''], 'https://a.example', ['old', fresh]]);
+    // Showing doesn't tie it to anything, sending does.
+    assert.equal((await s.open(['old'], 'https://a.example/', { shared: false })).values.old, 'a');
+    assert.equal(disk.old, 'enc:a');
+    assert.equal((await s.open(['old'], 'https://a.example/', { shared: false, use: true })).values.old, 'a');
+    assert.deepEqual(disk.old, { v: 'enc:a', o: 'https://a.example' });
+    assert.equal((await s.open(['old'], 'https://b.example/', { shared: false, use: true })).code, 'secret-origin');
+    assert.equal(disk.old2, 'enc:b');
+  },
+  async 'ids that aren\'t here have no value'() {
+    const { s } = secretsWith();
+    assert.deepEqual(Object.keys((await s.open(['nope', '__proto__', 'constructor', 7], 'https://a.example/')).values), []);
+    assert.equal(await s.keep('', 'https://a.example/'), null);
+    assert.equal(originOf('file:///c:/x'), '');
   },
   async 'says what went wrong'() {
     assert.equal((await send({ method: 'GET', url: 'http://127.0.0.1:1/', headers: [] })).code, 'refused');

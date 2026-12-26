@@ -12,6 +12,7 @@ import { api, on, settings, registerBoardMenu, registerCommand, registerSettings
 import { closeMenu, toast } from '../ui.js';
 import { flush, isUnsaved, scheduleSave } from '../store.js';
 import { aiBusy } from '../ai-core.js';
+import { isForeign, sharedOf } from '../shared-boards.js';
 
 const DEFAULT_MIN = 15;
 const MIN_LEN = 6;
@@ -191,6 +192,7 @@ function setDialog(meta) {
     button: 'Lock board',
     body: h('div', {},
       para('The notes on this board are encrypted. The title and icon stay readable, and so do its images, recordings and other files.'),
+      sharedOf(id) ? para(h('b', {}, 'Sharing ends: '), 'the board is deleted from the server, people you share it with lose it, and its web link stops working.') : null,
       para('Earlier versions of this board are deleted. Copies made elsewhere, such as backups, your other PCs or OneDrive\'s own version history, aren\'t changed.')),
     fields: [...pw.fields, sure.el],
     check: () => pw.check() || sure.check(),
@@ -288,13 +290,13 @@ export async function setup() {
     unlocked.has(meta.id) ? { label: 'Lock now', icon: 'lock', onClick: () => lockNow([meta.id]) } : null,
     { label: 'Change password…', icon: 'key-round', onClick: () => changeDialog(meta) },
     { label: 'Remove password…', icon: 'lock-open', onClick: () => removeDialog(meta) },
-  ].filter(Boolean) : [{ label: 'Lock with password…', icon: 'lock', onClick: () => setDialog(meta) }]));
+  ].filter(Boolean) : isForeign(meta.id) ? [] : [{ label: 'Lock with password…', icon: 'lock', onClick: () => setDialog(meta) }]));
   registerCommand({
     id: 'lock.set', label: 'Lock this board with a password', icon: 'lock',
     run: () => {
       const meta = metaOf(api.openId());
       if (!meta) return;
-      if (meta.locked) toast('This board already has a password.'); else setDialog(meta);
+      if (isForeign(meta.id)) toast('Only the owner of a board can lock it.'); else if (meta.locked) toast('This board already has a password.'); else setDialog(meta);
     },
   });
   registerCommand({ id: 'lock.now', label: 'Lock now', icon: 'lock', run: () => { if (unlocked.size) lockNow(); else toast('No board with a password is open.'); } });

@@ -4,7 +4,8 @@
 // Nothing is sent until Send is pressed. Answers stay in memory, by item id, so
 // a redraw or another view keeps them; "Add to page" puts one on the board as a
 // code block. Tokens never go in the board: a header or `auth` holds the id of
-// a value the main process keeps encrypted.
+// a value the main process keeps encrypted, for the origin it was entered for:
+// others may write on a shared board and change the address under it.
 
 import { h, iconBtn } from '../dom.js';
 import { icon } from '../icons.js';
@@ -17,8 +18,10 @@ import { dataIn, live, readText, stateOf, typeOf } from '../request-live.js';
 import { codeWidget, codeLayer } from './code.js';
 import { addNear, commit } from './ai-write-place.js';
 import { answered, useMenu } from './request-data.js';
+import { askFirst } from '../ask-first.js';
+import { othersWrite } from '../shared-boards.js';
 import {
-  METHODS, getParams, setParams, sendable, requestHttp, parseCurl, toCurl, looksLikeCurl, isSecretName, requestLine, prettyJson, fmtMs, fmtSize,
+  METHODS, fullUrl, getParams, setParams, sendable, requestHttp, parseCurl, toCurl, looksLikeCurl, isSecretName, requestLine, prettyJson, fmtMs, fmtSize,
 } from '../request-core.js';
 
 const TO_PAGE = 200000; // characters
@@ -26,13 +29,46 @@ const TO_PAGE = 200000; // characters
 const exporting = () => document.body.classList.contains('xp');
 const arr = (v) => (Array.isArray(v) ? v : []);
 
-const keep = (value) => window.cn.invoke('x:request:keep', value);
+/** Can others write on the open board? */
+const shared = () => othersWrite(api.openId());
+
+const keep = (value, url) => window.cn.invoke('x:request:keep', value, fullUrl(url));
+
+const secretIds = (s) => [...s.headers.map((r) => r.secret), s.auth && s.auth.secret].filter(Boolean);
+
+/**
+ * Tokens that were saved for another address (r is the main process's answer):
+ * asks, and ties them to this one after a yes. what: 'send' | 'copy' | 'show'.
+ */
+async function allowOrigin(r, url, what) {
+  if (!r.to) { toast('Add an address first.'); return false; }
+  const from = r.from.filter(Boolean);
+  const many = r.ids.length > 1;
+  const it = many ? 'them' : 'it';
+  const was = from.length
+    ? `${many ? 'The tokens in this request were' : 'This token was'} saved for ${from.join(' and ')}.`
+    : `${many ? 'The tokens in this request have' : 'This token has'} no address yet.`;
+  const ask = { send: [`Send ${it} to ${r.to}?`, 'Send'], copy: [`Copy ${it} in a command for ${r.to}?`, 'Copy'], show: [`Show ${it} in a request to ${r.to}?`, 'Show'] }[what];
+  const ok = await askFirst(from.length ? 'A different address' : 'A new address', [was, ask[0], ...(shared() ? ['Others can change this board, so check that the address is right.'] : [])], ask[1]);
+  if (ok) await window.cn.invoke('x:request:bind', r.ids, url);
+  return ok;
+}
+
+/** Tokens in plain text, for a request to `url`: { id: value }, or null when the person said no. */
+async function reveal(ids, url, what) {
+  const opts = { shared: shared() };
+  for (let asked = false; ; asked = true) {
+    const r = await window.cn.invoke('x:request:reveal', ids, url, opts);
+    if (r.values) return r.values;
+    if (asked || !(await allowOrigin(r, url, what))) return null;
+  }
+}
 
 /** The secrets of a request from parseCurl() go to the main process; only their ids stay. */
 async function putAway(req) {
   for (const r of [...req.headers, req.auth]) {
     if (!r.secret) continue;
-    r.secret = await keep(r.secret.v);
+    r.secret = await keep(r.secret.v, req.url);
     if (r !== req.auth) r.hide = true;
   }
   return req;
@@ -51,8 +87,9 @@ async function fromCurl(text) {
 async function copyCurl(it) {
   const s = sendable(it);
   if (!s.url) { toast('Add an address first.'); return; }
-  const ids = [...s.headers.map((r) => r.secret), s.auth && s.auth.secret].filter(Boolean);
-  const plain = ids.length ? await window.cn.invoke('x:request:reveal', ids) : {};
+  const ids = secretIds(s);
+  const plain = ids.length ? await reveal(ids, s.url, 'copy') : {};
+  if (!plain) return;
   for (const r of [...s.headers, s.auth]) if (r && r.secret) r.v = plain[r.secret] || '';
   try { await navigator.clipboard.writeText(toCurl(s)); } catch { toast('Couldn\'t copy.'); return; }
   toast(ids.some((id) => !plain[id]) ? 'Copied, without a token that isn\'t saved on this PC' : ids.length ? 'Copied, with your token in it' : 'Copied as cURL', 3000);
@@ -79,7 +116,12 @@ export async function sendRequest(it) {
   }
   paint();
   let r;
-  try { r = await window.cn.invoke('x:request:send', run, { ...s, follow: it.follow !== false }); } catch (err) { console.error(err); r = { ok: false, error: 'The request couldn\'t be sent.' }; }
+  try {
+    // What was asked about is what goes out, whatever happens to the board meanwhile.
+    const go = () => window.cn.invoke('x:request:send', run, { ...s, follow: it.follow !== false }, { shared: shared() });
+    r = await go();
+    if (r.code === 'secret-origin') r = await allowOrigin(r, s.url, 'send') ? (st.run === run ? await go() : r) : { ok: false, error: 'Not sent. The token was saved for another address.' };
+  } catch (err) { console.error(err); r = { ok: false, error: 'The request couldn\'t be sent.' }; }
   if (st.run !== run) return null; // the board was locked meanwhile
   st.run = null;
   st.res = r;
@@ -113,7 +155,7 @@ export function requestWidget(it, c) {
       const v = f.value.trim();
       const p = (async () => {
         try {
-          const id = await keep(v);
+          const id = await keep(v, it.url);
           if (id) holder.secret = id; else delete holder.secret;
           if (f.value.trim() === v) f.value = '';
           c.change();
@@ -155,14 +197,17 @@ export function requestWidget(it, c) {
           r.hide = true;
           r.v = '';
           if (v) {
-            try { r.secret = await keep(v); } catch (err) { console.error(err); r.hide = false; r.v = v; toast('This PC couldn\'t save the value.'); }
+            try { r.secret = await keep(v, it.url); } catch (err) { console.error(err); r.hide = false; r.v = v; toast('This PC couldn\'t save the value.'); }
           }
           changed();
           if (!gone) redo(byHand || document.activeElement === val);
         };
         const show = async () => {
           await settle();
-          const got = r.secret ? await window.cn.invoke('x:request:reveal', [r.secret]) : {};
+          if (shared() && !(await askFirst('Show this value?', ['It will be in the board as plain text, and everyone on this board can read it there.'], 'Show it'))) return;
+          const got = r.secret ? await reveal([r.secret], fullUrl(it.url), 'show') : {};
+          if (!got || !rows.includes(r)) return;
+          if (r.secret && got[r.secret] == null && shared()) { toast('That value isn\'t saved on this PC. Whoever typed it has it.', 5000); return; }
           r.v = got[r.secret] || '';
           r.hide = false; // chosen by hand, so it stays readable
           delete r.secret;

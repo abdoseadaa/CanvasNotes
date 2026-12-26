@@ -7,7 +7,9 @@
 // only because a request goes out when someone presses Send, and never by
 // itself. Don't call this for an address that came from a page or from AI.
 //
-//   send({ method, url, headers: [[k, v]], body, follow }, { signal }) -> result
+//   send({ method, url, headers: [[k, v, secret]], body, follow, shared }, { signal }) -> result
+//     secret: the value was hidden, so a redirect to another origin doesn't get it
+//     shared: others can write on the board, so a public address can't redirect to this PC or its network
 //     { ok: true, status, statusText, http, headers: [[k, v]], url, hops, ms, size, body: Buffer, cut, stopped }
 //     { ok: false, code, error }
 
@@ -15,6 +17,7 @@ const http = require('http');
 const https = require('https');
 const net = require('net');
 const zlib = require('zlib');
+const { resolvePublic, NetError } = require('../net-public');
 
 const MAX_BODY = 20 * 1024 * 1024;
 const MAX_SENT = 10 * 1024 * 1024;
@@ -52,14 +55,14 @@ function explain(err, url) {
 /** Header rows ready for Node, which takes Latin-1; other text goes out as UTF-8. */
 function readHeaders(rows) {
   const out = [];
-  for (const [k, v] of rows) {
+  for (const [k, v, secret] of rows) {
     const name = String(k).trim();
     if (!name) continue;
     if (!NAME.test(name)) throw new RequestError('header', `"${name.slice(0, 40)}" isn't a valid header name.`);
     if (OWN.has(name.toLowerCase())) continue;
     const val = String(v ?? '').trim();
     if (/[\0\r\n]/.test(val)) throw new RequestError('header', `The value of ${name} can't have line breaks.`);
-    out.push([name, /[^\x00-\xff]/.test(val) ? Buffer.from(val, 'utf8').toString('latin1') : val]);
+    out.push([name, /[^\x00-\xff]/.test(val) ? Buffer.from(val, 'utf8').toString('latin1') : val, !!secret]);
   }
   return out;
 }
@@ -122,6 +125,9 @@ function readAll(res, url, signal) {
   });
 }
 
+/** Is this address on this PC or its network? One that can't be looked up isn't. */
+const isLocal = (url) => resolvePublic(url.href).then(() => false, (err) => err instanceof NetError && err.code === 'local');
+
 async function send(spec, { signal } = {}) {
   let url;
   try { url = new URL(spec.url); } catch { return { ok: false, code: 'url', error: 'That address isn\'t valid.' }; }
@@ -155,7 +161,9 @@ async function send(spec, { signal } = {}) {
           headers = headers.filter(([k]) => !/^content-/i.test(k));
         }
         // Another site gets none of the tokens. (See isSecretName in request-core.js.)
-        if (next.origin !== url.origin) headers = headers.filter(([k]) => !/^(proxy-)?authorization$|^cookie$|^host$|api[-_]?key|token|secret|password/i.test(k));
+        if (next.origin !== url.origin) headers = headers.filter(([k, , secret]) => !secret && !/^(proxy-)?authorization$|^cookie$|^host$|api[-_]?key|token|secret|password/i.test(k));
+        // What was asked for was a public address, and the answer may end up on a board others read.
+        if (spec.shared && next.origin !== url.origin && await isLocal(next) && !(await isLocal(url))) throw new RequestError('redirects', `${url.host} redirects to ${next.host}, which is on this PC or your network. Send it there yourself if that's right.`);
         next.username = '';
         next.password = '';
         url = next;

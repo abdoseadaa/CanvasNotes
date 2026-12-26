@@ -11,13 +11,15 @@ import { undoToast } from '../ai-core.js';
 import { FIELD_KINDS, isFreshDb, kindOf, normalizeDb } from '../db-model.js';
 import { dbHooks } from '../db.js';
 import { answerData, live, requestName } from '../request-live.js';
-import { fullUrl } from '../request-core.js';
+import { fullUrl, sendable } from '../request-core.js';
 import { fillDb, fillText, keysIn, linkDb, suggest } from '../request-rows.js';
 import { dialog } from './table-tools.js';
 import { ago } from './trash.js';
 import { addNear, commit } from './ai-write-place.js';
 import { makeChart } from './chart.js';
 import { sendRequest } from './request.js';
+import { askFirst } from '../ask-first.js';
+import { othersWrite } from '../shared-boards.js';
 
 const dbName = (db) => String(db.title || '').trim() || 'Untitled database';
 const linked = (board, it) => board.items.filter((d) => d.type === 'db' && d.link && d.link.request === it.id);
@@ -202,8 +204,33 @@ function linkChip(db) {
   return [chip, it ? iconBtn('refresh-cw', 'Send the request again', () => again(it), `db-ghost-btn rq-again${st && st.run ? ' busy' : ''}`) : null].filter(Boolean);
 }
 
+const agreed = new Set(); // what someone said yes to since the app started
+
+/**
+ * On a board others can write on, a refresh button could send anything: the
+ * request itself is somewhere else. So the first one of each kind to each place
+ * asks. False when it's not to be sent.
+ */
+async function maySend(it) {
+  for (;;) {
+    const id = api.openId();
+    const s = sendable(it);
+    if (!s.url || !othersWrite(id)) return true; // without an address nothing goes out
+    const u = new URL(s.url);
+    const key = `${id} ${s.method} ${u.origin}`;
+    if (agreed.has(key)) return true;
+    const yes = await askFirst('Send this request?', [
+      h('b', {}, `${s.method} ${u.host}`), s.url.slice(0, 300),
+      `Others can change this board, and with it what this button sends.${s.auth || s.headers.some((r) => r.secret) ? ' This request has a token of yours in it.' : ''}`,
+    ], 'Send');
+    if (!yes || api.openId() !== id) return false;
+    agreed.add(key); // and look again: it may have been changed while the question was open
+  }
+}
+
 /** Sends a request from somewhere else on the board, and says so when it fails. */
 export async function again(it) {
+  if (!(await maySend(it))) return;
   const spin = (on) => document.querySelectorAll('.rq-again').forEach((b) => b.classList.toggle('busy', on));
   spin(true);
   const r = await sendRequest(it);

@@ -5,7 +5,7 @@ import { parseVideo } from './model.js';
 // ---------- toasts ----------
 
 let toastBox = null;
-/** action (optional): { label, onClick } shows a button, e.g. Undo. */
+/** action (optional): { label, onClick } shows a button, e.g. Undo. Returns a function that takes it away early. */
 export function toast(msg, ms = 4200, action = null) {
   if (!toastBox) { toastBox = h('div', { class: 'toasts', role: 'status' }); document.body.append(toastBox); }
   const t = h('div', { class: `toast${action ? ' has-action' : ''}` }, action ? h('span', {}, msg) : msg);
@@ -17,6 +17,7 @@ export function toast(msg, ms = 4200, action = null) {
   }
   toastBox.append(t);
   setTimeout(() => t.remove(), ms);
+  return () => t.remove();
 }
 
 // ---------- floating menu ----------

@@ -123,8 +123,9 @@ export function spaceObjects(s) {
     const st = { ...ARROW_STYLE, ...(a.style || {}) };
     const A = endRect(a.from, lookup);
     const B = endRect(a.to, lookup);
-    const ra = A ? centerOf(A) : [+a.from.x || 0, +a.from.y || 0];
-    const rb = B ? centerOf(B) : [+a.to.x || 0, +a.to.y || 0];
+    const spot = (end) => [+(end && end.x) || 0, +(end && end.y) || 0];
+    const ra = A ? centerOf(A) : spot(a.from);
+    const rb = B ? centerOf(B) : spot(a.to);
     let p1;
     let p2;
     let c1;
@@ -282,7 +283,7 @@ export function spaceObjects(s) {
   function decorate(f) {
     if (!f || f.dataset.soDone) return;
     const it = byId(f.dataset.id);
-    if (!it) return;
+    if (!it || (['arrow', 'shape', 'frame'].includes(it.type) && !content(f))) return; // no content: it can't be shown
     if (it.type === 'arrow') { f.dataset.soDone = '1'; content(f).append(arrowBar(it, f)); }
     // Shape and frame buttons are shown in the Space selection toolbar (see space.js, cnSelTools).
     else if (it.type === 'shape') { f.dataset.soDone = '1'; f.cnSelTools = [...shapeTools(it, f), h('div', { class: 'so-bar-sep' })]; }

@@ -17,6 +17,7 @@ import { api, emit, on } from './api.js';
 import { toast } from './ui.js';
 import { flush } from './store.js';
 import { editBoard } from './other-board.js';
+import { isForeign } from './shared-boards.js';
 import {
   dbKey, fieldIn, isEmpty, mergeDbs, newOption, newRow, normalizeDb, valueIn, MAX_OPTIONS, MAX_ROWS,
 } from './db-model.js';
@@ -90,7 +91,8 @@ async function load() {
     await flush();
     const got = await window.cn.invoke('x:db:all', { except: api.openId() });
     if (writes) { again = true; return; }
-    others = got.map((x) => ({ ...x, db: normalizeDb({ type: 'db', ...x.db }) }));
+    // One that can't be read is left out, so it can't empty the lists.
+    others = got.flatMap((x) => { try { return [{ ...x, db: normalizeDb({ type: 'db', ...x.db }) }]; } catch (err) { console.warn(`A database on ${x.boardId} can't be read`, err); return []; } });
   })().catch((err) => { console.error(err); if (!others) others = []; });
   await loading;
   loading = null;
@@ -106,13 +108,25 @@ window.cn.on('x:db:changed', loadSoon);
 function here() {
   const b = api.board();
   if (!b) return [];
-  return b.items.filter((i) => i.type === 'db').map((db) => {
-    if (!Array.isArray(db.views) || !Array.isArray(db.rows) || !Array.isArray(db.fields)) normalizeDb(db);
-    return { boardId: b.id, board: b.title, db };
+  return b.items.filter((i) => i.type === 'db').flatMap((db) => {
+    try {
+      if (!Array.isArray(db.views) || !Array.isArray(db.rows) || !Array.isArray(db.fields) || typeof db.title !== 'string') normalizeDb(db);
+      return [{ boardId: b.id, board: b.title, db }];
+    } catch (err) { console.warn(`Database ${db.id} can't be read`, err); return []; }
   });
 }
 
-const everywhere = () => { const id = api.openId(); return [...here(), ...(others || []).filter((x) => x.boardId !== id)]; };
+/**
+ * Databases on someone else's board count only on that board: their rows aren't
+ * this person's, and a row added to a list must not end up with them.
+ */
+const everywhere = () => { const id = api.openId(); return [...here(), ...(others || []).filter((x) => x.boardId !== id && !isForeign(x.boardId))]; };
+
+/** mergeDbs, without the databases that can't be joined. */
+function merge(list, keep) {
+  try { return mergeDbs(list, keep); } catch (err) { console.warn('A database can\'t be joined', err); }
+  return mergeDbs(list.filter((x) => { try { mergeDbs([x], keep); return true; } catch { return false; } }), keep);
+}
 
 /** Database names with how many there are: [{ key, name, count, boards }]. */
 export async function databaseNames() {
@@ -134,14 +148,14 @@ const pick = (it, list) => (it.all ? list : list.filter((x) => it.from.includes(
 export async function resolveList(it) {
   if (it.snap) return it.snap;
   if (!others) await load();
-  return mergeDbs(pick(normalizeDb(it), everywhere()));
+  return merge(pick(normalizeDb(it), everywhere()));
 }
 
 export function listSource(it, c) {
   const subs = listeners();
   const keep = new Set(); // rows made here that are still empty
   let data = it.snap || mergeDbs([]);
-  const build = () => { if (!it.snap) data = mergeDbs(pick(it, everywhere()), keep); };
+  const build = () => { if (!it.snap) data = merge(pick(it, everywhere()), keep); };
   const redo = () => { build(); subs.tell(); };
 
   /** Runs fn(db) on the database a row is in. fn returns false when there's nothing to change. */

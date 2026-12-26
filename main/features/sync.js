@@ -22,6 +22,7 @@ const { pipeline } = require('stream/promises');
 const { app, dialog, ipcMain, net, powerMonitor, safeStorage, shell } = require('electron');
 const { createEngine, SyncError } = require('../sync/engine');
 const { createFiles, namesIn } = require('../sync/files');
+const { createPages } = require('../sync/pages');
 
 const fsp = fs.promises;
 const TEST = !!process.env.CANVASNOTES_USERDATA;
@@ -47,6 +48,8 @@ function register(ctx) {
   let shelf = null; // src/js/sync-library.js
   let engine = null;
   let media = null;
+  let pages = null; // the pages behind web links
+  let invites = []; // boards others offered to this person
   let pageReady = false;
   let state = 'off'; // off | setup | idle | syncing | waiting | offline | signed-out | error
 
@@ -112,7 +115,8 @@ function register(ctx) {
   ipcMain.handle('x:sync:ready', () => { pageReady = true; schedule(0, true); return view(); });
   ctx.onWindowCreated.push((win) => {
     pageReady = false;
-    win.webContents.on('did-start-navigation', (d) => { if (d && d.isMainFrame && !d.isSameDocument) pageReady = false; });
+    // Only once another page is there: one the app refuses to open starts too, and this page stays.
+    win.webContents.on('did-navigate', () => { pageReady = false; });
     win.webContents.on('render-process-gone', () => { pageReady = false; });
     win.on('closed', () => { pageReady = false; });
     win.on('focus', () => { if (Date.now() - lastTry > 30_000) schedule(0, true); });
@@ -134,6 +138,8 @@ function register(ctx) {
     await fsp.mkdir(SHADOWS, { recursive: true });
     recs = (await ctx.readJson(RECS)) || {};
     const library = `library-${account.id}`;
+    // Signed in again, maybe as someone else: boards of others are still theirs.
+    for (const m of ((await readLibrary()) || {}).boards || []) if (m && m.shared && ['edit', 'view'].includes(m.shared.role) && !recs[m.id]) recs[m.id] = { shared: m.shared.role };
     media = await makeFiles();
     engine = createEngine({
       core, recs, library, api: call,
@@ -150,8 +156,8 @@ function register(ctx) {
       },
       page: {
         apply: (work) => ask('apply', work),
-        create: async (b) => (await ask('create', b)) === true,
-        trash: async (id) => (await ask('trash', id)) === true,
+        create: async (b, shared) => (await ask('create', { board: b, shared })) === true,
+        trash: async (id, why) => (await ask('trash', { id, why })) === true,
         restore: async (id) => (await ask('restore', id)) === true,
       },
       shadows: {
@@ -162,11 +168,26 @@ function register(ctx) {
     });
   }
 
+  // ---------- web links ----------
+
+  function makePages() {
+    const mine = engine;
+    return createPages({
+      old: () => (mine === engine && canRun() ? mine.oldPages() : []),
+      first: (id) => !((mine.shares() || {})[id] || {}).shown,
+      ready: (id, rev) => mine.upTo(id, rev),
+      board: (id) => ask('page', id),
+      draw: (board) => ctx.boardPage(board),
+      send: async (id, page) => { await call('PUT', `/v1/boards/${encodeURIComponent(id)}/link`, page); mine.pageSent(id, page.token, page.rev); },
+      changed: () => tellSoon(),
+    });
+  }
+
   // ---------- media files ----------
 
   const seen = new Map(); // board id -> { stamp, names }; boards are read again only when their file changed
 
-  /** The files that boards which sync and the library use, the open board's first. */
+  /** The files that boards which sync and the library use, the open board's first. Those on boards of others belong there. */
   async function wanted() {
     const lib = (await readLibrary()) || {};
     const { stickers, settings = {} } = lib;
@@ -185,7 +206,8 @@ function register(ctx) {
           b = { stamp, names: names.length && (await ctx.boards.checkLocked(id)) !== false ? [] : names };
           seen.set(id, b);
         }
-        boards.push({ id, at: s.mtimeMs, names: b.names });
+        const role = recs[id] && recs[id].shared;
+        boards.push({ id, at: s.mtimeMs, names: role ? b.names.map((name) => ({ name, board: id, up: role === 'edit' })) : b.names });
       } catch (err) { if (err.code !== 'ENOENT') throw err; }
     }
     boards.sort((a, b) => (b.id === lib.lastBoard) - (a.id === lib.lastBoard) || b.at - a.at);
@@ -261,6 +283,7 @@ function register(ctx) {
   let due = 0;
   let fails = 0;
   let lastTry = 0;
+  let stales = 0;
 
   const canRun = () => !!(engine && token && account && account.on && pageReady);
 
@@ -291,6 +314,7 @@ function register(ctx) {
     try {
       if (full) await mine.all(); else for (const id of ids) await mine.board(id);
       if (mine !== engine) return;
+      if (full) await askInvites();
       fails = 0;
       const wait = mine.waiting();
       clearTimeout(slow);
@@ -300,7 +324,10 @@ function register(ctx) {
         if (full) saveAccount().catch(() => {});
       }
       filesSoon();
-      if (mine.stale()) wantAll = true;
+      // The list may keep saying something this PC can't do right now, such as while someone types. Then not at once again.
+      stales = mine.stale() ? stales + 1 : 0;
+      if (stales > 2) setTimeout(() => schedule(0, true), 3000); else if (stales) wantAll = true;
+      pages.check();
     } catch (err) {
       clearTimeout(slow);
       if (mine !== engine) return;
@@ -312,6 +339,11 @@ function register(ctx) {
       if (err.retryAfter) fails = Math.max(fails, Math.min(5, Math.ceil(Math.log2(err.retryAfter / 2))));
       setState(err instanceof SyncError && err.code === 'offline' ? 'offline' : 'error');
     }
+  }
+
+  /** Asked along with the list of boards. Without an answer the last one stays. */
+  async function askInvites() {
+    try { invites = (await call('GET', '/v1/invites', undefined, 20_000)).invites.filter((i) => i && ctx.validId(i.board) && typeof i.id === 'string'); } catch (err) { if (err.code === 'signed-out') throw err; }
   }
 
   ctx.boards.onChange((id, what) => {
@@ -350,8 +382,11 @@ function register(ctx) {
       if (sock !== ws) return;
       let m = null;
       try { m = JSON.parse(e.data); } catch { return; }
-      if (m.type === 'ready') { wsFails = 0; fails = 0; schedule(0, true); return; }
+      if (m.type === 'ready') { wsFails = 0; fails = 0; schedule(0, true); ctx.send('x:sync:reacted', null); return; }
+      if (m.type === 'reactions') { if (ctx.validId(m.id)) ctx.send('x:sync:reacted', m.id); return; }
       if (m.type === 'file') { if (media && typeof m.name === 'string') { media.heard(m.name); filesSoon(300); } return; }
+      if (m.type === 'files') { if (media) { media.heard(); filesSoon(300); } return; }
+      if (m.type === 'shared') { schedule(50, true); return; }
       if (m.type !== 'board' || !ctx.validId(m.id) || !engine) return;
       if (engine.heard(m.id, Number(m.rev) || 0, m.deleted)) { dirty.add(m.id); schedule(50); } else schedule(50, true);
     });
@@ -374,6 +409,7 @@ function register(ctx) {
       state: account ? state : 'off', email: account ? account.email : '', device: account ? account.device : null, at: account ? account.at || 0 : 0,
       pc: os.hostname().slice(0, 80), problems: stopped, backup: !!(account && account.backup), cloud: cloudOf(ctx.paths.LIB), lib: ctx.paths.LIB,
       files: account && media ? { ...media.status(), error: fileError } : null, to: account && !account.on ? newPlace() : '',
+      account: account ? account.id : '', site: SERVER, shares: account && engine && token ? engine.shares() : null, invites: account && token ? invites : [], pages: pages ? pages.trouble() : {},
     };
   }
   function setState(s) {
@@ -421,6 +457,7 @@ function register(ctx) {
     await fsp.mkdir(DIR, { recursive: true });
     await saveAccount();
     await makeEngine();
+    pages = makePages();
     setState(account.on ? 'idle' : 'setup');
     if (account.on) begin(); else if (!cloudOf(ctx.paths.LIB)) await turnOn();
     return view();
@@ -434,6 +471,9 @@ function register(ctx) {
     engine = null;
     await stopFiles();
     media = null;
+    if (pages) pages.stop();
+    pages = null;
+    invites = [];
     seen.clear();
     fileFails = 0;
     fileError = '';
@@ -608,9 +648,56 @@ function register(ctx) {
     return view();
   });
 
+  // ---------- sharing ----------
+
+  const boardPath = (id, end) => {
+    if (!ctx.validId(id)) throw new SyncError('failed', 'That board can\'t be shared.');
+    if (!canRun()) throw new SyncError('off', 'Sign in and turn on sync first.');
+    return `/v1/boards/${encodeURIComponent(id)}${end}`;
+  };
+  const idText = (v) => encodeURIComponent(String(v));
+  const roleText = (v) => (v === 'edit' ? 'edit' : 'view');
+  async function syncAll() { wantAll = true; if (running) await running; wantAll = true; await run(); }
+  /** For a board that was just made here, and that the server may not have yet. */
+  async function there(fn) {
+    try { return await fn(); } catch (err) {
+      if (err.code !== 'no-board') throw err;
+      await syncAll();
+      return fn();
+    }
+  }
+  handle('people', async (id) => { const p = boardPath(id, '/people'); return there(() => call('GET', p, undefined, 20_000)); });
+  handle('invite', async (id, email, role) => {
+    const p = boardPath(id, '/people');
+    const body = { email: cleanMail(email), role: roleText(role) };
+    return there(() => call('POST', p, body, 30_000));
+  });
+  handle('person-role', async (id, who, role) => { await call('PATCH', boardPath(id, `/people/${idText(who)}`), { role: roleText(role) }, 20_000); });
+  handle('person-remove', async (id, who) => { await call('DELETE', boardPath(id, `/people/${idText(who)}`), undefined, 20_000); schedule(0, true); });
+  handle('accept', async (id) => {
+    const { board } = await call('POST', `/v1/invites/${idText(id)}/accept`, undefined, 20_000);
+    invites = invites.filter((i) => i.id !== id);
+    await syncAll();
+    return board;
+  });
+  handle('decline', async (id) => { await call('DELETE', `/v1/invites/${idText(id)}`, undefined, 20_000); invites = invites.filter((i) => i.id !== id); tellSoon(); });
+  // Reactions stay on the server, and the page has what it last heard (features/reactions.js).
+  handle('reactions', async (id) => call('GET', boardPath(id, '/reactions'), undefined, 20_000));
+  handle('react', async (id, item, kind) => {
+    const p = boardPath(id, `/reactions/${idText(item)}`);
+    const go = () => (kind ? call('PUT', p, { kind: String(kind) }, 20_000) : call('DELETE', p, undefined, 20_000));
+    try { await go(); } catch (err) {
+      if (err.code !== 'no-item') throw err;
+      await syncAll(); // made a moment ago
+      await go();
+    }
+  });
+  handle('link-on', async (id) => { const p = boardPath(id, '/link'); await there(() => call('POST', p, undefined, 20_000)); await syncAll(); return view(); });
+  handle('link-off', async (id) => { await call('DELETE', boardPath(id, '/link'), undefined, 20_000); await syncAll(); return view(); });
+
   // ---------- the rest of the page ----------
 
-  handle('now', async () => { fails = 0; fileWait = 0; if (media) media.forget(); if (!ws) connect(); wantAll = true; if (running) await running; await run(); return view(); });
+  handle('now', async () => { fails = 0; fileWait = 0; if (media) media.forget(); if (pages) pages.retry(); if (!ws) connect(); wantAll = true; if (running) await running; await run(); return view(); });
   handle('devices', async () => (await call('GET', '/v1/devices', undefined, 20_000)).devices);
   handle('device-remove', async (id) => { await call('DELETE', `/v1/devices/${encodeURIComponent(String(id))}`, undefined, 20_000); });
   handle('storage', async () => call('GET', '/v1/files', undefined, 20_000));
@@ -624,6 +711,7 @@ function register(ctx) {
     account = saved;
     state = account.on ? 'idle' : 'setup';
     await makeEngine();
+    pages = makePages();
     if (saved.token) {
       try {
         const { result } = await safeStorage.decryptStringAsync(Buffer.from(saved.token, 'base64'));
