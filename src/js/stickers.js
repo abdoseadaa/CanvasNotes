@@ -13,7 +13,7 @@
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { mediaUrl, newItem, uid } from './model.js';
-import { api, settings } from './api.js';
+import { api, settings, fileMissing } from './api.js';
 
 export const SHAPES = [['original', 'Original'], ['rounded', 'Rounded'], ['square', 'Square'], ['circle', 'Circle']];
 export const DEFAULT_LOOPS = 3;
@@ -274,7 +274,7 @@ const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 export function stickerView(s, { auto = false, hover = null, sound = true } = {}) {
   const el = h('div', { class: `stk k-${s.kind} f-${s.shape}` });
   el.style.aspectRatio = String(ratioOf(s));
-  const missing = () => { el.replaceChildren(h('div', { class: 'stk-missing' }, icon('image-off', 18), h('span', {}, 'Sticker file not found'))); };
+  const missing = () => { el.replaceChildren(h('div', { class: 'stk-missing' }, icon('image-off', 18), h('span', {}, fileMissing('Sticker')))); };
   if (s.kind === 'still') {
     el.append(h('img', { src: mediaUrl(s.file), alt: s.name || '', draggable: 'false', onerror: missing }));
     el.cnPlay = () => {};

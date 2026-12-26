@@ -31,7 +31,7 @@ CanvasNotes is a Windows Electron app for boards of notes. The README covers wha
   - `viewIcon(mode)` in `api.js`: a board without an icon of its own shows the icon of its view, which its library entry keeps as `mode`.
   - `api.deleteBoard(id)` moves a board to the trash and emits `board:trashed`.
   - `featureCtx.closeToTray` and `keepAlive` in `main.js` let the window close without quitting.
-- Feature IPC channels in use: `x:search:*`, `x:export:*`, `x:templates:*`, `x:trash:*`, `x:quick:*`, `x:tray:*`, `x:link:*`, `x:snip:*`, `x:media:*`, `x:update:*`, `x:ai:*`, `x:ask:*`, `x:backlinks:*`, `x:daily:*`, `x:lock:*`, `x:versions:*`, `x:reminders:*`, `x:insights:*`, `x:themes:*`, `x:embed:*`, `x:site:*`, `x:db:*`, `x:clip:*`, `x:draw:*`, `x:request:*` and `x:claude:*`.
+- Feature IPC channels in use: `x:search:*`, `x:export:*`, `x:templates:*`, `x:trash:*`, `x:quick:*`, `x:tray:*`, `x:link:*`, `x:snip:*`, `x:media:*`, `x:update:*`, `x:ai:*`, `x:ask:*`, `x:backlinks:*`, `x:daily:*`, `x:lock:*`, `x:versions:*`, `x:reminders:*`, `x:insights:*`, `x:themes:*`, `x:embed:*`, `x:site:*`, `x:db:*`, `x:clip:*`, `x:draw:*`, `x:request:*`, `x:claude:*` and `x:sync:*`.
 - **AI tasks** (`main/ai-tasks/*.js`, loaded automatically; `_shared.js` has the schemas and cleaners). Each file exports `tasks`: `{ name: { feature: { key, label, hint, order }, system, schema, clean(data, options, text), image, maxTokens } }`. `feature` gives the task an on/off switch in AI settings; tasks may share one by naming its key (`feature: 'key'`). `system` and `schema` can be functions of `options`. Check `options` there: it comes from the page. Schemas must list every property in `required` with `additionalProperties: false` (use `obj`, `arr`, `str`). `clean` must bound and validate the model's answer, and throws `AiError` with a message for the user.
 - **AI in the page** (`src/js/ai-core.js`): `registerAiAction()` adds an entry to the AI menus (blocks, selected text, Space selection); `runOnItems()` runs a task on items and puts the result on the board; `runAi(task, { text, options })` just returns the result. Also `holdItems`, `place`, `buildItems`, `undoToast`, `aiFeatureOn`, `ensureAi`. Use these instead of calling `x:ai:run` yourself, so settings, limits, errors and undo behave the same everywhere.
 - **Generated images and stickers** (`features/ai-pictures.js`): one dialog, two engines. A drawing is the `draw` task (`main/ai-tasks/draw.js`): the model writes SVG, and `main/svg-safe.js` rebuilds it from an allowlist. Never show or save model SVG that didn't go through it, and show it only through `<img>`. A picture comes from OpenAI through `x:ai:picture` (`main/ai-pictures.js` has the request, prices and models). Run `node tools/test-pictures.mjs` after changing any of these.
@@ -127,6 +127,19 @@ Everything here follows the rules above. The main parts, and what to watch for:
 - `features/send-claude.js` turns items into Markdown and files (`forClaude`), `main/features/claude.js` (`x:claude:send`) opens Claude or Claude Code with the text in the input. It only fills the input: never add anything that sends it.
 - The links carry text only. Longer text goes as a file, chat gets files through the clipboard, and Claude Code gets their paths. Files made for it are in the temp folder and are deleted after two days.
 - Test runs get the link back and open nothing, unless `real: true` is passed.
+
+## Sync
+
+- The server is a repository of its own (Express, Joi, MongoDB); its README has the API. `main/features/sync.js` signs in, decides when to sync and holds the live connection. `main/sync/engine.js` decides what goes up and comes down, and has no Electron code. `src/js/sync-core.js` has the rules for comparing and merging, and no imports. `src/js/features/sync.js` is the Account page, the cloud in the top bar and the only place that merges into boards.
+- Run `node tools/test-sync.mjs` after changing the rules, and the server's `tests/app.test.ts` after changing the engine (`APP_DIR` points at this checkout): it runs three PCs with random work against a real database.
+- **`board.sync`** is the mark of the copy a board file was last merged with. Never change, copy or remove it: without it an old copy of a file would look as if someone had undone the other PC's work. A copy of a board is a new board with a new id.
+- **Give rows ids.** Items merge field by field, and lists merge row by row when every entry is an object with an `id`. Any other list or object is one value, and the later change wins. Something that's measured or cached on each PC doesn't belong on an item; `h` is the only exception (`LOCAL` in `sync-core.js`).
+- **Rendering must not change a board** in a way that differs between PCs, or the two would answer each other forever.
+- Changes from another PC redraw the open board, but not while someone types, drags, records, plays something or has a menu open (`busy()`). Long work of a new feature belongs in `keepUnlockedWhile(fn)`, which counts here too.
+- They are no undo step. `api.mergeContent` puts them under every older step, so undo only takes back this PC's work.
+- Boards with a password are never sent, and are deleted from the server when they get one. Tokens and AI keys aren't in boards. Media files don't sync yet: use `fileMissing('Image')` for the text of a missing file.
+- The library's folder can be moved (`userData\library-folder.json`), so always take it from `ctx.paths`.
+- Test runs can use another server with `CANVASNOTES_SYNC_URL`.
 
 ## App icon
 

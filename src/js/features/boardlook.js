@@ -218,7 +218,7 @@ function extra(b) {
 }
 
 /** Copy the board's icon to its library entry. Returns true if it changed. */
-function syncMeta(b) {
+export function syncMeta(b) {
   const lib = api.library();
   if (!b || !lib) return false;
   const meta = lib.boards.find((m) => m.id === b.id);

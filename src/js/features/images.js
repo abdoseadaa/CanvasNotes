@@ -11,7 +11,7 @@
 import { h, autosize, focusTA, iconBtn, clamp } from '../dom.js';
 import { icon } from '../icons.js';
 import { imageGeom, mediaUrl } from '../model.js';
-import { api } from '../api.js';
+import { api, fileMissing } from '../api.js';
 
 // Cards on screen, by item id, so edits made in the viewer redraw them.
 const live = new Map();
@@ -85,7 +85,7 @@ export function imageWidget(it, c) {
   let view = null;
   let cap = null;
 
-  const missing = () => h('div', { class: 'img-missing' }, icon('image-off', 20), h('span', {}, 'Image file not found'));
+  const missing = () => h('div', { class: 'img-missing' }, icon('image-off', 20), h('span', {}, fileMissing('Image')));
 
   function paint() {
     const v = imageView(it);

@@ -1,0 +1,112 @@
+// Tests the rules of sync (src/js/sync-core.js) and undo after a merge
+// (src/js/history.js), without a server:  node tools/test-sync.mjs
+//
+// The engine (main/sync/engine.js) is tested against a real server and
+// database in the server's repository, tests/app.test.ts.
+
+import assert from 'node:assert/strict';
+import * as C from '../src/js/sync-core.js';
+import { createHistory } from '../src/js/history.js';
+
+let n = 0;
+const test = (name, fn) => { fn(); n++; console.log('ok  ', name); };
+const text = (id, t = id, more = {}) => ({ id, type: 'text', text: t, ...more });
+const board = (items, more = {}) => ({ id: 'b', title: 'T', mode: 'tidy', createdAt: 1, updatedAt: 2, items, ...more });
+const stateOf = (b) => C.apply(C.emptyState(), C.diff(C.emptyState(), b, { create: true }));
+const ids = (b) => b.items.map((i) => i.id).join(' ');
+/** The board after another PC changed `there`, starting from what both had. */
+const merge = (base, here, there) => C.rebase(stateOf(base), here, C.apply(stateOf(base), C.diff(stateOf(base), there)));
+
+test('order keys fit between any two, and stay short at the ends', () => {
+  const pool = ['1', '01', 'V', 'V1', 'Vz', 'W', 'zzzzzz', 'zzzzzzz', '0001'];
+  for (const a of ['', ...pool]) for (const b of [...pool, null]) {
+    if (b !== null && !(a < b)) continue;
+    const k = C.between(a, b);
+    assert.ok(k > a && (b === null || k < b) && !k.endsWith('0'), `${a} ${k} ${b}`);
+  }
+  let k = '';
+  for (let i = 0; i < 5000; i++) k = C.between(k, null);
+  assert.ok(k.length <= 6);
+  const many = C.keysBetween('A', 'B', 1000);
+  assert.ok(many.every((x, i) => !i || x > many[i - 1]) && Math.max(...many.map((x) => x.length)) < 5);
+});
+
+test('a board comes back exactly, and then nothing is left to send', () => {
+  const b = board([text('a'), { id: 'd', type: 'db', rows: [{ id: 'r', v: { x: null } }], fields: [] }, text('c', 'שלום 🧭')], { extra: { icon: 'x', deep: { list: [1, [2]] } } });
+  const back = C.toBoard('b', stateOf(b));
+  assert.deepEqual([back.items, back.extra, back.title], [b.items, b.extra, b.title]);
+  assert.equal(C.diff(stateOf(b), back), null);
+});
+
+test('sizes measured on this PC, the view and automatic places are not changes', () => {
+  const st = stateOf(board([text('a', 'a', { h: 10, x: 1, y: 1, auto: true })]));
+  assert.equal(C.diff(st, board([text('a', 'a', { h: 99, x: 7, y: 9, auto: true })], { mode: 'space', view: { x: 1 } })), null);
+});
+
+test('moving one block changes only that block', () => {
+  const st = stateOf(board(['a', 'b', 'c', 'd', 'e'].map((x) => text(x))));
+  const d = C.diff(st, board(['a', 'd', 'b', 'c', 'e'].map((x) => text(x))));
+  assert.deepEqual(d.items.map((x) => [x.op, x.id, Object.keys(x).sort().join()]), [['patch', 'd', 'id,op,order']]);
+});
+
+test('work from both sides comes together', () => {
+  const base = board([text('a'), text('b'), text('c')], { extra: { icon: '1' } });
+  const out = merge(base,
+    board([text('a', 'mine'), text('new1'), text('b'), text('c')], { title: 'Mine', extra: { icon: '1', width: 5 } }),
+    board([text('b'), text('a', 'a', { color: 'blue' }), text('c', 'theirs'), text('new2')], { extra: { icon: '2' } }));
+  assert.equal(out.title, 'Mine');
+  assert.deepEqual(out.extra, { icon: '2', width: 5 });
+  assert.deepEqual(out.items.find((i) => i.id === 'a'), { ...text('a', 'mine'), color: 'blue' });
+  assert.equal(out.items.find((i) => i.id === 'c').text, 'theirs');
+  assert.deepEqual(new Set(out.items.map((i) => i.id)), new Set(['a', 'b', 'c', 'new1', 'new2']));
+});
+
+test('something changed here and deleted there stays', () => {
+  const base = board([text('a'), text('b')]);
+  assert.equal(ids(merge(base, board([text('a', 'edited'), text('b')]), board([]))), 'a');
+  assert.equal(ids(merge(base, board([]), board([text('a', 'edited'), text('b')]))), 'a');
+});
+
+test('rows of the same list merge one by one', () => {
+  const db = (rows) => board([{ id: 'd', type: 'db', rows: rows.map(([id, v]) => ({ id, v })) }]);
+  const out = merge(db([['1', 'a'], ['2', 'b'], ['3', 'c']]), db([['1', 'mine'], ['2', 'b'], ['4', 'new']]), db([['1', 'a'], ['2', 'theirs'], ['3', 'c'], ['5', 'new']]));
+  assert.deepEqual(Object.fromEntries(out.items[0].rows.map((r) => [r.id, r.v])), { 1: 'mine', 2: 'theirs', 4: 'new', 5: 'new' });
+});
+
+test('names a page must never set are left out', () => {
+  const b = JSON.parse('{"id":"b","title":"T","items":[{"id":"a","type":"sticky","__proto__":{"x":1},"constructor":1},{"id":"__proto__","type":"text"}]}');
+  const d = C.diff(C.emptyState(), b, { create: true });
+  assert.deepEqual(d.items.map((x) => [x.id, Object.keys(x.data)]), [['a', ['id', 'type']]]);
+  assert.equal(({}).x, undefined);
+});
+
+test('undo and redo keep what came from another PC', () => {
+  const b = board([text('a', 'one')]);
+  const hist = createHistory(b);
+  const step = (fn) => { fn(); hist.commit(); };
+  step(() => { b.items[0].text = 'two'; });
+  step(() => { b.items.push(text('mine')); });
+  const st = stateOf(b);
+  const work = { mark: 'm2', prev: { mark: 'm1', state: st }, state: C.apply(st, C.diff(st, board([text('a', 'two', { color: 'red' }), text('mine'), text('theirs')]))) };
+  b.sync = 'm1';
+  const fn = C.merger(work, b);
+  Object.assign(b, fn(b), { sync: 'm2' });
+  hist.merged(fn);
+  assert.equal(C.merger(work, b), null, 'a second time there is nothing to do');
+  const now = () => [b.items.find((i) => i.id === 'a').text, b.items.find((i) => i.id === 'a').color, ids(b)];
+  assert.deepEqual(now(), ['two', 'red', 'a mine theirs']);
+  hist.undo(); assert.deepEqual(now(), ['two', 'red', 'a theirs']);
+  hist.undo(); assert.deepEqual(now(), ['one', 'red', 'a theirs']);
+  assert.equal(hist.undo(), false);
+  hist.redo(); hist.redo(); assert.deepEqual(now(), ['two', 'red', 'a mine theirs']);
+  hist.dispose();
+});
+
+test('a file from somewhere else deletes nothing', () => {
+  const there = stateOf(board([text('a', 'new'), text('b')]));
+  const fn = C.merger({ mark: 'm9', prev: { mark: 'm8', state: there }, state: there, dead: {} }, board([text('a', 'old'), text('c')], { sync: 'unknown' }));
+  const out = fn(board([text('a', 'old'), text('c')]));
+  assert.deepEqual([new Set(out.items.map((i) => i.id)), out.items.find((i) => i.id === 'a').text], [new Set(['a', 'b', 'c']), 'new']);
+});
+
+console.log(`${n} tests passed`);

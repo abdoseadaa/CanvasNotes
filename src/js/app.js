@@ -257,7 +257,7 @@ async function createBoard(opts = {}) {
 }
 
 /** Moves a board to the trash (main/features/trash.js); the trash feature offers Undo. */
-async function deleteBoard(id) {
+async function deleteBoard(id, { elsewhere = false } = {}) {
   const i = S.lib.boards.findIndex((m) => m.id === id);
   if (i < 0) return;
   const meta = S.lib.boards[i];
@@ -284,7 +284,7 @@ async function deleteBoard(id) {
     else await createBoard();
   }
   renderSidebar();
-  emit('board:trashed', { id, meta, wasOpen });
+  emit('board:trashed', { id, meta, wasOpen, elsewhere });
 }
 
 const openId = () => (S.board ? S.board.id : S.lockedId);
@@ -303,7 +303,7 @@ function restoreFromHistory(fn) {
 
 /** After the open board's title, items or extra were swapped. */
 function showContent() {
-  titleInput.value = S.board.title || '';
+  if (titleInput.value !== (S.board.title || '')) titleInput.value = S.board.title || '';
   const meta = S.lib.boards.find((m) => m.id === S.board.id);
   if (meta) meta.title = S.board.title;
   renderSidebar();
@@ -337,6 +337,24 @@ function replaceContent({ title, items, extra }) {
   if (extra) b.extra = extra; else delete b.extra;
   S.history.commit();
   showContent();
+}
+
+/**
+ * Puts another PC's changes into the open board. fn(content) returns the
+ * merged content; undo steps get the same changes, so undo doesn't revert them.
+ */
+function mergeContent(fn, mark) {
+  const b = S.board;
+  S.history.commit();
+  const was = JSON.stringify([b.title, b.items, b.extra || null]);
+  const next = fn(b);
+  b.title = next.title;
+  b.createdAt = next.createdAt;
+  b.items = next.items;
+  if (next.extra) b.extra = next.extra; else delete b.extra;
+  b.sync = mark;
+  S.history.merged(fn);
+  if (JSON.stringify([b.title, b.items, b.extra || null]) === was) scheduleSave(b); else showContent();
 }
 
 // ---------- paste and drop ----------
@@ -467,6 +485,7 @@ function setupApi() {
     openId,
     lockBoard,
     replaceContent,
+    mergeContent,
     createBoard,
     loadBoard: async (id) => (S.board && S.board.id === id ? S.board : window.cn.loadBoard(id)),
     setMode,

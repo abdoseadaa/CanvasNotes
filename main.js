@@ -59,6 +59,11 @@ const MIME = {
 function setupLibrary() {
   // CANVASNOTES_LIBRARY lets tests use a throwaway folder.
   LIB = process.env.CANVASNOTES_LIBRARY || path.join(app.getPath('documents'), 'CanvasNotes Library');
+  // Syncing can move the library out of OneDrive (main/features/sync.js).
+  try {
+    const moved = JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'library-folder.json'), 'utf8')).path;
+    if (typeof moved === 'string' && path.isAbsolute(moved) && fs.existsSync(path.join(moved, 'boards'))) LIB = moved;
+  } catch { /* it's in the usual place */ }
   BOARDS = path.join(LIB, 'boards');
   MEDIA = path.join(LIB, 'media');
   fs.mkdirSync(BOARDS, { recursive: true });

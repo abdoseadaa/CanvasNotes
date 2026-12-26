@@ -46,6 +46,7 @@ const features = [
   import('./request.js'),
   import('./request-data.js'),
   import('./send-claude.js'),
+  import('./sync.js'),
   import('./about.js'),
   import('./settings.js'),
 ];

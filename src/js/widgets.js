@@ -7,6 +7,7 @@
 //   el.cnEd            its rich-text editor (text items; see rich.js)
 //   el.cnDestroy()     stop playback and similar when it is removed
 
+import { fileMissing } from './api.js';
 import { h, svgEl, iconBtn, fmtTime, clamp, round1 } from './dom.js';
 import { icon } from './icons.js';
 import { STICKY_COLORS, PEN_COLORS, pen, penVar, uid, strokePath, embedUrl, hostOf, mediaUrl } from './model.js';
@@ -325,7 +326,7 @@ function audioWidget(it) {
   a.addEventListener('play', () => { playBtn.replaceChildren(icon('pause', 16)); playBtn.setAttribute('aria-label', 'Pause'); loop(); });
   a.addEventListener('pause', () => { playBtn.replaceChildren(icon('play', 16)); playBtn.setAttribute('aria-label', 'Play voice note'); cancelAnimationFrame(raf); paint(); });
   a.addEventListener('ended', () => { a.currentTime = 0; paint(); });
-  a.addEventListener('error', () => { time.textContent = 'File missing'; });
+  a.addEventListener('error', () => { time.textContent = fileMissing('Audio'); });
   wave.addEventListener('click', (e) => {
     const d = dur();
     if (!d) return;

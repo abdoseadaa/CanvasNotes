@@ -22,7 +22,8 @@ const busyChecks = [() => !!document.querySelector('.recorder'), () => aiBusy() 
 
 /** fn() => true while boards must stay unlocked, e.g. during a recording. */
 export function keepUnlockedWhile(fn) { busyChecks.push(fn); }
-const busy = () => busyChecks.some((fn) => { try { return fn(); } catch { return false; } });
+/** Something is recording or an AI answer is on its way. */
+export const busy = () => busyChecks.some((fn) => { try { return fn(); } catch { return false; } });
 
 const metaOf = (id) => api.library().boards.find((b) => b.id === id) || null;
 const nameOf = (meta) => meta.title || 'Untitled';
@@ -190,7 +191,7 @@ function setDialog(meta) {
     button: 'Lock board',
     body: h('div', {},
       para('The notes on this board are encrypted. The title and icon stay readable, and so do its images, recordings and other files.'),
-      para('Earlier versions of this board are deleted. Copies made elsewhere, such as backups or OneDrive\'s own version history, aren\'t changed.')),
+      para('Earlier versions of this board are deleted. Copies made elsewhere, such as backups, your other PCs or OneDrive\'s own version history, aren\'t changed.')),
     fields: [...pw.fields, sure.el],
     check: () => pw.check() || sure.check(),
     run: async () => {

@@ -31,6 +31,7 @@ export async function restoreBoard(id, { open = false } = {}) {
   api.refreshSidebar();
   emit('library:changed', lib);
   refreshTrashBadge();
+  emit('board:restored', { id: meta.id });
   if (open) await api.openBoard(meta.id);
   return true;
 }
@@ -121,9 +122,10 @@ export function setup() {
     btn.addEventListener('click', () => openTrash(btn));
     foot.append(btn);
   }
-  on('board:trashed', ({ id, meta, wasOpen }) => {
+  on('board:trashed', ({ id, meta, wasOpen, elsewhere }) => {
     refreshTrashBadge();
-    toast(`Moved "${(meta && meta.title) || 'Untitled'}" to trash`, 8000, {
+    const name = `"${(meta && meta.title) || 'Untitled'}"`;
+    toast(elsewhere ? `${name} was moved to trash on another PC` : `Moved ${name} to trash`, 8000, {
       label: 'Undo',
       onClick: () => restoreBoard(id, { open: !!wasOpen }),
     });

@@ -88,6 +88,7 @@ function createBoardStore({ paths, writeAtomic, validId, now = Date.now, everyMs
   const newest = new Map(); // id -> { t, taken, hash? } of the newest version
   const checked = new Map(); // id -> when a save last looked at the history
   const lockListeners = [];
+  const changeListeners = [];
   let total = null; // bytes of history, once counted
 
   function exclusive(id, fn) {
@@ -97,6 +98,10 @@ function createBoardStore({ paths, writeAtomic, validId, now = Date.now, everyMs
     queues.set(id, tail);
     tail.then(() => { if (queues.get(id) === tail) queues.delete(id); });
     return run;
+  }
+
+  function changed(id, what) {
+    changeListeners.forEach((fn) => { try { fn(id, what); } catch (err) { console.error(err); } });
   }
 
   // ---------- reading ----------
@@ -173,6 +178,7 @@ function createBoardStore({ paths, writeAtomic, validId, now = Date.now, everyMs
     const { locked, ...plain } = board;
     await writeAtomic(fileOf(plain.id), JSON.stringify(s ? C.sealBoard(plain, s) : plain));
     note(plain.id, !!s);
+    changed(plain.id, 'saved');
   }
 
   function save(board) {
@@ -590,6 +596,7 @@ function createBoardStore({ paths, writeAtomic, validId, now = Date.now, everyMs
       await remove(file);
       await remove(`${file}.tmp`);
       await removeMedia(media);
+      changed(id, 'removed');
       return true;
     });
   }
@@ -628,6 +635,10 @@ function createBoardStore({ paths, writeAtomic, validId, now = Date.now, everyMs
     isLocked: (id) => lockedIds.has(id),
     /** fn(id, locked) when a board gets or loses its password. */
     onLockChange: (fn) => { lockListeners.push(fn); },
+    /** fn(id, 'saved' | 'removed') after a board file was written or deleted for good. */
+    onChange: (fn) => { changeListeners.push(fn); },
+    /** Keeps a version of the board as it is now. why: see features/versions.js */
+    keepVersion: (id, why) => exclusive(id, () => takeVersion(id, why)),
     opened, listVersions, getVersion, restoreVersion, copyVersion,
     unlock, setPassword, lock,
     changePassword: (id, password, next) => rekey(id, password, next),

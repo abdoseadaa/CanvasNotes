@@ -301,6 +301,7 @@ export function strokePath(pts) {
 
 export function welcomeBoard() {
   const b = newBoard('Welcome');
+  b.welcome = true; // not synced while it's untouched
   b.items = [
     newItem('text', { text: 'Welcome to CanvasNotes', style: 'h1', x: 80, y: 60, w: 460 }),
     newItem('text', {

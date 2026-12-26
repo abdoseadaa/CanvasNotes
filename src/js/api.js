@@ -28,6 +28,8 @@ export const api = {
   lockBoard: async (_id) => false,
   /** Swap the open board's { title, items, extra } as one undo step. */
   replaceContent: (_content) => {},
+  /** Put another PC's changes into the open board: fn(content) => merged content (features/sync.js). */
+  mergeContent: (_fn, _mark) => {},
   /** Create a board. opts: { title, items, mode, open = true }. Returns the board. */
   createBoard: async (_opts) => null,
   /**
@@ -40,8 +42,8 @@ export const api = {
   setMode: (_mode) => {},
   /** Re-draw the sidebar (after changing library metadata). */
   refreshSidebar: () => {},
-  /** Move a board to the trash (the toast offers Undo). */
-  deleteBoard: async (_id) => {},
+  /** Move a board to the trash (the toast offers Undo). elsewhere: another PC deleted it. */
+  deleteBoard: async (_id, _opts) => {},
   /** Save library metadata (boards list, settings). */
   saveLibrary: async () => {},
   /** Insert items into the current view at the usual place. */
@@ -102,7 +104,7 @@ export function settings() {
 // Events used so far: 'board:opened' (board), 'board:changed' (board),
 // 'library:changed' (library), 'view:rendered' ({ mode, board }),
 // 'tag:clicked' (tag, lower-cased without '#'; from rich.js),
-// 'board:trashed' ({ id, meta, wasOpen }),
+// 'board:trashed' ({ id, meta, wasOpen, elsewhere }), 'board:restored' ({ id }),
 // 'board:locked' ({ id }): the open board was put away; close anything that shows its notes
 // 'space:view' ({ x, y, z }): the canvas moved or zoomed
 // 'page:close': pages over the board area should close
@@ -159,6 +161,9 @@ export function getItemActions(items, info = {}) {
   const top = all.filter((a) => a.top);
   return top.length && top.length < all.length ? [...top, 'sep', ...all.filter((a) => !a.top)] : all;
 }
+
+/** For a media file that isn't in the library. With sync on it may still be on the PC it was added on. */
+export const fileMissing = (what) => (fileMissing.synced ? `${what} is on another PC` : `${what} file not found`);
 
 const boardMenu = [];
 

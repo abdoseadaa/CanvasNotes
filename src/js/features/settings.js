@@ -12,6 +12,7 @@ import { closeMenu } from '../ui.js';
 
 const TABS = [
   { id: 'general', label: 'General', icon: 'settings', sub: 'How CanvasNotes runs on this PC, and its version.' },
+  { id: 'account', label: 'Account', icon: 'cloud', sub: 'The same boards on all your PCs.' },
   { id: 'look', label: 'Appearance', icon: 'palette', sub: 'The theme, and what is behind your boards.' },
   { id: 'editing', label: 'Editing', icon: 'pencil-line', sub: 'How boards behave while you work on them.' },
   { id: 'planning', label: 'Planning', icon: 'calendar-check', sub: 'Reminders for due dates, and daily notes.' },

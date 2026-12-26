@@ -251,7 +251,7 @@ export async function openVersions(id = api.openId()) {
     rows.set(t, b);
     return b;
   };
-  const WHY = { restore: 'Before a restore' };
+  const WHY = { restore: 'Before a restore', sync: 'Before syncing' };
   list.append(row('now', 'Now', null, pickNow));
   let day = '';
   for (const v of r.list) {

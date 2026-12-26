@@ -1,0 +1,39 @@
+/* Settings > Account and the cloud in the top bar (js/features/sync.js). */
+
+.sy-btn { color: var(--text-3); }
+.sy-btn[hidden] { display: none; }
+.sy-btn[data-state="waiting"] { color: var(--accent); }
+.sy-btn[data-state="signed-out"], .sy-btn[data-state="setup"], .sy-btn[data-state="error"] { color: var(--danger); }
+
+.sy-field { display: block; }
+.sy-field[hidden], .sy-note[hidden] { display: none; }
+.sy-field .pop-input { width: 100%; max-width: 360px; }
+.sy-field .sy-code { max-width: 150px; font-size: 17px; letter-spacing: 0.2em; font-variant-numeric: tabular-nums; }
+.sy-note { margin: 0 0 12px; }
+.sy-err { margin: 0; font-size: 13px; line-height: 1.45; color: var(--danger); }
+.sy-err:empty { display: none; }
+.sy-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.sy-actions .btn { height: 34px; }
+.sy-actions [hidden] { display: none; }
+
+.sy-status { display: flex; align-items: center; gap: 12px; padding: 2px 0 6px; }
+.sy-status > .ic { flex-shrink: 0; color: var(--text-2); }
+.sy-status .btn { flex-shrink: 0; height: 32px; }
+.sy-pc > .ic { flex-shrink: 0; color: var(--text-3); }
+.sy-pc .ai-link { flex-shrink: 0; }
+.st-card .st-hit > .ic:first-child { flex-shrink: 0; }
+
+.sy-paths { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 4px 0 10px; font-size: 13px; }
+.sy-paths dt { color: var(--text-3); }
+.sy-paths dd { margin: 0; overflow-wrap: anywhere; }
+
+.sy-lost { padding: 9px 0; }
+.sy-lost + .sy-lost { border-top: 1px solid var(--border); }
+.sy-text { margin: 3px 0; font-size: 13.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow-y: auto; }
+.sy-row { display: flex; gap: 8px; margin-inline-start: -4px; }
+
+.sy-list { margin: 0; padding-inline-start: 18px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.sy-list li + li { margin-top: 4px; }
+
+.sy-cover { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: var(--bg); color: var(--text-2); }
+.st-card > .ai-link { margin-inline-start: -4px; }
