@@ -33,6 +33,7 @@ class SyncError extends Error {
 /**
  * deps:
  *   core                          src/js/sync-core.js
+ *   library                       the id of the library as a board (src/js/sync-library.js), or ''
  *   api(method, path, body)       answers with JSON or throws SyncError
  *   files.list() / files.trash()  ids of boards here and in the trash
  *   files.load(id)                a board or null; board.locked for one with a password
@@ -221,11 +222,19 @@ function createEngine(deps) {
   }
 
   async function all() {
-    const { boards } = await api('GET', '/v1/boards');
+    const { library = '' } = deps;
+    const { boards } = await api('GET', `/v1/boards${library ? '?library=1' : ''}`);
     server = new Map(boards.map((b) => [b.id, { ...b, rev: Math.max(b.rev, news.get(b.id) || 0) }]));
     const here = new Set(await files.list());
     const trash = new Set(await files.trash());
     const ids = new Set([...here, ...server.keys(), ...Object.keys(recs)]);
+    if (library) {
+      // First, so new boards find their folder.
+      const sv = server.get(library);
+      if (sv && sv.deletedAt) Object.assign(sv, await api('POST', path(library, '/restore')), { deletedAt: null });
+      await board(library);
+    }
+    for (const id of ids) if (id === library || (server.get(id) || {}).mode === 'library') ids.delete(id);
 
     for (const id of ids) {
       const sv = server.get(id);

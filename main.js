@@ -199,6 +199,7 @@ function registerIpc() {
   ipcMain.handle('lib:save', async (_e, lib) => {
     if (!lib || !Array.isArray(lib.boards)) throw new Error('Invalid library');
     await writeAtomic(path.join(LIB, 'library.json'), JSON.stringify(lib, null, 2));
+    for (const fn of featureCtx.onLibrarySaved) { try { fn(); } catch (err) { console.error(err); } }
     return true;
   });
 
@@ -280,6 +281,7 @@ const featureCtx = {
   // Hooks other features can set:
   onWindowCreated: [], // fns(win)
   onBeforeQuit: [], // fns()
+  onLibrarySaved: [], // fns(), after library.json was written
   closeToTray: null, // fn(win) => true to hide the window instead of closing it
   themeColor: () => (nativeTheme.shouldUseDarkColors ? '#191919' : '#ffffff'), // themes.js gives the theme's own color
 };

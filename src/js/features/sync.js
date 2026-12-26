@@ -14,10 +14,12 @@ import { flush, isUnsaved, scheduleSave } from '../store.js';
 import { isMenuOpen, toast } from '../ui.js';
 import { itemText } from '../model.js';
 import { merger } from '../sync-core.js';
+import { intoLibrary, libraryBoard } from '../sync-library.js';
 import { syncMeta } from './boardlook.js';
 import { busy as working } from './lock.js';
 import { ago, restoreBoard } from './trash.js';
 import { openSettings } from './settings.js';
+import { applyTheme } from './themes.js';
 
 const PAUSE = 1500;
 
@@ -128,7 +130,11 @@ const live = (id) => { const b = api.board(); return b && b.id === id ? b : null
 
 function addToLibrary(b, meta = {}) {
   const lib = api.library();
-  if (!metaOf(b.id)) lib.boards.unshift({ ...meta, id: b.id, title: b.title, updatedAt: b.updatedAt, mode: b.mode });
+  if (!metaOf(b.id)) {
+    const place = lib.elsewhere && Object.hasOwn(lib.elsewhere, b.id) ? lib.elsewhere[b.id] : {}; // where it is on the other PCs
+    lib.boards.unshift({ ...place, ...meta, id: b.id, title: b.title, updatedAt: b.updatedAt, mode: b.mode });
+    if (lib.elsewhere) delete lib.elsewhere[b.id];
+  }
   const m = metaOf(b.id);
   if (b.extra && /^\d{4}-\d\d-\d\d$/.test(b.extra.daily)) m.daily = b.extra.daily;
   syncMeta(b);
@@ -145,7 +151,44 @@ async function applyLive(b, work) {
   return isUnsaved(b.id) ? 'busy' : 'ok';
 }
 
+/** Folders, stickers, templates and settings, which sync as a board of their own (sync-library.js). */
+async function applyLibrary(work) {
+  const renaming = document.activeElement && document.activeElement.closest('.side-rename');
+  if (pointer || composing || renaming || (!force && (isMenuOpen() || document.querySelector('.modal')))) return 'busy';
+  const lib = api.library();
+  const now = libraryBoard(lib, work.id);
+  const m = merger(work, now);
+  if (!m) return 'ok';
+  const look = () => JSON.stringify([lib.theme, lib.palettes]);
+  const page = () => { const s = lib.settings || {}; return JSON.stringify([s.background, s.pageWidth, s.ruler, s.spaceMinimap]); };
+  const was = [look(), page()];
+  const unused = intoLibrary(lib, m(now));
+  lib.sync = work.mark;
+  if (look() !== was[0]) applyTheme();
+  api.refreshSidebar();
+  await api.saveLibrary();
+  emit('library:changed', lib);
+  if (page() !== was[1]) redrawSoon();
+  if (unused.length) { await flush(); await window.cn.invoke('x:templates:delete-media', unused); } // only what no board uses
+  return 'ok';
+}
+
+let redraw = null;
+/** Draws the open board again, in the next pause. */
+function redrawSoon() {
+  clearTimeout(redraw);
+  redraw = setTimeout(() => { if (busy()) redrawSoon(); else if (api.board()) stay(() => api.rerender()); }, 700);
+}
+
+/** A picture or recording from another PC is here now. */
+function fileArrived(name) {
+  const b = api.board();
+  const s = api.library().settings || {};
+  if (b && JSON.stringify([b.items, b.extra, s.background]).includes(`"${name}"`)) redrawSoon();
+}
+
 async function apply(work) {
+  if (work.id.startsWith('library-')) return applyLibrary(work);
   if (live(work.id)) return applyLive(live(work.id), work);
   await flush();
   const b = await window.cn.loadBoard(work.id);
@@ -210,13 +253,37 @@ const LOOK = {
   setup: { ic: 'cloud-alert', text: () => 'Sync isn\'t on yet. Click to finish.' },
   'signed-out': { ic: 'cloud-alert', text: () => 'You\'re signed out, so nothing syncs. Click to sign in.' },
 };
+
+const count = (n, what) => `${n} ${what}${n === 1 ? '' : 's'}`;
+const size = (n) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1).replace('.0', '')} GB` : n >= 1024 ** 2 ? `${Math.round(n / 1024 ** 2)} MB` : `${Math.ceil(n / 1024)} KB`);
+const moving = (up, down) => (up && down ? `Sending ${count(up, 'file')}, getting ${down}` : up ? `Sending ${count(up, 'file')}` : `Getting ${count(down, 'file')}`);
+const FILE_WHY = {
+  'file-too-big': (n) => `${count(n, 'file')} over 500 MB, so ${n === 1 ? 'it stays' : 'they stay'} on this PC`,
+  'files-full': (n) => `Your space for files is full, so ${count(n, 'file')} ${n === 1 ? 'stays' : 'stay'} on this PC`,
+  'disk-full': (n) => `This PC's disk is almost full, so ${count(n, 'file')} ${n === 1 ? 'wasn\'t' : 'weren\'t'} fetched`,
+};
+/** What's going on with media files: how many are on their way, and what went wrong, as text. */
+function files() {
+  const f = st.files;
+  if (!f) return { up: 0, down: 0, trouble: [] };
+  const trouble = Object.entries(f.problems).map(([code, n]) => (Object.hasOwn(FILE_WHY, code) ? FILE_WHY[code](n) : `${count(n, 'file')} couldn't be synced. It tries again on its own.`));
+  if (f.error === 'files-off' || f.error === 'storage-down') trouble.push('The server can\'t take files right now, so they wait on this PC');
+  return { up: f.up, down: f.down, trouble };
+}
+
 let btn = null;
 function paintButton() {
   const look = LOOK[st.state];
   btn.hidden = !look;
   if (!look) return;
-  const ic = st.state === 'idle' && st.problems.length ? 'cloud-alert' : look.ic;
-  const text = st.state === 'idle' && st.problems.length ? 'Some notes aren\'t synced. Click to see which.' : look.text();
+  const { up, down, trouble } = files();
+  let { ic } = look;
+  let text = look.text();
+  if (st.state === 'idle') {
+    if (st.problems.length) { ic = 'cloud-alert'; text = 'Some notes aren\'t synced. Click to see which.'; }
+    else if (up || down) { ic = up ? 'cloud-upload' : 'cloud-download'; text = moving(up, down); }
+    else if (trouble.length) { ic = 'cloud-alert'; text = 'Some files aren\'t synced. Click to see why.'; }
+  }
   btn.replaceChildren(icon(ic, 16));
   btn.title = text;
   btn.setAttribute('aria-label', text);
@@ -330,17 +397,26 @@ const WHY = {
 function statusCard() {
   const look = h('div', { class: 'sy-status' });
   const list = h('div');
-  const sync = h('button', { class: 'btn', onclick: async () => { sync.disabled = true; await showNow(); sync.disabled = false; } }, 'Sync now');
+  const media = h('div');
+  let used = '';
+  const ask = () => call('storage').then((r) => { if (r.ok && Number.isFinite(r.value.used)) { used = `${size(r.value.used)} of ${size(r.value.max)} for files used`; paint(); } });
+  const sync = h('button', { class: 'btn', onclick: async () => { sync.disabled = true; await showNow(); sync.disabled = false; ask(); } }, 'Sync now');
   const paint = () => {
     const l = LOOK[st.state] || LOOK.idle;
     const text = st.state === 'waiting' ? 'Changes from another PC are waiting for a pause in your work' : l.text();
     look.replaceChildren(icon(l.ic, 20), h('div', { class: 'set-text' }, h('span', { class: 'set-label' }, text), h('span', { class: 'set-hint' }, st.email)), sync);
     sync.textContent = st.state === 'waiting' ? 'Show them now' : 'Sync now';
+    const f = files();
+    const note = f.up || f.down ? moving(f.up, f.down) : used;
+    media.replaceChildren(
+      ...(note ? [h('div', { class: 'set-row dim sy-pc' }, icon(f.up || f.down ? 'refresh-cw' : 'image', 18), h('span', { class: 'set-text' }, h('span', { class: 'set-label' }, note)))] : []),
+      ...f.trouble.map((t) => h('div', { class: 'set-row dim sy-pc' }, icon('triangle-alert', 18), h('span', { class: 'set-text' }, h('span', { class: 'set-label' }, t)))));
     list.replaceChildren(...st.problems.filter((p) => metaOf(p.id)).map((p) => h('button', { class: 'st-hit', onclick: () => api.openBoard(p.id) },
       icon('triangle-alert', 16), h('span', { class: 'set-text' }, h('span', { class: 'set-label' }, nameOf(p.id)), h('span', { class: 'set-hint' }, WHY[p.code] || 'Not synced')), icon('chevron-right', 15))));
   };
   paint();
-  return { el: card('Sync', null, look, list), paint };
+  ask();
+  return { el: card('Sync', null, look, media, list), paint };
 }
 
 function pcsCard() {
@@ -417,8 +493,8 @@ function aboutCard(done) {
   }, 'Sign out');
   return card('Good to know', null,
     h('ul', { class: 'sy-list' },
-      h('li', {}, 'Boards sync, with everything written on them, and so does the trash.'),
-      h('li', {}, 'Images, voice notes, stickers and other files stay on the PC you added them on for now. So do settings, folders and templates.'),
+      h('li', {}, 'Boards sync, with their images, recordings and other files up to 500 MB each. So do folders, stickers, templates, the theme and most settings.'),
+      h('li', {}, 'The microphone, reminders and AI settings are each PC\'s own.'),
       h('li', {}, 'Boards with a password don\'t sync. If you add one to a board that did, it\'s deleted from the server, but your other PCs keep the copy they have.'),
       h('li', {}, 'AI keys and request tokens never leave this PC.')),
     h('div', { class: 'sy-actions' }, out, st.backup ? h('button', { class: 'ai-link', onclick: () => call('show-backup') }, 'Open the backup from before syncing') : null));
@@ -452,10 +528,11 @@ export async function setup() {
   watchInput();
   window.cn.on('x:sync:state', setState);
   window.cn.on('x:sync:ask', answer);
+  window.cn.on('x:sync:file', fileArrived);
   registerSettingsTab('account', {
     mount,
     find: () => [
-      { label: 'Sync', hint: 'The same boards on all your PCs', kw: 'account sign in login log out cloud server devices offline backup onedrive' },
+      { label: 'Sync', hint: 'The same boards on all your PCs', kw: 'account sign in login log out cloud server devices offline backup onedrive files images space' },
       { label: 'Your PCs', hint: 'Where you\'re signed in', kw: 'devices computers sign out' },
       { label: 'Changed on two PCs', hint: 'Texts another PC changed at the same time', kw: 'conflicts lost' },
     ],

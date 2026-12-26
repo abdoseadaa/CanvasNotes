@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import * as C from '../src/js/sync-core.js';
 import { createHistory } from '../src/js/history.js';
+import { intoLibrary, libraryBoard, SHARED } from '../src/js/sync-library.js';
 
 let n = 0;
 const test = (name, fn) => { fn(); n++; console.log('ok  ', name); };
@@ -107,6 +108,72 @@ test('a file from somewhere else deletes nothing', () => {
   const fn = C.merger({ mark: 'm9', prev: { mark: 'm8', state: there }, state: there, dead: {} }, board([text('a', 'old'), text('c')], { sync: 'unknown' }));
   const out = fn(board([text('a', 'old'), text('c')]));
   assert.deepEqual([new Set(out.items.map((i) => i.id)), out.items.find((i) => i.id === 'a').text], [new Set(['a', 'b', 'c']), 'new']);
+});
+
+// ---------- the library as a board ----------
+
+const lib = () => ({
+  version: 1, lastBoard: 'x', theme: 'dark', palettes: { light: '', dark: 'mint' }, sidebarCollapsed: true,
+  boards: [{ id: 'x', title: 'X', updatedAt: 5, mode: 'tidy', order: 0, folder: 'f1' }, { id: 'y', title: 'Y', updatedAt: 6, mode: 'space', order: 1, pinned: 1 }],
+  folders: [{ id: 'f1', name: 'Work', parent: null, collapsed: true, order: 2 }],
+  stickers: { groups: [{ id: 'g1', name: 'Cats' }], list: [{ id: 's1', name: 'Cat', group: 'g1', hash: 'h', added: 1, used: 9, file: 'a-1.webp', kind: 'still', iw: 10, ih: 10, shape: 'original' }] },
+  settings: { ruler: true, micId: 'mine', templates: [{ id: 't1', name: 'Plan', items: [text('a')], media: [], createdAt: 3 }] },
+});
+const fresh = () => ({ version: 1, boards: [], theme: 'system', lastBoard: null });
+const libState = (l) => stateOf(libraryBoard(l, 'library-1'));
+/** What a merge puts into a library. */
+const mergeLib = (l, st) => intoLibrary(l, C.merger({ mark: 'm2', state: st, prev: null, dead: {}, mine: false }, libraryBoard(l, 'library-1'))(libraryBoard(l, 'library-1')));
+
+test('a new PC takes over folders, stickers, templates and settings, and then has nothing to send', () => {
+  const a = lib();
+  const b = fresh();
+  mergeLib(b, libState(a));
+  assert.equal(C.diff(libState(a), libraryBoard(b, 'library-1')), null);
+  assert.equal(b.theme, 'dark');
+  assert.deepEqual(b.palettes, a.palettes);
+  assert.deepEqual(b.folders, [{ id: 'f1', name: 'Work', parent: null, order: 2 }]);
+  assert.deepEqual(b.stickers.list, [{ ...a.stickers.list[0], used: 0 }]);
+  assert.deepEqual(b.settings, { ruler: true, templates: a.settings.templates });
+  assert.deepEqual(b.elsewhere, { x: { folder: 'f1', order: 0 }, y: { order: 1, pinned: 1 } });
+  assert.ok(!SHARED.includes('micId'));
+});
+
+test('boards this PC does not have keep their place for the others', () => {
+  const b = fresh();
+  mergeLib(b, libState(lib()));
+  b.boards.push({ id: 'x', title: 'X', ...b.elsewhere.x });
+  delete b.elsewhere.x;
+  assert.equal(C.diff(libState(lib()), libraryBoard(b, 'library-1')), null);
+});
+
+test('what each PC counts or opens on its own is no change', () => {
+  const a = lib();
+  const st = libState(a);
+  Object.assign(a.stickers.list[0], { used: 99 });
+  Object.assign(a.folders[0], { collapsed: false });
+  Object.assign(a, { lastBoard: 'y', sidebarCollapsed: false });
+  a.settings.micId = 'other';
+  a.boards.reverse();
+  a.boards[0].updatedAt = 77;
+  assert.equal(C.diff(st, libraryBoard(a, 'library-1')), null);
+});
+
+test('folders and settings changed on two PCs come together, and what was deleted goes', () => {
+  const base = lib();
+  const st = libState(base);
+  const a = lib();
+  a.folders.push({ id: 'f2', name: 'Home', parent: 'f1', order: 3 });
+  a.stickers.list = [];
+  a.settings.pageWidth = 800;
+  const next = C.apply(st, C.diff(st, libraryBoard(a, 'library-1')));
+  const b = lib();
+  b.folders[0].name = 'Jobs';
+  delete b.settings.ruler;
+  const cat = b.stickers.list[0];
+  const gone = intoLibrary(b, C.rebase(st, libraryBoard(b, 'library-1'), next));
+  assert.deepEqual(b.folders.map((f) => [f.id, f.name, f.parent, f.collapsed]), [['f1', 'Jobs', null, true], ['f2', 'Home', 'f1', undefined]]);
+  assert.deepEqual([b.settings.pageWidth, b.settings.ruler, b.settings.micId, b.stickers.list.length], [800, undefined, 'mine', 0]);
+  assert.deepEqual(gone, [cat.file]);
 });
 
 console.log(`${n} tests passed`);

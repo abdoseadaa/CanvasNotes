@@ -10,6 +10,7 @@
 // userData\sync\account.json   who's signed in; the token is encrypted
 // userData\sync\boards.json    what's known about each board (engine.js, recs)
 // userData\sync\boards\<id>    what this PC and the server last had in common
+// userData\sync\files.json     which media files the server has (main/sync/files.js)
 // userData\sync\backup-<day>\  the boards as they were before the first sync
 
 const path = require('path');
@@ -18,6 +19,7 @@ const os = require('os');
 const crypto = require('crypto');
 const { app, ipcMain, net, powerMonitor, safeStorage, shell } = require('electron');
 const { createEngine, SyncError } = require('../sync/engine');
+const { createFiles, namesIn } = require('../sync/files');
 
 const fsp = fs.promises;
 const TEST = !!process.env.CANVASNOTES_USERDATA;
@@ -25,19 +27,23 @@ const SERVER = (TEST && process.env.CANVASNOTES_SYNC_URL) || 'https://cnotes.api
 const MIN = 60_000;
 const CHECK_MS = 5 * MIN; // in case the live connection missed something
 const ASK_MS = 20_000;
+const PART_MS = 15 * MIN; // one part of a file, on a slow line
 
 function register(ctx) {
   const DIR = path.join(app.getPath('userData'), 'sync');
   const ACCOUNT = path.join(DIR, 'account.json');
   const RECS = path.join(DIR, 'boards.json');
   const SHADOWS = path.join(DIR, 'boards');
+  const FILES = path.join(DIR, 'files.json');
   const PLACE = path.join(app.getPath('userData'), 'library-folder.json');
 
   let account = null; // { id, email, device, token, on, backup, at }
   let token = ''; // only in memory
   let recs = {};
   let core = null;
+  let shelf = null; // src/js/sync-library.js
   let engine = null;
+  let media = null;
   let pageReady = false;
   let state = 'off'; // off | setup | idle | syncing | waiting | offline | signed-out | error
 
@@ -57,13 +63,33 @@ function register(ctx) {
       text = await res.text();
     } catch { throw new SyncError('offline', 'The server can\'t be reached.'); }
     if (res.status === 204) return null;
-    let j = null;
-    try { j = JSON.parse(text); } catch { /* not our server, such as a hotel's sign-in page */ }
-    if (res.ok && j && typeof j === 'object') return j;
+    const j = jsonOf(text);
+    if (res.ok && j) return j;
+    throw refusal(res, j);
+  }
+  /** null when it's not our server, such as a hotel's sign-in page. */
+  function jsonOf(text) { try { const j = JSON.parse(text); return j && typeof j === 'object' ? j : null; } catch { return null; } }
+  function refusal(res, j) {
     const e = (j && j.error) || {};
-    throw new SyncError(typeof e.code === 'string' ? e.code : 'offline', String(e.message || 'The server can\'t be reached.'), {
+    return new SyncError(typeof e.code === 'string' ? e.code : 'offline', String(e.message || 'The server can\'t be reached.'), {
       refused: !!e.code && res.status >= 400 && res.status < 500 && ![401, 408, 429].includes(res.status), retryAfter: Number(e.retryAfter) || 0,
     });
+  }
+
+  /** One part of a file, up or down. */
+  async function raw(method, p, { headers, body, signal }) {
+    let res;
+    let buf;
+    try {
+      res = await net.fetch(SERVER + p, {
+        method, credentials: 'omit', cache: 'no-store', redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(PART_MS)]),
+        headers: { Authorization: `Bearer ${token}`, ...headers }, ...(body && { body }),
+      });
+      buf = Buffer.from(await res.arrayBuffer());
+    } catch { throw new SyncError('offline', 'The server can\'t be reached.'); }
+    if (!res.ok) throw refusal(res, jsonOf(buf.toString('utf8')));
+    if (method === 'GET' && !res.headers.get('x-file-hash')) throw new SyncError('offline', 'The server can\'t be reached.');
+    return buf;
   }
 
   // ---------- the page ----------
@@ -95,20 +121,29 @@ function register(ctx) {
     .filter((n) => n.endsWith('.json') && !n.endsWith('.meta.json')).map((n) => n.slice(0, -5)).filter(ctx.validId);
   const shadowOf = (id) => path.join(SHADOWS, `${id}.json`);
 
+  // These files have no imports, so they load like this from inside the app's archive too.
+  const pageModule = async (name) => import(`data:text/javascript;charset=utf-8,${encodeURIComponent(await fsp.readFile(path.join(ctx.paths.SRC, 'js', name), 'utf8'))}`);
+  const readLibrary = () => ctx.readJson(path.join(ctx.paths.LIB, 'library.json'));
+
   async function makeEngine() {
-    // The file has no imports, so it loads like this from inside the app's archive too.
-    const src = await fsp.readFile(path.join(ctx.paths.SRC, 'js', 'sync-core.js'), 'utf8');
-    core = core || await import(`data:text/javascript;charset=utf-8,${encodeURIComponent(src)}`);
+    core = core || await pageModule('sync-core.js');
+    shelf = shelf || await pageModule('sync-library.js');
     await fsp.mkdir(SHADOWS, { recursive: true });
     recs = (await ctx.readJson(RECS)) || {};
+    const library = `library-${account.id}`;
+    media = await makeFiles();
     engine = createEngine({
-      core, recs, api: call,
+      core, recs, library, api: call,
       saveRecs: () => ctx.writeAtomic(RECS, JSON.stringify(recs)),
       files: {
         list: () => idsIn(ctx.paths.BOARDS),
         trash: () => idsIn(path.join(ctx.paths.LIB, 'trash')),
-        load: (id) => ctx.boards.load(id),
-        keep: (id) => ctx.boards.keepVersion(id, 'sync').catch((err) => console.error('Sync version:', err.message)),
+        load: async (id) => {
+          if (id !== library) return ctx.boards.load(id);
+          const lib = await readLibrary();
+          return lib && Array.isArray(lib.boards) ? shelf.libraryBoard(lib, library) : null;
+        },
+        keep: async (id) => id !== library && ctx.boards.keepVersion(id, 'sync').catch((err) => console.error('Sync version:', err.message)),
       },
       page: {
         apply: (work) => ask('apply', work),
@@ -123,6 +158,96 @@ function register(ctx) {
       },
     });
   }
+
+  // ---------- media files ----------
+
+  const seen = new Map(); // board id -> { stamp, names }; boards are read again only when their file changed
+
+  /** The files that boards which sync and the library use, the open board's first. */
+  async function wanted() {
+    const lib = (await readLibrary()) || {};
+    const { stickers, settings = {} } = lib;
+    const shared = [...namesIn(JSON.stringify([stickers, settings.templates, settings.background, settings.backgroundImages]))];
+    const boards = [];
+    for (const id of await idsIn(ctx.paths.BOARDS)) {
+      if (recs[id] && recs[id].stopped) continue;
+      const file = path.join(ctx.paths.BOARDS, `${id}.json`);
+      try {
+        const s = await fsp.stat(file);
+        const stamp = `${s.mtimeMs} ${s.size}`;
+        let b = seen.get(id);
+        if (!b || b.stamp !== stamp) {
+          const names = [...namesIn(await fsp.readFile(file, 'utf8'))];
+          // Asked after reading: the file of a board with a password lists its media too, and those never go up.
+          b = { stamp, names: names.length && (await ctx.boards.checkLocked(id)) !== false ? [] : names };
+          seen.set(id, b);
+        }
+        boards.push({ id, at: s.mtimeMs, names: b.names });
+      } catch (err) { if (err.code !== 'ENOENT') throw err; }
+    }
+    boards.sort((a, b) => (b.id === lib.lastBoard) - (a.id === lib.lastBoard) || b.at - a.at);
+    const [first, ...rest] = boards.map((b) => b.names);
+    return [...(first || []), ...shared, ...rest.flat()];
+  }
+
+  async function makeFiles() {
+    const saved = (await ctx.readJson(FILES)) || {};
+    const known = Object.fromEntries(Object.entries(saved).filter(([, t]) => Number.isFinite(t)));
+    let wrote = JSON.stringify(known);
+    return createFiles({
+      call, raw, known, wanted,
+      dir: () => ctx.paths.MEDIA,
+      saveKnown: async () => { const s = JSON.stringify(known); if (s !== wrote) { await ctx.writeAtomic(FILES, s); wrote = s; } },
+      arrived: (name) => ctx.send('x:sync:file', name),
+      changed: () => tellSoon(),
+    });
+  }
+
+  let fileTimer = null;
+  let fileDue = 0;
+  let fileFails = 0;
+  let fileWait = 0; // not before this time, after something went wrong
+  let fileError = '';
+
+  function filesSoon(ms = 1500) {
+    if (!canRun() || !media) return;
+    const at = Math.max(Date.now() + ms, fileWait);
+    if (fileTimer && fileDue <= at) return;
+    clearTimeout(fileTimer);
+    fileDue = at;
+    fileTimer = setTimeout(() => { fileTimer = null; runFiles(); }, at - Date.now());
+  }
+
+  async function runFiles() {
+    const mine = media;
+    if (!mine || !canRun()) return;
+    try {
+      await mine.run();
+      if (mine !== media) return;
+      fileFails = 0;
+      fileError = '';
+    } catch (err) {
+      if (mine !== media || err.code === 'stopped') return;
+      if (err.code === 'signed-out') { await signedOut(); return; }
+      if (!(err instanceof SyncError)) console.error('File sync failed', err);
+      fileFails = Math.min(7, fileFails + 1);
+      fileError = err.code || 'failed';
+      fileWait = Date.now() + (fileError === 'files-off' ? 60 * MIN : Math.max((err.retryAfter || 0) * 1000, 3000 * 2 ** fileFails));
+      filesSoon();
+    }
+    tellSoon();
+  }
+
+  /** Ends what is being sent or loaded. It goes on from there the next time. */
+  async function stopFiles() {
+    clearTimeout(fileTimer);
+    fileTimer = null;
+    fileWait = 0;
+    if (media) await media.stop();
+  }
+
+  let telling = null;
+  function tellSoon() { telling = telling || setTimeout(() => { telling = null; if (account) setState(state); }, 250); }
 
   // ---------- when ----------
 
@@ -171,6 +296,7 @@ function register(ctx) {
         setState('idle');
         if (full) saveAccount().catch(() => {});
       }
+      filesSoon();
       if (mine.stale()) wantAll = true;
     } catch (err) {
       clearTimeout(slow);
@@ -191,7 +317,9 @@ function register(ctx) {
     dirty.add(id);
     schedule(900);
   });
-  ctx.boards.onLockChange((id, locked) => { if (locked && engine) schedule(0, true); });
+  ctx.onLibrarySaved.push(() => { if (account && engine) { dirty.add(`library-${account.id}`); schedule(900); } });
+  // Its files may be on their way right now.
+  ctx.boards.onLockChange((id, locked) => { if (locked && engine) { stopFiles(); schedule(0, true); } });
   ipcMain.handle('x:sync:moved', () => { schedule(300, true); }); // a board went to the trash or came back
 
   setInterval(() => schedule(0, true), CHECK_MS);
@@ -220,6 +348,7 @@ function register(ctx) {
       let m = null;
       try { m = JSON.parse(e.data); } catch { return; }
       if (m.type === 'ready') { wsFails = 0; fails = 0; schedule(0, true); return; }
+      if (m.type === 'file') { if (media && typeof m.name === 'string') { media.heard(m.name); filesSoon(300); } return; }
       if (m.type !== 'board' || !ctx.validId(m.id) || !engine) return;
       if (engine.heard(m.id, Number(m.rev) || 0, m.deleted)) { dirty.add(m.id); schedule(50); } else schedule(50, true);
     });
@@ -240,7 +369,8 @@ function register(ctx) {
     const stopped = Object.entries(recs).filter(([, r]) => r.stopped || r.problem).map(([id, r]) => ({ id, code: r.stopped ? 'locked-elsewhere' : r.problem }));
     return {
       state: account ? state : 'off', email: account ? account.email : '', device: account ? account.device : null, at: account ? account.at || 0 : 0,
-      pc: os.hostname().slice(0, 80), problems: stopped, backup: !!(account && account.backup), cloud: cloudOf(ctx.paths.LIB), lib: ctx.paths.LIB, to: account && !account.on ? newPlace() : '',
+      pc: os.hostname().slice(0, 80), problems: stopped, backup: !!(account && account.backup), cloud: cloudOf(ctx.paths.LIB), lib: ctx.paths.LIB,
+      files: account && media ? { ...media.status(), error: fileError } : null, to: account && !account.on ? newPlace() : '',
     };
   }
   function setState(s) {
@@ -299,6 +429,11 @@ function register(ctx) {
     clearTimeout(timer);
     timer = null;
     engine = null;
+    await stopFiles();
+    media = null;
+    seen.clear();
+    fileFails = 0;
+    fileError = '';
     token = '';
     account = null;
     recs = {};
@@ -306,11 +441,12 @@ function register(ctx) {
     wantAll = false;
     fails = 0;
     if (running) await running.catch(() => {});
-    await Promise.all([ACCOUNT, RECS, SHADOWS].map((f) => fsp.rm(f, { recursive: true, force: true })));
+    await Promise.all([ACCOUNT, RECS, SHADOWS, FILES].map((f) => fsp.rm(f, { recursive: true, force: true })));
   }
   /** The server doesn't know this PC any more. What's here stays, to go on after signing in again. */
   async function signedOut() {
     disconnect();
+    stopFiles();
     token = '';
     account.token = '';
     await saveAccount();
@@ -421,9 +557,10 @@ function register(ctx) {
 
   // ---------- the rest of the page ----------
 
-  handle('now', async () => { fails = 0; if (!ws) connect(); wantAll = true; if (running) await running; await run(); return view(); });
+  handle('now', async () => { fails = 0; fileWait = 0; if (media) media.forget(); if (!ws) connect(); wantAll = true; if (running) await running; await run(); return view(); });
   handle('devices', async () => (await call('GET', '/v1/devices', undefined, 20_000)).devices);
   handle('device-remove', async (id) => { await call('DELETE', `/v1/devices/${encodeURIComponent(String(id))}`, undefined, 20_000); });
+  handle('storage', async () => call('GET', '/v1/files', undefined, 20_000));
   handle('conflicts', async () => (await call('GET', '/v1/conflicts', undefined, 20_000)).conflicts);
   handle('conflicts-clear', async () => { await call('DELETE', '/v1/conflicts', undefined, 20_000); });
   handle('show-backup', async () => { if (account && account.backup) await shell.openPath(account.backup); });
